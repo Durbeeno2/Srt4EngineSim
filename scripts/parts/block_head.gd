@@ -1,0 +1,1933 @@
+## Static castings: cast-iron closed-deck block with split crankcase (bedplate), cylinder liners,
+## aluminium head with pent-roof chambers and cam bearing caps, cam cover, timing cover, oil pan.
+class_name BlockHead
+
+const S = preload("res://scripts/engine_specs.gd")
+
+const GENERATOR_UPPER := [Vector2(-178,207),Vector2(-128,199)]
+const BLOCK_LEN := 4 * S.BORE_SPACING + 46.0          # 430
+const BLOCK_W := 182.0                                  # Z width at the deck
+const HEATER_JUNCTION := Vector3(-111,95,-132)
+const INLET_SEAT := Vector3(-183, 125, -123)            # block socket, pipe inserts along -X
+const HEAD_TOP := S.DECK_HEIGHT + 0.71 + S.HEAD_HEIGHT                 # cam cover parting line
+const PAN_BOTTOM := -205.0
+const PICKUP_SEAT := Vector3(-196.8, -88, 13)
+const BEDPLATE_BOTTOM := -62.0
+const OIL_ADAPTER_MOUNT := Vector3(-106, -139, 108)
+const ADAPTER_BOLTS := [Vector2(-7, 36), Vector2(-13, -36), Vector2(23, -36)]
+const ADAPTER_PORTS := [Vector2(-4, 13), Vector2(-3, -12)]
+const GASKET_THICKNESS := 0.71                           # 2004 FSM, compressed
+const HEAD_DECK_Y := S.DECK_HEIGHT + GASKET_THICKNESS
+const HEAD_HALF_WIDTH := (BLOCK_W + 30.0) * 0.5
+const ROCKER_WELL_Y := S.DECK_HEIGHT + 59.0
+const ROOF_RIDGE_Y := Valvetrain.SEAT_Y + 7.2
+const PLUG_TIP_Y := ROOF_RIDGE_Y
+const PORT_SECTIONS := 32
+
+
+const FLAT := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+const PORT_WALL := 89.0
+const HEAD_BOLT_Z := 51.0
+const RETURN_Z := 69.0
+
+
+static func _at(poly: PackedVector2Array, centre: Vector2) -> PackedVector2Array:
+	return Transform2D(0.0, centre) * poly
+
+
+## Registration from the straight-on bare head photo, scaled by the 96 mm
+## centres. The fire rings and metering holes belong to the gasket alone.
+static func deck_holes(layer: String) -> Array:
+	var holes := []
+	var meter := layer == "gasket"
+	var wedge := PackedVector2Array([Vector2(14,-57),Vector2(16,-59),Vector2(33,-59),
+		Vector2(35,-57),Vector2(35,-44),Vector2(33,-43),Vector2(15,-52),Vector2(14,-54)])
+	for c in 4:
+		var x := RotatingParts.cyl_x(c)
+		var chamber := MeshKit.circle(44.25 if meter else S.BORE * 0.5, Vector2.ZERO, 128)
+		if layer in ["head","land"]:
+			for i in chamber.size():
+				chamber[i] = _chamber_edge(chamber[i])
+		holes.append(_at(chamber, Vector2(x,0)))
+		for side in [-1.0,1.0]:
+			if meter:
+				holes.append(MeshKit.circle(2.4,Vector2(x+side*25,-54),12))
+				holes.append(MeshKit.circle(2.1,Vector2(x+side*24,55),12))
+			else:
+				holes.append(Transform2D(Vector2(side,0),Vector2.DOWN,Vector2(x,0)) * wedge)
+				holes.append(_at(MeshKit.rounded_rect(21,7.5,3.5,3), Vector2(x+side*24,55)))
+	for j in 5:
+		var x := (j-2)*S.BORE_SPACING
+		for side in [-1.0,1.0]:
+			var dowel: bool = (j == 0 or j == 4) and side > 0
+			holes.append(MeshKit.circle(8.1 if dowel else 6.6,Vector2(x,side*HEAD_BOLT_Z),24))
+		if j in [0,4]:
+			for side in [-1.0,1.0]:
+				holes.append(_at(MeshKit.rounded_rect(6 if meter else 10,10 if meter else 14,2,3),
+					Vector2(x*1.025,side*26)))
+		else:
+			holes.append(MeshKit.circle(6.4,Vector2(x,RETURN_Z),20))
+			holes.append(_at(MeshKit.rounded_rect(4,10,1.9,3),Vector2(x,-31)))
+			holes.append(MeshKit.circle(1.6,Vector2(x,31),12))
+	# Asymmetric tab and transfer opening visible on the bare deck and gasket.
+	holes.append(_at(MeshKit.rounded_rect(14.0,10.0,4.5,4),Vector2(105,-70)))
+	return holes
+
+
+static func _chamber_edge(p: Vector2) -> Vector2:
+	# Flatten the two quench lands without clipping the outer seat lips.
+	p.y *= 1.0 - 0.135 * pow(absf(p.y)/(S.BORE*0.5), 6)
+	return p
+
+
+# The bright sealing land is narrower than the cam box. The three
+# drain ears and the opposite offset tab follow the owner's deck photo.
+static func _land_contour() -> PackedVector2Array:
+	var rim := PackedVector2Array()
+	for side in [-1,1]:
+		for j in 141:
+			var x: float = side*(210-j*3)
+			var z := 67.0
+			if side > 0:
+				var dx := minf(absf(x),absf(absf(x)-96))
+				z += 14.0*(1.0-smoothstep(4,20,dx))
+			else:
+				z += 15.5*(1.0-smoothstep(4,24,absf(x-105)))
+			z += 5.0*smoothstep(162,191,absf(x))-4.0*smoothstep(203,210,absf(x))
+			rim.append(Vector2(x,side*z))
+	return rim
+
+
+static func _deck(layer: String, bottom: float, depth: float) -> Array:
+	var holes := deck_holes(layer)
+	var outline := MeshKit.rounded_rect(BLOCK_LEN,BLOCK_W if layer == "block" else 178.0,10)
+	if layer == "gasket": outline = _land_contour()
+	if layer == "land": outline = _land_contour()
+	return [_drilled(outline,holes,depth),Transform3D(FLAT,Vector3.UP*(bottom+depth/2.0)*MeshKit.MM)]
+
+
+## Upper walls from the bare-block photographs and Mopar PL cylinder block
+## and bedplate plate. Real tapered bosses and core bores on both walls.
+## tools/cast_jackets.py preserves the steering and generator foot centres,
+## turbo ports and shell relief. Keep baked LODs on this large static mesh.
+static func block() -> ArrayMesh:
+	var parts := []
+	var top := S.DECK_HEIGHT
+	parts.append(_deck("block", top-14.0, 14.0))
+	var liner := _cylinder_liner()
+	for c in 4:
+		parts.append([liner, Transform3D(Basis(), Vector3(RotatingParts.cyl_x(c), 0, 0) * MeshKit.MM)])
+		# Cast landing for the piston jet retaining screw, outside the bore (FSM Fig. 115).
+		parts.append(MeshKit.plate(MeshKit.rounded_rect(13, 18, 5), 11,
+			Transform3D(Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN),
+				Vector3(RotatingParts.cyl_x(c) + 38, 70, -42))))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.0, 1.0]:
+		_crankcase_end(st,side,true)
+	parts.append([_main_bearings(true), Transform3D.IDENTITY])
+	parts.append([MeshKit._finish(st), Transform3D.IDENTITY])
+	var mesh := preload("res://assets/jackets.res").duplicate() as ArrayMesh
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, MeshKit.merge(parts).surface_get_arrays(0))
+	return mesh
+
+
+## Bore skirt relief along the rod's swing at the bottom of the liner.
+static func _liner_lower_edge(unit_z: float) -> float:
+	return 65.0 + 11.0 * smoothstep(0.77, 0.94, absf(unit_z))
+
+
+static func _cylinder_liner() -> ArrayMesh:
+	var rings := [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	var radius := S.BORE * 0.5
+	var top := S.DECK_HEIGHT - 14.0
+	for i in 128:
+		var d := Vector2.from_angle(TAU * i / 128.0)
+		var foot := _liner_lower_edge(d.y)
+		rings[0].append(Vector3(d.x * radius, foot, d.y * radius))
+		rings[1].append(Vector3(d.x * (radius + 6), foot, d.y * (radius + 6)))
+		rings[2].append(Vector3(d.x * (radius + 6), top, d.y * (radius + 6)))
+		rings[3].append(Vector3(d.x * radius, top, d.y * radius))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in rings.size():
+		st.set_smooth_group(0 if i % 2 == 1 else -1)
+		_strip(st, rings[i], rings[(i + 1) % rings.size()])
+	return MeshKit._finish(st)
+
+
+const REAR_CORE_PLUGS := [Vector2(-143,148),Vector2(52,149),Vector2(155,137)]
+
+
+static func _crankcase_half_span(y: float) -> float:
+	if y >= 0.0:
+		return lerpf(103.0, 83.0, smoothstep(19.0, 100.0, y))
+	return lerpf(89.0, 103.0, smoothstep(BEDPLATE_BOTTOM, -20.0, y))
+
+
+static func _bedplate_wall(st: SurfaceTool, side: float) -> void:
+	var levels := PackedFloat32Array([-70,-62,-56,-48,-40,-32,-24,-16,-8,0])
+	var previous := PackedVector3Array()
+	st.set_smooth_group(0)
+	for i in 73:
+		var x := lerpf(-BLOCK_LEN*0.5, BLOCK_LEN*0.5, i/72.0)
+		var section := PackedVector3Array()
+		for y in levels:
+			section.append(Vector3(x,y,side*_crankcase_half_span(y)))
+		var thickness := 8.0 + 2.0*pow(cos(x/S.BORE_SPACING*PI),12.0)
+		for j in range(levels.size()-1,-1,-1):
+			var y := levels[j]
+			section.append(Vector3(x,y,side*(_crankcase_half_span(y)+thickness)))
+		if not previous.is_empty():
+			_strip(st,previous,section)
+		previous = section
+
+
+static func _crankcase_end(st: SurfaceTool, side: float, upper: bool) -> void:
+	var polygon := PackedVector2Array([Vector2(112, 0)])
+	var levels := [30.0, 66.0, 100.0, S.DECK_HEIGHT - 14.0] if upper else [-28.0, -53.0, -70.0]
+	for y in levels:
+		polygon.append(Vector2(_crankcase_half_span(y) + 9.0, y))
+	levels.reverse()
+	for y in levels:
+		polygon.append(Vector2(-_crankcase_half_span(y) - 9.0, y))
+	polygon.append(Vector2(-112, 0))
+	var bore := MeshKit.circle(31.0, Vector2.ZERO, 32, 0.0, PI) if upper else MeshKit.circle(31.0, Vector2.ZERO, 32, PI, TAU)
+	if upper:
+		bore.reverse()
+	polygon.append_array(bore)
+	MeshKit.extrude(polygon, 9.0, st,
+		Transform3D(RotatingParts.yz_plane(), Vector3(side * (BLOCK_LEN * 0.5 - 4.5), 0, 0) * MeshKit.MM))
+
+
+## The five main-bearing bores stay open through both halves of the crankcase.
+static func _main_bearings(upper: bool) -> ArrayMesh:
+	var bore := S.MAIN_JOURNAL_D * 0.5 + 1.55
+	var edge := 44.0 if upper else -49.0
+	var outline := PackedVector2Array([Vector2(106, 0), Vector2(100, edge * 0.62),
+		Vector2(53, edge * 0.79), Vector2(38, edge), Vector2(-38, edge), Vector2(-53, edge * 0.79),
+		Vector2(-100, edge * 0.62), Vector2(-106, 0)])
+	var arc := MeshKit.circle(bore, Vector2.ZERO, 64, 0.0, PI) if upper else MeshKit.circle(bore, Vector2.ZERO, 64, PI, TAU)
+	if upper:
+		arc.reverse()
+	outline.append_array(arc)
+	var web := MeshKit.extrude(outline, 14.0)
+	var parts := []
+	for c in 5:
+		var x := (c - 2.0) * S.BORE_SPACING
+		parts.append([web, Transform3D(RotatingParts.yz_plane(), Vector3(x, 0, 0) * MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+## 2005 FSM Fig. 61 and SRT-4 construction specifications: cast-iron bedplate with integral main-bearing webs.
+static func bedplate() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.0, 1.0]:
+		_bedplate_wall(st, side)
+		_crankcase_end(st, side, false)
+		for y in [-4.0, -66.0]:
+			var z: float = side * (_crankcase_half_span(y) + 7.0)
+			MeshKit.sweep(PackedVector3Array([Vector3(-BLOCK_LEN * 0.5, y, z), Vector3(BLOCK_LEN * 0.5, y, z)]),
+				3.0, 3.0, 3.0, 12, true, st)
+	return MeshKit.merge([[_main_bearings(false), Transform3D.IDENTITY], [MeshKit._finish(st), Transform3D.IDENTITY]])
+
+
+## Two hollow locating pins sharing the end fasteners at the deck joint.
+static func dowels() -> ArrayMesh:
+	var ring := MeshKit.lathe(PackedVector2Array([Vector2(6.6,-7),Vector2(8,-7),Vector2(8,4.8),
+		Vector2(7.6,5.2),Vector2(6.6,5.2),Vector2(6.6,-7)]),32)
+	var parts := []
+	for x in [-192,192]:
+		parts.append([ring,Transform3D(Basis(),Vector3(x,S.DECK_HEIGHT,HEAD_BOLT_Z)*MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+static func block_core_plugs() -> ArrayMesh:
+	var plug := MeshKit.lathe(PackedVector2Array([Vector2(0, 2), Vector2(12.5, 2),
+		Vector2(15.5, 4), Vector2(16.5, 6), Vector2(18, 4), Vector2(18, 0)]), 36)
+	var parts := []
+	for p in REAR_CORE_PLUGS:
+		parts.append([plug,Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3(p.x,p.y,94.5)*MeshKit.MM)])
+	for p in [Vector2(-118, 142), Vector2(126, 142)]:
+		parts.append([plug, Transform3D(Basis(Vector3.RIGHT, -PI / 2),
+			Vector3(p.x,p.y,-94.5) * MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+
+
+
+## Aluminium oil pump / front cover on the block's timing end, around the crank nose, with the
+## front crank seal (the silver casting under the timing belt in the reference photos).
+static func oil_pump_cover() -> ArrayMesh:
+	# Pump pickup socket at the timing-end heel (2005 FSM Fig. 102).
+	var hx := BLOCK_LEN * 0.5
+	var outline := Geometry2D.convex_hull(MeshKit.circle(62.0, Vector2.ZERO, 28) + PackedVector2Array([Vector2(-BLOCK_W * 0.42, BEDPLATE_BOTTOM - 20.0), Vector2(BLOCK_W * 0.42, BEDPLATE_BOTTOM - 20.0), Vector2(-BLOCK_W * 0.45, 40.0), Vector2(BLOCK_W * 0.45, 40.0)]))
+	var parts := [[_drilled(outline,[MeshKit.circle(22.2)],16.0), Transform3D(RotatingParts.yz_plane(), Vector3(-hx - 8.0, 0, 0) * MeshKit.MM)]]
+	parts.append([MeshKit.lathe(PackedVector2Array([Vector2(26.0, 0), Vector2(40.0, 0), Vector2(40.0, 1.5), Vector2(26.0, 1.5)]), 32), Transform3D(Basis(Vector3(0, 0, 1), PI / 2), Vector3(-hx - 16.0, 0, 0) * MeshKit.MM)])
+	var flat := Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
+	parts.append(MeshKit.plate(MeshKit.rounded_rect(40, 38, 8), 10,
+		Transform3D(flat, Vector3(-207, -58, PICKUP_SEAT.z - 8))))
+	parts.append(MeshKit.plate(MeshKit.rounded_rect(19, 38, 8), 25,
+		Transform3D(flat, PICKUP_SEAT + Vector3(0, 12.5, -8))))
+	for k in 8:
+		var a := TAU * k / 8.0
+		parts.append([MeshKit.lathe(RotatingParts._cyl_profile(5.0, 6.0), 6, false), Transform3D(Basis(Vector3(0, 0, 1), PI / 2), Vector3(-hx - 16.0, sin(a) * 52.0 - 10.0, cos(a) * 70.0) * MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+## 2005 PL/SRT-4 Figs. 102, 145 and Mopar 4792304AC photo. Stamped pan-shaped
+## screen, two stand-offs, offset window. Centreline and clearances estimated.
+static func oil_pickup() -> Dictionary:
+	var tube := []
+	var screen := []
+	var flat := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+	var joint := PICKUP_SEAT
+	var head := Vector3(-12,-179,-36)
+	var turn := Basis(Vector3.UP, PI/4)
+	var seat := turn * flat
+	var inlet := head - turn.x * 38
+	var path := PackedVector3Array([joint, Vector3(-197.5,-137,13)])
+	MeshKit.append_bend(path, Vector3(-197.5,-162,13), Vector3(-191,-168,13), Vector3(-166,-168,13))
+	path.append(Vector3(-96,-168,13))
+	MeshKit.append_bend(path, Vector3(-78,-168,13), inlet - turn.x * 16, inlet)
+	tube.append([MeshKit.tube(path,8.5,24,false), Transform3D.IDENTITY])
+	var collar := PackedVector2Array([Vector2(6.8,0),Vector2(10,0),Vector2(10,-4),
+		Vector2(10,-6),Vector2(9,-9),Vector2(8.3,-9),Vector2(8.3,-4),Vector2(6.8,-4),Vector2(6.8,0)])
+	tube.append([MeshKit.lathe(collar,32),Transform3D(Basis(),joint * MeshKit.MM)])
+	tube.append([_drilled(MeshKit.rounded_rect(19,36,8),[MeshKit.circle(6.8,Vector2(0,8)),
+		MeshKit.circle(3,Vector2(0,-10))],4),Transform3D(flat,(joint + Vector3(0,-2,-8)) * MeshKit.MM)])
+	tube.append([MeshKit.lathe(RotatingParts._cyl_profile(5,5),6,false),
+		Transform3D(Basis(), (joint + Vector3(0,-6.5,-18)) * MeshKit.MM)])
+	# Dish walls run to a folded lip around the pierced bottom plate.
+	var rim := MeshKit.rounded_rect(78,48,9,8)
+	var slot := MeshKit.rounded_rect(12,24,5.9,8)
+	for i in slot.size():
+		slot[i].x += 23
+	var lip := head + Vector3.DOWN * 8
+	tube.append([_drilled(rim, [slot], 1.6), Transform3D(seat, lip * MeshKit.MM)])
+	var wall := MeshKit.frame_plate(MeshKit.rounded_rect(76,46,8,8), MeshKit.rounded_rect(72,42,6,8),17)
+	tube.append([wall, Transform3D(seat, head * MeshKit.MM)])
+	tube.append(MeshKit.plate(MeshKit.rounded_rect(75,45,8), 3, Transform3D(seat, head + Vector3.UP * 9)))
+	tube.append([MeshKit.frame_plate(rim,MeshKit.rounded_rect(74,44,7,8),3),
+		Transform3D(seat,(lip + Vector3.UP * 0.5) * MeshKit.MM)])
+	for pt in [Vector2(-6,-5),Vector2(10,14)]:
+		var foot := MeshKit.lathe(PackedVector2Array([Vector2(0,-4),Vector2(2,-4),
+			Vector2(4,-3),Vector2(6,-1),Vector2(6.5,0)]),24)
+		tube.append([foot,Transform3D(Basis(), (lip + seat * Vector3(pt.x,pt.y,0)) * MeshKit.MM)])
+	for i in range(-10,11):
+		var at := lip + seat * Vector3(23, i*1.25, -1.2)
+		screen.append([MeshKit.box(Vector3(14,0.36,0.36)),Transform3D(turn,at * MeshKit.MM)])
+	for i in range(-5,6):
+		var at := lip + seat * Vector3(23 + i*1.25, 0, -1.5)
+		screen.append([MeshKit.box(Vector3(0.36,0.36,26)),Transform3D(turn,at * MeshKit.MM)])
+	return {"tube":MeshKit.merge(tube), "screen":MeshKit.merge(screen)}
+
+
+## Turbo piston oil jets (2005 PL Figs 75, 115-117 and 2004 Mopar
+## 4694659AC). The screw lands at y=64.5. The open tube passes outside
+## the 29 mm crank cheek, below the liner and inboard of the thrust pad.
+const JET_MOUNT := Vector3(38,64.5,-42)
+const JET_TIP := Vector3(31.9,69,-20.5)
+
+
+static func piston_jet() -> ArrayMesh:
+	var parts := []
+	var eye := MeshKit.rounded_rect(12.0,24,5.9)
+	var holes := [MeshKit.circle(3.25,Vector2(0,-5.5)),MeshKit.circle(4,Vector2(0,5.5))]
+	parts.append([_drilled(eye,holes,2.6),Transform3D(FLAT,(JET_MOUNT+Vector3(0,-1.3,5.5))*MeshKit.MM)])
+	var root := JET_MOUNT+Vector3.BACK*11
+	var valve := PackedVector2Array([Vector2(0,-10),Vector2(3.7,-10),Vector2(5.1,-8.6),
+		Vector2(5.1,-3.2),Vector2(5.6,-3.2),Vector2(5.6,-2.6),Vector2(4,-2.6),Vector2(4,0),Vector2.ZERO])
+	parts.append([MeshKit.lathe(valve,24),Transform3D(Basis(),root*MeshKit.MM)])
+	var bolt := PackedVector2Array([Vector2(0,-4),Vector2(3,-4),Vector2(3,0),Vector2.ZERO])
+	parts.append([MeshKit.lathe(bolt,16),Transform3D(Basis(),JET_MOUNT*MeshKit.MM)])
+	parts.append([MeshKit.lathe(RotatingParts._cyl_profile(5,5),6,false),
+		Transform3D(Basis(),(JET_MOUNT-Vector3.UP*5.9)*MeshKit.MM)])
+	parts.append([MeshKit.lathe(RotatingParts._cyl_profile(5.4,1.4),24),
+		Transform3D(Basis(),(JET_MOUNT-Vector3.UP*3.3)*MeshKit.MM)])
+	var nozzle := PackedVector3Array([root-Vector3.UP*6.7,Vector3(34,57.8,-24.5)])
+	MeshKit.append_bend(nozzle,Vector3(31.9,57.8,-20.5),Vector3(31.9,60,-20.5),JET_TIP-Vector3.UP*4)
+	parts.append([MeshKit.tube(nozzle,1.6,16,false),Transform3D.IDENTITY])
+	var mouth := PackedVector2Array([Vector2(1.6,-4),Vector2(1.6,-2.6),Vector2(1.85,-2.3),
+		Vector2(1.85,-0.35),Vector2(1.5,0),Vector2(0.77,0),Vector2(0.77,-4)])
+	parts.append([MeshKit.lathe(mouth,24),Transform3D(Basis(),JET_TIP*MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+## Extruded pierced face, all bores perpendicular to the machined surface.
+## Triangulate distinct bores and a densely sampled perimeter.
+static func _drilled(outline: PackedVector2Array, bores: Array, thickness: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var points := PackedVector2Array()
+	for ring in [outline] + bores:
+		var front := PackedVector3Array()
+		var rear := PackedVector3Array()
+		for v in ring:
+			front.append(Vector3(v.x, v.y, thickness * 0.5))
+			rear.append(Vector3(v.x, v.y, -thickness * 0.5))
+		_strip(st, front, rear)
+		points.append_array(ring)
+	var tris := Geometry2D.triangulate_delaunay(points)
+	for i in range(0, tris.size(), 3):
+		var mid := (points[tris[i]] + points[tris[i+1]] + points[tris[i+2]]) / 3.0
+		if not Geometry2D.is_point_in_polygon(mid,outline):
+			continue
+		var skip := false
+		for bore in bores:
+			if Geometry2D.is_point_in_polygon(mid, bore):
+				skip = true
+				break
+		if skip:
+			continue
+		for j in 6:
+			var v := points[tris[i + (j if j < 3 else 5-j)]]
+			st.add_vertex(Vector3(v.x, v.y, thickness * (0.5 if j < 3 else -0.5)) * MeshKit.MM)
+	return MeshKit._finish(st)
+
+
+## Shared datums from 2003 Fig. 97, 2005 Figs. 100-101 and both pan photos.
+## One offset upper lug, broad foot, twin gallery mouths. Dimensions scaled.
+static func adapter_face(depth: float, offset: float, margin := 8.0, pocket := false) -> Array:
+	var cloud := PackedVector2Array()
+	var holes := []
+	for p in ADAPTER_BOLTS:
+		cloud.append_array(MeshKit.circle(margin, p, 32))
+		holes.append(MeshKit.circle(3.4, p))
+	for p in ADAPTER_PORTS:
+		cloud.append_array(MeshKit.circle(margin + 4.0, p, 32))
+		holes.append(MeshKit.circle(7.7, p, 32))
+	if pocket:
+		var relief := Geometry2D.convex_hull(MeshKit.circle(3.4, Vector2(-1,-34), 16)
+			+ MeshKit.circle(3.4, Vector2(10,-34), 16) + MeshKit.circle(3,Vector2(10,-22),16))
+		relief.resize(relief.size()-1)
+		holes.append(relief)
+	var contour := Geometry2D.convex_hull(cloud)
+	contour.resize(contour.size() - 1)
+	return [_drilled(contour, holes, depth), Transform3D(Basis(), (OIL_ADAPTER_MOUNT + Vector3.BACK * offset) * MeshKit.MM)]
+
+
+## Same timing-end clearance in both sealing faces for the pump inlet.
+static func _pan_opening() -> PackedVector2Array:
+	var opening := MeshKit.rounded_rect(397, 178, 14)
+	for i in opening.size():
+		opening[i].x -= 9.5
+	return opening
+
+
+## 2005 Fig. 101, separate pan gasket below the bedplate.
+static func pan_gasket() -> ArrayMesh:
+	var flat := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+	return MeshKit.merge([[MeshKit.frame_plate(MeshKit.rounded_rect(426, 207, 24),
+		_pan_opening(), 2.5), Transform3D(flat, Vector3(0,-65.25,0) * MeshKit.MM)]])
+
+
+## FSM Fig. 101 and supplied pan close-ups. The timing-end pocket clears
+## the balance drive and the pump pickup, the shallow shelf faces the flywheel.
+static func oil_pan() -> ArrayMesh:
+	var parts := []
+	var wz := BLOCK_W + 10.0
+	var y0 := BEDPLATE_BOTTOM - 8.0
+	var h := y0 - PAN_BOTTOM
+	var len := BLOCK_LEN - 40.0
+	var flat := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))
+	# bolting flange with its perimeter bolts
+	var rim := MeshKit.frame_plate(MeshKit.rounded_rect(428, wz + 16.0, 24.0), _pan_opening(), 9.0)
+	parts.append([rim, Transform3D(flat, Vector3(0, y0 - 1.0, 0) * MeshKit.MM)])
+	for sz in [-1.0, 1.0]:
+		for k in 7:
+			parts.append([MeshKit.lathe(RotatingParts._cyl_profile(7.5, 12.0), 14), Transform3D(Basis(), Vector3(lerpf(-BLOCK_LEN * 0.5 + 16.0, BLOCK_LEN * 0.5 - 16.0, k / 6.0), y0 - 6.0, sz * (wz * 0.5 + 6.0)) * MeshKit.MM)])
+	# Longitudinal section (x, y) of the cast sump and transmission shelf.
+	var floor := PackedVector2Array([Vector2(-211, -h + 19),
+		Vector2(-192, -h), Vector2(53, -h), Vector2(109, -65)])
+	var raw := PackedVector2Array([Vector2(-212, 0)])
+	raw.append_array(floor)
+	raw.append_array(PackedVector2Array([Vector2(117.0, -46.0),
+		Vector2(len * 0.5 - 10.0, -46.0), Vector2(len * 0.5, 0.0)]))
+	var side := _fillet(raw, [1, 2, 3, 4, 5, 6], 16.0)
+	var mid_width := wz - 24.0
+	var inner := PackedVector2Array()
+	for p in side:
+		inner.append(Vector2(p.x * (0.978 if p.x < 0 else 0.965), minf(p.y + 6.0, 0.0)))
+	var skin := SurfaceTool.new()
+	skin.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_pan_skin(skin, side, y0, wz * 0.5)
+	_pan_skin(skin, inner, y0, wz * 0.5 - 7.0)
+	parts.append([MeshKit._finish(skin), Transform3D.IDENTITY])
+	# Grid across the main sump and its ramp. The shallow end has two ears.
+	var fl := _fillet(raw, [1, 2, 3, 4, 5, 6], 16.0)
+	fl = fl.slice(2, fl.size() - 9)
+	var strip := fl.duplicate()
+	for i in range(fl.size() - 1, -1, -1):
+		strip.append(fl[i] + _down_normal(fl, i) * 4.0)
+	var longitudinal_rib := MeshKit.extrude(strip, 3.5)
+	for k in 9:
+		var z := lerpf(-mid_width * 0.46, mid_width * 0.46, k / 8.0)
+		parts.append([longitudinal_rib, Transform3D(Basis(), Vector3(0, y0, z) * MeshKit.MM)])
+	var total := 0.0
+	for i in fl.size() - 1:
+		total += fl[i].distance_to(fl[i + 1])
+	for k in 12:
+		var target := total * (0.06 + 0.88 * k / 11.0)
+		var acc := 0.0
+		for i in fl.size() - 1:
+			var seg := fl[i].distance_to(fl[i + 1])
+			if acc + seg >= target:
+				var q := fl[i].lerp(fl[i + 1], (target - acc) / seg)
+				var d := (fl[i + 1] - fl[i]).normalized()
+				var n2 := Vector2(d.y, -d.x)
+				var normal := Vector3(n2.x, n2.y, 0.0)
+				var tangent := Vector3(d.x, d.y, 0.0)
+				var centre := Vector3(q.x, y0 + q.y, 0.0) + normal * 1.0
+				parts.append([MeshKit.box(Vector3(mid_width - 10.0, 4.0, 3.5)), Transform3D(Basis(Vector3.BACK, normal, tangent), centre * MeshKit.MM)])
+				break
+			acc += seg
+	for sz in [-1.0, 1.0]:
+		var ear := Vector2(len * 0.5, sz * 68.0)
+		var ring := MeshKit.frame_plate(MeshKit.circle(13.0), MeshKit.circle(5.5), 10.0)
+		parts.append([ring, Transform3D(flat, Vector3(ear.x, y0 - 48.0, ear.y) * MeshKit.MM)])
+		var web := PackedVector2Array([Vector2(117.0, -38.0), Vector2(151.0, -46.0),
+			Vector2(ear.x - 6.0, -53.0), Vector2(ear.x - 6.0, -41.0), Vector2(153.0, -31.0)])
+		parts.append(MeshKit.plate(web, 18.0, Transform3D(Basis(), Vector3(0.0, y0, ear.y))))
+	# The machined pad has a cored pocket between the lower ears. Only
+	# the casting has this relief. The gasket covers it when assembled.
+	parts.append(adapter_face(20, -10, 8.8, true))
+	var drain := Vector3(26, PAN_BOTTOM + 23, wz * 0.5 - 6)
+	var rear := Basis(Vector3.RIGHT, PI / 2)
+	parts.append([MeshKit.lathe(RotatingParts._cyl_profile(13.0, 8.0), 20), Transform3D(rear, drain * MeshKit.MM)])
+	parts.append([MeshKit.lathe(RotatingParts._cyl_profile(8.5, 12.0), 6, false), Transform3D(rear, (drain + Vector3.BACK * 7.0) * MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+## One side of the hollow pan shell, with a drafted cross-section at each
+## longitudinal station. The rim joins the inner and outer skins.
+static func _pan_skin(st: SurfaceTool, profile: PackedVector2Array, y0: float, half_width: float) -> void:
+	var left := PackedVector3Array()
+	var right := PackedVector3Array()
+	for point in profile:
+		var half_span := half_width + point.y * 0.055
+		left.append(Vector3(point.x, y0 + point.y, -half_span))
+		right.append(Vector3(point.x, y0 + point.y, half_span))
+	st.set_smooth_group(-1)
+	_strip(st, left, right, false)
+	var triangles := Geometry2D.triangulate_polygon(profile)
+	for i in range(0, triangles.size(), 3):
+		st.add_vertex(left[triangles[i]] * MeshKit.MM)
+		st.add_vertex(left[triangles[i + 1]] * MeshKit.MM)
+		st.add_vertex(left[triangles[i + 2]] * MeshKit.MM)
+		st.add_vertex(right[triangles[i]] * MeshKit.MM)
+		st.add_vertex(right[triangles[i + 2]] * MeshKit.MM)
+		st.add_vertex(right[triangles[i + 1]] * MeshKit.MM)
+
+
+## Rounds the listed corners of a polyline/polygon with circular arcs of radius r (mm).
+static func _fillet(poly: PackedVector2Array, corners: Array, r: float, steps := 6) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in poly.size():
+		if not corners.has(i) or i == 0 or i == poly.size() - 1:
+			out.append(poly[i])
+			continue
+		var p := poly[i]
+		var a := (poly[i - 1] - p).normalized()
+		var b := (poly[i + 1] - p).normalized()
+		var half := a.angle_to(b) * 0.5
+		var d := minf(r / tan(absf(half)), minf(poly[i - 1].distance_to(p), poly[i + 1].distance_to(p)) * 0.45)
+		var p0 := p + a * d
+		var p1 := p + b * d
+		for k in steps + 1:
+			var t := float(k) / steps
+			out.append(p0.lerp(p, t).lerp(p.lerp(p1, t), t))   # quadratic Bezier through the corner
+	return out
+
+
+## Outward (downward) normal of a floor polyline at vertex i, in (z, y).
+static func _down_normal(fl: PackedVector2Array, i: int) -> Vector2:
+	var d := (fl[mini(i + 1, fl.size() - 1)] - fl[maxi(i - 1, 0)]).normalized()
+	return Vector2(d.y, -d.x)
+
+
+## Machined sealing face with the same chamber outline as the casting.
+static func head_land() -> ArrayMesh:
+	return MeshKit.merge([_deck("land",HEAD_DECK_Y,2.4)])
+
+
+## PL/SRT-4 9-106/107 and Figs 18-42. Casting contours are reconstructed
+## from the supplied bare-head views. Each port is open to both seat inserts.
+static func head() -> ArrayMesh:
+	var parts := [_deck("head", HEAD_DECK_Y+2.4, 3.6)]
+	_rocker_floor(parts)
+	# The water port replaces the end of the no. 1 intake wall.
+	# Recess the rough casting behind a separate raised sealing land.
+	parts.append(_water_face(30,21,true))
+	parts.append(_water_face(6,3))
+	var shell := SurfaceTool.new()
+	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for c in 4:
+		var cx := RotatingParts.cyl_x(c)
+		for intake in [true, false]:
+			_head_port(shell,c,cx,intake)
+			for k in 2:
+				var seat := Valvetrain.seat(c,intake,k)
+				_chamber_quadrant(shell,cx,seat,Valvetrain.valve_dir(intake),_seat_outer_radius(intake))
+		var tube := PackedVector2Array([Vector2(7,ROOF_RIDGE_Y),Vector2(7,ROOF_RIDGE_Y+16),
+			Vector2(11.5,ROOF_RIDGE_Y+19),Vector2(11.5,HEAD_TOP),Vector2(21,HEAD_TOP),
+			Vector2(22,HEAD_TOP-2),Vector2(20,HEAD_TOP-7),Vector2(16,HEAD_TOP-12),
+			Vector2(16,ROCKER_WELL_Y),Vector2(12,ROOF_RIDGE_Y+15),Vector2(7,ROOF_RIDGE_Y)])
+		parts.append([MeshKit.lathe(tube,48,false),Transform3D(Basis(),Vector3(cx,0,0)*MeshKit.MM)])
+		for side in [-1.0,1.0]:
+			var path := PackedVector3Array([Vector3(cx,343,side*12), Vector3(cx,343,side*28),
+				Vector3(cx,343,side*35)])
+			MeshKit.sweep(path,4.4,42.0,7,16,true,shell)
+			for k in 2:
+				var intake: bool = side < 0
+				var d := Valvetrain.valve_dir(intake)
+				var pivot := Valvetrain.follower_pivot(c,intake,k)
+				var sleeve := MeshKit.lathe(PackedVector2Array([Vector2(8,-30), Vector2(8,-10),
+					Vector2(9,-9), Vector2(11,-9),Vector2(10,-31),Vector2(9,-41),
+					Vector2(5,-41),Vector2(5,-30),Vector2(8,-30)]),28)
+				parts.append([sleeve,Transform3D(Basis(Vector3.RIGHT,d,Vector3.RIGHT.cross(d)),pivot*MeshKit.MM)])
+	# Longitudinal webs join the central bosses without filling the open pockets.
+	for side in [-1.0,1.0]:
+		for j in 3:
+			var x := (j-1)*S.BORE_SPACING
+			MeshKit.sweep(PackedVector3Array([Vector3(x-32,331,side*19),Vector3(x+32,331,side*19)]),
+				5,16,5,12,true,shell)
+		_cam_box(parts,shell,side)
+		_head_end(parts,side)
+	parts.append([MeshKit._finish(shell),Transform3D.IDENTITY])
+	return MeshKit.merge(parts)
+
+
+## Thin raised diamond pattern on the intake casting, stepped outer rails and
+## recessed inter-port windows. The exhaust side has rectangular mouths.
+static func _cam_box(parts: Array, st: SurfaceTool, side: float) -> void:
+	var section := PackedVector2Array([Vector2(86,296),Vector2(89,296),Vector2(89,309),
+		Vector2(96,312),Vector2(100,320),Vector2(101,376),Vector2(106,378),Vector2(106,HEAD_TOP),
+		Vector2(94,HEAD_TOP),Vector2(93,326),Vector2(86,313)])
+	for i in section.size():
+		section[i].x *= -side
+	parts.append([MeshKit.extrude(section,426),Transform3D(RotatingParts.yz_plane(),Vector3.ZERO)])
+	var front: bool = side < 0
+	var z := InductionParts.HEAD_FACE_Z if front else TurboParts.FLANGE_Z
+	var y := InductionParts.PORT_Y if front else TurboParts.PORT_Y
+	if front:
+		for incline in [-1.0,1.0]:
+			for j in range(-24,25):
+				var x := j*10.0
+				var half := minf(27,205-absf(x))
+				if half <= 0: continue
+				MeshKit.sweep(PackedVector3Array([Vector3(x-half,347-incline*half,-100.45),
+					Vector3(x+half,347+incline*half,-100.45)]),0.65,0.8,2,6,true,st,Vector3.BACK)
+	# Drafted roots and the shallow ledge below each machined port.
+	for c in 4:
+		var cx := RotatingParts.cyl_x(c)
+		var ledge := PackedVector3Array([Vector3(cx-35,249,side*88),Vector3(cx-25,250,side*90),
+			Vector3(cx,250,side*91),Vector3(cx+25,250,side*90),Vector3(cx+35,249,side*88)])
+		MeshKit.sweep(ledge,PackedFloat32Array([1,3,4,3,1]),PackedFloat32Array([1,2,2,2,1]),3,12,true,st)
+		for sign_x in [-1,1]:
+			var dx: float = sign_x*26
+			MeshKit.sweep(PackedVector3Array([Vector3(cx+dx,246,side*89),Vector3(cx+dx,254,side*90),
+				Vector3(cx+dx,y-15,side*97)]),PackedFloat32Array([1,2.5,4]),
+				PackedFloat32Array([2,5,13]),3,12,true,st,Vector3.BACK)
+	for j in 3:
+		var x := (j-1)*S.BORE_SPACING
+		var s := -1 if j == 1 else 1
+		if not front: s = -s
+		var depth := absf(z)-PORT_WALL
+		var cut := _at(MeshKit.rounded_rect(22,28,3),Vector2(0,4*s))
+		var pad := _drilled(MeshKit.rounded_rect(45,46,3),[cut, MeshKit.circle(3.3,Vector2(0,-16*s),16)],depth)
+		parts.append([pad,Transform3D(Basis(), Vector3(x,y,z-side*depth*0.5)*MeshKit.MM)])
+		MeshKit.sweep(PackedVector3Array([Vector3(x,245,side*88),Vector3(x,254,side*94),Vector3(x,y-18,side*100)]),
+			8,9,3,12,true,st,Vector3.BACK)
+	for x in [-172,0,172]:
+		MeshKit.sweep(PackedVector3Array([Vector3(x,353,side*98),Vector3(x,379,side*100),Vector3(x,386,side*100)]),
+			PackedFloat32Array([4,10,10]),PackedFloat32Array([3,10,10]),3,16,true,st,Vector3.BACK)
+		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(3,0),Vector2(9,0),Vector2(10,4),
+			Vector2(10,10), Vector2(3,10),Vector2(3,0)]),24),Transform3D(Basis(),Vector3(x,HEAD_TOP-10,side*101)*MeshKit.MM)])
+	for x in [-193,193]:
+		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(4,0),Vector2(11,0),Vector2(10,11),Vector2(4,11),Vector2(4,0)]),24),
+			Transform3D(Basis(Vector3.RIGHT,side*PI/2),Vector3(x,335,side*99)*MeshKit.MM)])
+
+
+## The split at each end follows both cam bores, leaving the shaft axes clear.
+static func _head_end(parts: Array, side: float) -> void:
+	var xf := Transform3D(RotatingParts.yz_plane(),Vector3.RIGHT*side*211*MeshKit.MM)
+	var shape := PackedVector2Array([Vector2(-89,HEAD_DECK_Y+2.4),Vector2(89,HEAD_DECK_Y+2.4),
+		Vector2(89,298),Vector2(101,320),Vector2(101,383),Vector2(92,HEAD_TOP)])
+	for intake in [true,false]:
+		var cc := Valvetrain.cam_center(intake)
+		var centre := Vector2(-cc.y,cc.x)
+		var notch := MeshKit.circle(19.5,centre,28,PI,TAU)
+		notch.reverse()
+		shape.append_array(notch)
+		var collar := MeshKit.lathe(PackedVector2Array([Vector2(13.15,0), Vector2(24,0),
+			Vector2(27,3),Vector2(27,9),Vector2(24,12),Vector2(18,12),Vector2(18,6),
+			Vector2(13.15,6),Vector2(13.15,0)]),48,false)
+		parts.append([collar,Transform3D(Basis(Vector3.BACK,-side*PI/2),Vector3(208*side,cc.x,cc.y)*MeshKit.MM)])
+	shape.append_array(PackedVector2Array([Vector2(-92,HEAD_TOP),Vector2(-101,383),Vector2(-101,320),Vector2(-89,298)]))
+	parts.append([MeshKit.extrude(shape,8),xf])
+	for p in [Vector2(0,265),Vector2(-29,337),Vector2(29,337),Vector2(-76,304),Vector2(74,310)]:
+		var r := 20.0 if p.x == 0 else 10.0
+		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(r*0.6,0),Vector2(r+4,0),Vector2(r,10),
+			Vector2(r*0.72,10),Vector2(r*0.72,3),Vector2(r*0.6,0)]),28),Transform3D(
+			Basis(Vector3.BACK,-side*PI/2),Vector3(212*side,p.y,p.x)*MeshKit.MM)])
+
+
+const COVER_OUTER := [Vector2(-172,-101),Vector2(0,-101),Vector2(172,-101),
+	Vector2(-172,101),Vector2(0,101),Vector2(172,101)]
+const COVER_PLATEAU := 22.0
+const COVER_FRONT := 39.0
+const COVER_BACK := 42.0
+const COVER_PLUG_Z := -2.0
+const COVER_BORE_R := 13.2
+const COVER_FILLER_R := 18.5
+const COVER_FILLER_X := -174.0
+const COVER_FILLER_Z := -65.0
+const COIL_Z := 60.0
+const COIL_MOUNT_X := 31.0
+const COIL_MOUNT_Z := 29.0
+const COVER_PLUG_RIM := 12.0
+
+
+static func _cover_well_width(x: float) -> float:
+	var dist := INF
+	for c in 4:
+		dist = minf(dist, absf(x - RotatingParts.cyl_x(c)))
+	return 13.5 + 16.5 * exp(-pow(dist / 24.0, 2.0))
+
+
+static func _cover_profile(x: float, rear: bool) -> PackedVector2Array:
+	var half_well := _cover_well_width(x)
+	var bore := 0.0
+	for c in 4:
+		var dx := x - RotatingParts.cyl_x(c)
+		bore = maxf(bore, sqrt(maxf(0.0, COVER_BORE_R * COVER_BORE_R - dx * dx)))
+	var y := COVER_PLATEAU
+	var edge := 104.0 - 8.0 * smoothstep(194.0, 213.0, absf(x))
+	if rear:
+		var baffle := 1.0 - smoothstep(-61.0, -46.0, x)
+		var roof := COVER_BACK + 18.0 * baffle - 4.0 * smoothstep(198.0, 213.0, absf(x))
+		edge += 3.0*baffle - 6.0*(1.0-smoothstep(5,17,minf(absf(x),absf(absf(x)-172))))
+		return PackedVector2Array([
+			Vector2(COVER_PLUG_Z + bore, y), Vector2(half_well - 4.0, y),
+			Vector2(half_well + 1.0, y + 2.0), Vector2(half_well + 6.0, roof - 5.0),
+			Vector2(half_well + 11.0, roof - 0.6), Vector2(edge - 12.0, roof),
+			Vector2(edge - 6.0, roof - 2.0), Vector2(edge - 3.0, roof - 9.0),
+			Vector2(edge - 2.0, 13.0), Vector2(edge, 10.0), Vector2(edge, 2.0)])
+	var filler_dx := x - COVER_FILLER_X
+	var filler := sqrt(maxf(0.0, COVER_FILLER_R * COVER_FILLER_R - filler_dx * filler_dx))
+	var boss_distance := minf(absf(x), absf(absf(x) - 171.0))
+	edge -= 5.0 * (1.0 - smoothstep(5.0, 18.0, boss_distance))
+	var front := COVER_FRONT - 3.0 * smoothstep(199.0, 213.0, absf(x))
+	# The front deck is split at the filler centre, creating a real hole into the neck.
+	return PackedVector2Array([
+		Vector2(COVER_PLUG_Z - bore, y), Vector2(-half_well - 1.0, y),
+		Vector2(-half_well - 5.0, y + 2.0), Vector2(-half_well - 10.0, front - 4.0),
+		Vector2(-half_well - 14.0, front), Vector2(COVER_FILLER_Z + filler, front),
+		Vector2(COVER_FILLER_Z - filler, front), Vector2(-edge + 10.0, front),
+		Vector2(-edge + 5.0, front - 2.0), Vector2(-edge + 4.0, front - 8.0),
+		Vector2(-edge + 4.0, 25.0), Vector2(-edge + 1.0, 23.0),
+		Vector2(-edge + 4.0, 21.0), Vector2(-edge + 4.0, 18.0),
+		Vector2(-edge, 16.0), Vector2(-edge + 3.0, 14.0),
+		Vector2(-edge + 3.0, 11.0), Vector2(-edge, 9.0), Vector2(-edge, 2.0)])
+
+
+# Cross the split end caps above the cam axes instead of through them.
+static func _seal_arch(intake: bool, height: float) -> PackedVector2Array:
+	var cc := Valvetrain.cam_center(intake)
+	var radius := 26.0 + height
+	var tilt := asin((HEAD_TOP+height-cc.x)/radius)
+	var curve := MeshKit.circle(radius,Vector2(cc.y,cc.x-HEAD_TOP),36,tilt,PI-tilt)
+	if intake: curve.reverse()
+	return curve
+
+
+static func _cover_closure() -> ArrayMesh:
+	var cuts := PackedFloat32Array()
+	for i in 143:
+		cuts.append(lerpf(-213.0, 213.0, float(i) / 142.0))
+	for c in 5:
+		var cx := RotatingParts.cyl_x(c) if c < 4 else COVER_FILLER_X
+		var radius := COVER_BORE_R if c < 4 else COVER_FILLER_R
+		for i in 25:
+			cuts.append(cx + radius * cos(PI * i / 24.0))
+	cuts.sort()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for rear in [true, false]:
+		var previous := PackedVector3Array()
+		var last_x := -INF
+		for x in cuts:
+			if x - last_x < 0.001:
+				continue
+			var shape := _cover_profile(x, rear)
+			var section := PackedVector3Array()
+			for p in shape:
+				section.append(Vector3(x, HEAD_TOP + p.y, p.x) * MeshKit.MM)
+			for j in previous.size() - 1:
+				if not rear and j == 5:
+					continue
+				var vertices := [previous[j], section[j], section[j + 1], previous[j], section[j + 1], previous[j + 1]]
+				if rear:
+					vertices.reverse()
+				for p in vertices:
+					st.add_vertex(p)
+			last_x = x
+			previous = section
+		# The two end walls are the same cast sections as the top skin.
+		for x in [-213.0, 213.0]:
+			var outline := PackedVector2Array()
+			for p in _cover_profile(x, rear):
+				if outline.is_empty() or p.distance_squared_to(outline[-1]) > 0.00001:
+					outline.append(p)
+			outline.append_array(_seal_arch(not rear,2.0))
+			outline.append(Vector2(COVER_PLUG_Z, 2.0))
+			MeshKit.extrude(outline, 2.2, st, Transform3D(
+				Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT), Vector3(x, HEAD_TOP, 0) * MeshKit.MM))
+	return MeshKit._finish(st)
+
+
+static func cam_cover() -> ArrayMesh:
+	var parts := [[_cover_closure(), Transform3D.IDENTITY]]
+	var flat := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+	for p in COVER_OUTER:
+		var shape := PackedVector2Array([Vector2(5.2, 0), Vector2(10.5, 0), Vector2(11.5, 3),
+			Vector2(10.2, 9), Vector2(8.1, 11), Vector2(5.2, 11), Vector2(5.2, 0)])
+		parts.append([MeshKit.lathe(shape, 24), Transform3D(Basis(), Vector3(p.x, HEAD_TOP, p.y) * MeshKit.MM)])
+	for c in 4:
+		var rim := PackedVector2Array([Vector2(COVER_BORE_R, -6.0), Vector2(19.2, -2.0),
+			Vector2(19.2, 1.0), Vector2(17.0, 6.0), Vector2(16.2, 10.5),
+			Vector2(15.1, COVER_PLUG_RIM), Vector2(COVER_BORE_R, COVER_PLUG_RIM),
+			Vector2(COVER_BORE_R, -6.0)])
+		parts.append([MeshKit.lathe(rim, 40), Transform3D(Basis(), Vector3(RotatingParts.cyl_x(c),
+			HEAD_TOP + COVER_PLATEAU, COVER_PLUG_Z) * MeshKit.MM)])
+	for x in [-COIL_MOUNT_X, COIL_MOUNT_X]:
+		for z in [COIL_Z - COIL_MOUNT_Z, COIL_Z + COIL_MOUNT_Z]:
+			parts.append([MeshKit.frame_plate(MeshKit.circle(7.4), MeshKit.circle(3.2), 12.0),
+				Transform3D(flat, Vector3(x, HEAD_TOP + COVER_BACK - 1.0, z) * MeshKit.MM)])
+	for x in [-174.0,0.0,174.0]:
+		parts.append([MeshKit.frame_plate(MeshKit.circle(8.8), MeshKit.circle(4.8), 5.0),
+			Transform3D(flat, Vector3(x, HEAD_TOP + COVER_PLATEAU + 1.0, 0.0) * MeshKit.MM)])
+	var filler := PackedVector2Array([Vector2(COVER_FILLER_R, -3), Vector2(21.5, -1),
+		Vector2(21.5, 3), Vector2(20.1, 6), Vector2(17.5, 6), Vector2(17.5, -3)])
+	parts.append([MeshKit.lathe(filler, 40), Transform3D(Basis(),
+		Vector3(COVER_FILLER_X, HEAD_TOP + COVER_FRONT, COVER_FILLER_Z) * MeshKit.MM)])
+	# PCV seat beside the filler and the cast-in longitudinal breather boss on the other end.
+	parts.append([MeshKit.frame_plate(MeshKit.circle(9.0), MeshKit.circle(5.6), 10.0),
+		Transform3D(flat, Vector3(-198.0, HEAD_TOP + COVER_PLATEAU + 3.0, -18.0) * MeshKit.MM)])
+	var breather := PackedVector3Array([Vector3(130, HEAD_TOP + 38.5, -66),
+		Vector3(139, HEAD_TOP + 39, -66), Vector3(190, HEAD_TOP + 39, -66),
+		Vector3(205, HEAD_TOP + 38, -66), Vector3(216, HEAD_TOP + 38, -66),
+		Vector3((BLOCK_LEN - 24) * 0.5 + 26, HEAD_TOP + 38, -66)])
+	parts.append([MeshKit.tube(breather, PackedFloat32Array([3.0, 10.2, 10.2, 8.4, 7.0, 6.7]), 24, false),
+		Transform3D.IDENTITY])
+	return MeshKit.merge(parts)
+
+
+static func cover_pcv_valve() -> ArrayMesh:
+	var p := Vector3(-198.0, HEAD_TOP + COVER_PLATEAU, -18.0)
+	var nipple := Vector3(-(BLOCK_LEN - 24) * 0.5 - 20, HEAD_TOP + 29, -18.0)
+	var stem := PackedVector2Array([Vector2(0, 0), Vector2(6.2, 0), Vector2(6.2, 10),
+		Vector2(8.0, 12), Vector2(8.0, 23), Vector2(6.0, 25), Vector2(0, 25)])
+	var outlet := MeshKit.spline(PackedVector3Array([p + Vector3.UP * 18.0,
+		p + Vector3(-9, 18, 0), nipple + Vector3.RIGHT * 5.0, nipple]), 6)
+	return MeshKit.merge([
+		[MeshKit.lathe(stem, 24), Transform3D(Basis(), p * MeshKit.MM)],
+		[MeshKit.tube(outlet, 5.2, 18, false), Transform3D.IDENTITY],
+	])
+
+
+## Black six-tab cap on the timing-end filler neck.
+static func oil_cap() -> ArrayMesh:
+	var center := Vector3(COVER_FILLER_X, HEAD_TOP + COVER_FRONT, COVER_FILLER_Z)
+	var grip := PackedVector2Array()
+	for i in 96:
+		var a := TAU * i / 96
+		grip.append(Vector2.from_angle(a) * (22.0 + 2.2 * cos(6 * a)))
+	var flat := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+	return MeshKit.merge([
+		[MeshKit.extrude(grip, 9.0), Transform3D(flat, (center + Vector3.UP * 10.0) * MeshKit.MM)],
+		[MeshKit.lathe(RotatingParts._cyl_profile(17.4, 1.4), 40),
+			Transform3D(Basis(), (center + Vector3.UP * 14.7) * MeshKit.MM)],
+	])
+
+
+## Oil-can fill symbol on the black oil cap.
+static func oil_cap_badge() -> ArrayMesh:
+	var center := Vector3(COVER_FILLER_X, HEAD_TOP + COVER_FRONT + 15.7, COVER_FILLER_Z)
+	var outline := PackedVector3Array([center + Vector3(-9, 0, 6), center + Vector3(-9, 0, -3),
+		center + Vector3(3, 0, -3), center + Vector3(12, 0, -8), center + Vector3(13, 0, -4),
+		center + Vector3(5, 0, 3), center + Vector3(5, 0, 6), center + Vector3(-9, 0, 6)])
+	return MeshKit.tube(outline, 0.8, 10, false)
+
+
+## Owner's bare factory cover photos: compact, extended lettering on the flat front deck.
+static func cam_cover_text(line: int) -> Dictionary:
+	var mesh := TextMesh.new()
+	mesh.font = preload("res://assets/fonts/ChakraPetch-Bold.ttf")
+	mesh.text = "2.4L TURBO" if line == 0 else "16 VALVE TWIN CAM"
+	mesh.font_size = 128
+	mesh.pixel_size = MeshKit.MM
+	mesh.depth = 0.0014
+	mesh.curve_step = 2.0
+	var box := mesh.get_aabb()
+	var center := box.get_center()
+	var height := (17.5 if line == 0 else 10.0) * MeshKit.MM
+	var width := (254.0 if line == 0 else 236.0) * MeshKit.MM
+	var basis := Basis(Vector3.RIGHT * (width / box.size.x), Vector3.BACK * (height / box.size.y), Vector3.UP)
+	var anchor := Vector3(4.0, HEAD_TOP + COVER_FRONT + 0.4, -56.0 if line == 0 else -75.5)
+	return {"mesh": mesh, "xf": Transform3D(basis, anchor * MeshKit.MM - basis * Vector3(center.x, center.y, 0))}
+
+
+## Owner's coil close-ups and Modern Performance assembly photo. The two
+## winding rows share a low potted base. Each tower pair points along X.
+static func coil_center() -> Vector3:
+	return Vector3(0, HEAD_TOP + COVER_BACK + 23.0, COIL_Z)
+
+
+## End of the plastic tower, under the wire boot.
+static func coil_tower(c: int) -> Vector3:
+	var side := -1.0 if c < 2 else 1.0
+	var rear_row := c == 0 or c == 3
+	return coil_center() + Vector3(side * 57.0, 14.0, 15.0 if rear_row else -15.0)
+
+
+## VIN S ignition Figs. 11-13 and the supplied coil and cable close-ups.
+## Left/right pairs leave the towers axially and turn down into the plug boots.
+static func lead_path(c: int) -> PackedVector3Array:
+	var tip := coil_tower(c)
+	var s := signf(tip.x)
+	var path := PackedVector3Array([tip + Vector3.RIGHT * s * 35.0])
+	var end := Vector3(RotatingParts.cyl_x(c), HEAD_TOP + COVER_PLATEAU + COVER_PLUG_RIM + 16, COVER_PLUG_Z)
+	var outer := c == 0 or c == 3
+	var shoulder := Vector3(s * (153.0 if outer else 115.0), tip.y + (2.0 if outer else 5.0), 35.0 if outer else 19.0)
+	var tangent := Vector3(5, 0, -27) if outer else Vector3(-7, 0, -15)
+	tangent.x *= s
+	MeshKit.append_bend(path, path[0] + Vector3.RIGHT * s * (34.0 if outer else 19.0), shoulder - tangent, shoulder)
+	MeshKit.append_bend(path, shoulder + tangent, end + Vector3.UP * (24 if outer else 37), end)
+	return path
+
+
+static func coil_and_wires() -> Dictionary:
+	var cc := coil_center()
+	var flat := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+	var pack := []
+	var hardware := []
+	var terminals := []
+	var wires := []
+	var rubber := []
+	# Potting tray, mould parting line, corner inserts and fasteners.
+	for layer in [Vector3(73, 67, 16.6), Vector3(74.2, 68.2, 1.4)]:
+		pack.append(MeshKit.plate(MeshKit.rounded_rect(layer.x, layer.y, 8), layer.z,
+			Transform3D(flat, cc + Vector3.DOWN * (9.7 if layer.z > 2 else 0.7))))
+	for x in [-COIL_MOUNT_X, COIL_MOUNT_X]:
+		for z in [-COIL_MOUNT_Z, COIL_MOUNT_Z]:
+			var foot := cc + Vector3(x, -9, z)
+			pack.append([MeshKit.frame_plate(MeshKit.circle(8.2), MeshKit.circle(4.6), 18.5),
+				Transform3D(flat, foot * MeshKit.MM)])
+			hardware.append([MeshKit.frame_plate(MeshKit.circle(5.5), MeshKit.circle(3.1), 19),
+				Transform3D(flat, foot * MeshKit.MM)])
+			hardware.append([MeshKit.lathe(RotatingParts._cyl_profile(4.6, 4.3), 6, false),
+				Transform3D(Basis(), (foot + Vector3.UP * 11.5) * MeshKit.MM)])
+	for z in [-15.0, 15.0]:
+		var winding := PackedVector3Array([cc + Vector3(-18, 6, z), cc + Vector3(18, 6, z)])
+		pack.append([MeshKit.sweep(winding, 14.5, 14, 2.3, 32), Transform3D.IDENTITY])
+		for s in [-1.0, 1.0]:
+			pack.append(MeshKit.plate(MeshKit.rounded_rect(18, 19, 2), 7,
+				Transform3D(flat, cc + Vector3(21*s, 3.5, z))))
+			pack.append(MeshKit.plate(MeshKit.rounded_rect(9, 14.8, 1.7), 22,
+				Transform3D(flat, cc + Vector3(19.5*s, 11, z))))
+			pack.append([MeshKit.lathe(RotatingParts._cyl_profile(3.7, 4.0), 24),
+				Transform3D(Basis(), (cc + Vector3(s*7.8, 20.2, z)) * MeshKit.MM)])
+	for x in [-13.0, 13.0]:
+		var rail := PackedVector3Array([cc + Vector3(x,11,-31), cc + Vector3(x,11,31)])
+		pack.append([MeshKit.sweep(rail, 5.6, 11.0, 12.0, 32), Transform3D.IDENTITY])
+	# Low-voltage socket at the transmission end, with two latch guides.
+	var socket_basis := Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT)
+	var socket := cc + Vector3(46.0, -9.0, 0.0)
+	pack.append([MeshKit.frame_plate(MeshKit.rounded_rect(23, 14, 3), MeshKit.rounded_rect(19, 10, 2.4), 21),
+		Transform3D(socket_basis, socket * MeshKit.MM)])
+	for z in [-3.5, 3.5]:
+		pack.append([MeshKit.box(Vector3(16, 2.4, 1.5), socket + Vector3(0, 7.7, z)), Transform3D.IDENTITY])
+	for z in [-5.4, 0.0, 5.4]:
+		terminals.append([MeshKit.box(Vector3(14.0, 1.1, 1.4), socket + Vector3(-3, 0, z)), Transform3D.IDENTITY])
+	var tower := MeshKit.lathe(PackedVector2Array([Vector2(0,-4), Vector2(6,-4), Vector2(5.7,1),
+		Vector2(5.1,30), Vector2(3,30), Vector2(0,28)]), 32)
+	var terminal := MeshKit.lathe(PackedVector2Array([Vector2(0,-4), Vector2(3,-4), Vector2(3,3),
+		Vector2(2.5,3.6), Vector2(3,4.3), Vector2(3,7), Vector2(2.2,8.3), Vector2(0,8.3)]), 24)
+	var coil_boot := MeshKit.lathe(PackedVector2Array([Vector2(5.6,-17), Vector2(8.4,-17),
+		Vector2(8.7,-16.3), Vector2(8.5,-9), Vector2(7.8,3), Vector2(7,3.4), Vector2(6.8,4),
+		Vector2(6.1,24), Vector2(5.6,24.5), Vector2(5.4,35), Vector2(5,36), Vector2(3.4,36),
+		Vector2(3.4,9), Vector2(5.6,8), Vector2(5.6,-17)]), 28)
+	# The long sleeve centres on the plug, the stepped dust shield seats on the well.
+	var depth := HEAD_TOP + COVER_PLATEAU + COVER_PLUG_RIM - PLUG_TIP_Y - 38
+	var plug_boot := MeshKit.lathe(PackedVector2Array([Vector2(6.2,-depth),Vector2(9,-depth),
+		Vector2(9,-31),Vector2(10.4,-28),Vector2(10.4,0.12),Vector2(15.85,0.12),Vector2(17.1,-3),
+		Vector2(17.8,-3),Vector2(17.8,1),Vector2(16,3),Vector2(12,4),Vector2(11,5),Vector2(11,10),
+		Vector2(13,11),Vector2(13,14),Vector2(12,15),Vector2(6,15),Vector2(5,17),
+		Vector2(3.4,18),Vector2(0,18),Vector2(0,-depth+35),Vector2(6.2,-depth+35),Vector2(6.2,-depth)]), 36)
+	# The cast well lip is 2 mm forward of the plug axis. Centre the deep
+	# socket on the insulator, leaving the dust shield concentric with the lip.
+	var sleeve := plug_boot.surface_get_arrays(0)
+	var verts: PackedVector3Array = sleeve[Mesh.ARRAY_VERTEX]
+	for i in verts.size():
+		verts[i].z -= COVER_PLUG_Z * MeshKit.MM * smoothstep(31, depth-35, -verts[i].y / MeshKit.MM)
+	sleeve[Mesh.ARRAY_VERTEX] = verts
+	plug_boot.clear_surfaces()
+	plug_boot.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sleeve)
+	for c in 4:
+		var tip := coil_tower(c)
+		var side := signf(tip.x)
+		var basis := Basis(Vector3.BACK, -PI * 0.5 * side)
+		pack.append([tower, Transform3D(basis, (tip - Vector3.RIGHT * side * 30) * MeshKit.MM)])
+		terminals.append([terminal, Transform3D(basis, tip * MeshKit.MM)])
+		rubber.append([coil_boot, Transform3D(basis, tip * MeshKit.MM)])
+		var cap := Vector3(RotatingParts.cyl_x(c), HEAD_TOP + COVER_PLATEAU + COVER_PLUG_RIM, COVER_PLUG_Z)
+		rubber.append([plug_boot, Transform3D(Basis(), cap * MeshKit.MM)])
+		for a in 6:
+			var turn := Basis(Vector3.UP, a * TAU / 6)
+			rubber.append([MeshKit.box(Vector3(2, 21, 1.8)), Transform3D(turn, (cap + turn * Vector3(0,-14,10.5)) * MeshKit.MM)])
+		wires.append([MeshKit.tube(lead_path(c), 3.5, 18, false), Transform3D.IDENTITY])
+	return {"pack": MeshKit.merge(pack), "wires": MeshKit.merge(wires), "boots": MeshKit.merge(rubber),
+		"terminals": MeshKit.merge(terminals), "hardware": MeshKit.merge(hardware)}
+
+
+## 2005 FSM Figs. 99-101, 118-119, refs/32-oil-filter-housing/01,06.
+## The two oil ports share one cast elbow with a round cooler seat.
+static func oil_filter() -> Dictionary:
+	var mount := OIL_ADAPTER_MOUNT
+	var axial := RotatingParts.y_to_x()
+	var face_basis := RotatingParts.yz_plane()
+	var seat := mount + Vector3(27, 1, 55)
+	var rear := Basis(Vector3.RIGHT, PI / 2)
+	var gasket := [adapter_face(1.6, 0.8, 7.4)]
+	var adapter := [adapter_face(8, 5.6)]
+	var bolts := []
+	for p in ADAPTER_BOLTS:
+		var centre := mount + Vector3(p.x, p.y, 9.6)
+		bolts.append([MeshKit.lathe(RotatingParts._cyl_profile(5.9, 5.4), 6, false),
+			Transform3D(rear, (centre + Vector3.BACK * 4.9) * MeshKit.MM)])
+		bolts.append([MeshKit.lathe(RotatingParts._cyl_profile(7.0, 2.2), 24),
+			Transform3D(rear, (centre + Vector3.BACK * 1.1) * MeshKit.MM)])
+		bolts.append([MeshKit.tube(PackedVector3Array([centre,centre + Vector3.FORWARD * 23]),3.0),
+			Transform3D.IDENTITY])
+	for p in ADAPTER_PORTS:
+		var ring := MeshKit.frame_plate(MeshKit.circle(10.6), MeshKit.circle(7.8), 1.85)
+		gasket.append([ring, Transform3D(Basis(), (mount + Vector3(p.x,p.y,0.8)) * MeshKit.MM)])
+		var root := mount + Vector3(p.x, p.y, 9)
+		var leg := PackedVector3Array([root])
+		MeshKit.append_bend(leg, root + Vector3.BACK * 36, seat + Vector3(-39,p.y,0), seat + Vector3(-9,p.y,0))
+		adapter.append([MeshKit.tube(leg, 7.7, 32, false), Transform3D.IDENTITY])
+	var elbow := PackedVector3Array([mount + Vector3(-3,0,9)])
+	MeshKit.append_bend(elbow, elbow[0] + Vector3.BACK * 36, seat + Vector3.LEFT * 39, seat + Vector3.LEFT * 9)
+	adapter.append([MeshKit.sweep(elbow, 12.6, 25.6, 3.1, 40, false), Transform3D.IDENTITY])
+	var dish := PackedVector2Array([Vector2(0, -17), Vector2(23, -17), Vector2(31, -12),
+		Vector2(36.5, -5), Vector2(37.5, -3), Vector2(37.5, 0), Vector2(0, 0)])
+	adapter.append([MeshKit.lathe(dish, 40), Transform3D(axial, seat * MeshKit.MM)])
+	# OEM plate stack, refs/32-oil-filter-housing/01 and 06. The offset
+	# shoulder carries two short coolant nipples beside the threaded sleeve.
+	var plate := MeshKit.circle(43.0, Vector2.ZERO, 24, -PI * 0.5, PI * 0.5)
+	plate.append_array(PackedVector2Array([Vector2(-49.0, 43.0), Vector2(-59.0, 39.0),
+		Vector2(-64.0, 31.0), Vector2(-64.0, -31.0), Vector2(-59.0, -39.0), Vector2(-49.0, -43.0)]))
+	var core := PackedVector2Array()
+	for p in plate:
+		core.append(p * 0.975)
+	var cooler := [MeshKit.plate(core, 34.0, Transform3D(face_basis, seat + Vector3.RIGHT * 17.0))]
+	for k in 19:
+		cooler.append(MeshKit.plate(plate, 1.0, Transform3D(face_basis, seat + Vector3.RIGHT * (1.75 * k + 1.0))))
+	var filter_face := seat + Vector3.RIGHT * 35.0
+	# Recessed windows on the spin-on side and the hollow centre fitting.
+	var windows := [MeshKit.circle(7,Vector2.ZERO,32)]
+	for side in [-1,1]:
+		var port := MeshKit.rounded_rect(23,8,3,8)
+		for i in port.size():
+			port[i].y += side * (22.0 - 0.02 * port[i].x * port[i].x)
+		windows.append(port)
+	cooler.append([_drilled(MeshKit.circle(36,Vector2.ZERO,48),windows,2.4),
+		Transform3D(face_basis,(filter_face + Vector3.LEFT * 1.2) * MeshKit.MM)])
+	var boss_profile := PackedVector2Array([Vector2(7,-2),Vector2(16,-2),Vector2(16,0),
+		Vector2(10,0),Vector2(10,9),Vector2(9.3,10),Vector2(7,10),Vector2(7,-2)])
+	cooler.append([MeshKit.lathe(boss_profile, 32), Transform3D(axial, filter_face * MeshKit.MM)])
+	var nipple := PackedVector2Array([Vector2(6.4, -1.0), Vector2(8.0, -1.0),
+		Vector2(8.0, 15.0), Vector2(8.8, 16.0), Vector2(8.8, 19.0), Vector2(6.4, 19.0), Vector2(6.4, -1.0)])
+	for y in [-21.0, 21.0]:
+		var centre := filter_face + Vector3(-1.0, y, 49.0)
+		cooler.append([MeshKit.lathe(nipple, 24), Transform3D(axial, centre * MeshKit.MM)])
+	var filter_profile := PackedVector2Array([Vector2(0, 0), Vector2(35.5, 0), Vector2(37.5, 2),
+		Vector2(37.5, 6), Vector2(36.5, 8), Vector2(36.5, 75), Vector2(35.5, 83),
+		Vector2(32, 87), Vector2(0, 87)])
+	var filter := [[MeshKit.lathe(filter_profile, 40), Transform3D(axial, filter_face * MeshKit.MM)]]
+	var seal := MeshKit.frame_plate(MeshKit.circle(34), MeshKit.circle(29), 1.4)
+	return {"adapter": MeshKit.merge(adapter), "cooler": MeshKit.merge(cooler), "filter": MeshKit.merge(filter),
+		"gasket": MeshKit.merge(gasket), "bolts": MeshKit.merge(bolts),
+		"seal": MeshKit.merge([[seal, Transform3D(face_basis, seat * MeshKit.MM)]])}
+
+
+## Upper and lower timing covers on the cylinder-1 end, in front of the belt.
+static func timing_cover() -> ArrayMesh:
+	# outer covers: upper (cams) and lower (crank, pump, tensioner), black plastic shells
+	var hull := _belt_outline(16.0)
+	var inner := _belt_outline(12.0)
+	var parts := []
+	var x_face := Valvetrain.BELT_X - 24.0
+	for half in [[200.0, 600.0], [-200.0, 196.0]]:
+		var band := PackedVector2Array([Vector2(-400, half[0]), Vector2(400, half[0]), Vector2(400, half[1]), Vector2(-400, half[1])])
+		var face := Geometry2D.intersect_polygons(hull, band)
+		if face.is_empty():
+			continue
+		var skin := _drilled(face[0],[MeshKit.circle(23)],4) if half[0]<0 else MeshKit.extrude(face[0],4)
+		parts.append([skin, Transform3D(RotatingParts.yz_plane(), Vector3(x_face, 0, 0) * MeshKit.MM)])
+		if half[0]<0:
+			# Circular moulded pump clearance on the installed lower cover,
+			# visible next to the accessory tensioner in refs/09-timing-cover/10.
+			var pump: Vector2 = Valvetrain.belt_pulleys()[1].c
+			var boss := PackedVector2Array([Vector2(0,1),Vector2(34,1),Vector2(33,2.6),
+				Vector2(30,4.8),Vector2(27,7),Vector2(25,7.5),Vector2(22,7),Vector2(20,6),Vector2(0,6)])
+			parts.append([MeshKit.lathe(boss,72),Transform3D(Basis(Vector3.BACK,PI/2),
+				Vector3(x_face,pump.x,pump.y)*MeshKit.MM)])
+		# side wall: the ring between the two outlines, clipped to the same band, up to the rear cover
+		var ring_o := Geometry2D.intersect_polygons(hull, band)
+		var ring_i := Geometry2D.intersect_polygons(inner, band)
+		if not ring_o.is_empty() and not ring_i.is_empty():
+			for w in Geometry2D.clip_polygons(ring_o[0], ring_i[0]):
+				var depth := 42.5 if half[0]>0 else 38.5
+				parts.append([MeshKit.extrude(w, depth), Transform3D(RotatingParts.yz_plane(), Vector3(x_face + depth*0.5, 0, 0) * MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+## Belt-drive outline in the cover's (u = -z, v = y) plane, offset outward by `pad` mm.
+static func _belt_outline(pad: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for p in Valvetrain.belt_pulleys():
+		var c: Vector2 = p["c"]
+		pts.append_array(MeshKit.circle(p["r"] + pad, Vector2(-c.y, c.x), 20))
+	var hull := Geometry2D.convex_hull(pts)
+	hull.remove_at(hull.size() - 1)
+	return hull
+
+
+## Black plastic rear timing cover between the belt and the engine (hourglass outline).
+static func timing_backplate() -> ArrayMesh:
+	var top := PackedVector2Array()
+	var low := PackedVector2Array()
+	for p in Valvetrain.belt_pulleys():
+		var c: Vector2 = p["c"]
+		var ring := MeshKit.circle(p["r"] + 12.0, Vector2(-c.y, c.x), 20)
+		if c.x > 200.0:
+			top.append_array(ring)
+		else:
+			low.append_array(ring)
+	# waist: a narrower strip joining the two lobes (hourglass like the factory cover)
+	var waist := PackedVector2Array([Vector2(-70, 60), Vector2(90, 60), Vector2(80, 330), Vector2(-60, 330)])
+	var poly: PackedVector2Array = Geometry2D.merge_polygons(Geometry2D.convex_hull(top), waist)[0]
+	for m in Geometry2D.merge_polygons(poly, Geometry2D.convex_hull(low)):
+		if not Geometry2D.is_polygon_clockwise(m) or m.size() > poly.size():
+			poly = m
+			break
+	# Lower edge clears the raised oil pump. Drill the shaft and bearing seats.
+	var keep := PackedVector2Array([Vector2(-180,62),Vector2(180,62),Vector2(180,500),Vector2(-180,500)])
+	poly = Geometry2D.intersect_polygons(poly,keep)[0]
+	var holes := []
+	for p in Valvetrain.belt_pulleys():
+		if p.name=="crank": continue
+		var centre := Vector2(-p.c.y,p.c.x)
+		var r := 16.6 if p.name.ends_with("_cam") else 12.6
+		if p.name=="tensioner":
+			r = 18
+			centre += Vector2(-3,2)
+		holes.append(MeshKit.circle(r,centre,32))
+	return MeshKit.merge([[_drilled(poly,holes,3), Transform3D(RotatingParts.yz_plane(), Vector3(Valvetrain.BELT_X + 20.0, 0, 0) * MeshKit.MM)]])
+
+
+## SRT-4 water pump and related parts, Mopar 2005. The inlet seals in the block
+## passage at the timing end. The sprocket and pump stay on the timing axis.
+static func water_pump() -> ArrayMesh:
+	var wp: Vector2 = Valvetrain.belt_pulleys()[1]["c"]
+	var c := Vector3(Valvetrain.BELT_X + 31,wp.x,wp.y)
+	var parts := []
+	var casting := PackedVector2Array([Vector2(0,8),Vector2(40,8),Vector2(43,0),
+		Vector2(42,-6),Vector2(27,-8),Vector2(12.4,-9),Vector2(12.4,-17),Vector2(0,-17)])
+	parts.append([MeshKit.lathe(casting,44),Transform3D(RotatingParts.y_to_x(),c*MeshKit.MM)])
+	Valvetrain.station(parts,c,9,-48,-17)
+	parts.append([MeshKit.sweep(PackedVector3Array([c + Vector3(0, 10, -9),
+		c + Vector3(1, 21, -22), INLET_SEAT - Vector3.RIGHT * 32, INLET_SEAT - Vector3.RIGHT * 20]),
+		PackedFloat32Array([18, 19, 20, 19]), PackedFloat32Array([29, 26, 22, 19]),
+		2.5, 28), Transform3D.IDENTITY])
+	return MeshKit.merge(parts)
+
+
+## Stripped engine photo: flanged inlet seat and bent pipe retaining tab.
+static func _inlet_retainer() -> ArrayMesh:
+	var x_axis := RotatingParts.y_to_x()
+	var front := Basis(Vector3.RIGHT, -PI / 2)
+	var socket := PackedVector2Array([Vector2(15, -26), Vector2(20, -26), Vector2(21, -12),
+		Vector2(22, -9), Vector2(22, -2), Vector2(21, 0), Vector2(15, 0), Vector2(15, -26)])
+	var band := PackedVector2Array([Vector2(14.9,-6), Vector2(16.5,-6), Vector2(17,-5),
+		Vector2(17,5), Vector2(16.5,6), Vector2(14.9,6), Vector2(14.9,-6)])
+	var tab := PackedVector3Array([Vector3(-155, 127, -139), Vector3(-155, 136, -136),
+		Vector3(-155, 145, -117), Vector3(-155, 151, -113), Vector3(-155, 166, -113)])
+	var bolt := Vector3(-155, 158, -113)
+	return MeshKit.merge([
+		[MeshKit.lathe(socket, 40), Transform3D(x_axis, INLET_SEAT * MeshKit.MM)],
+		[MeshKit.lathe(band, 36), Transform3D(x_axis, (INLET_SEAT + Vector3.RIGHT * 28) * MeshKit.MM)],
+		[MeshKit.sweep(tab, 6, 1.6, 4, 12, true, null, Vector3.FORWARD), Transform3D.IDENTITY],
+		[MeshKit.lathe(RotatingParts._cyl_profile(4, 17), 24), Transform3D(front, (bolt + Vector3.BACK * 8) * MeshKit.MM)],
+		[MeshKit.lathe(RotatingParts._cyl_profile(7, 5), 6, false), Transform3D(front, (bolt + Vector3.FORWARD * 4) * MeshKit.MM)]])
+
+
+## 2003-04 FSM Valve Seat: 34.37-34.63 mm intake, 27.06-27.32 mm exhaust,
+## 44.5-45 degree seat angle and 0.9-1.3 mm seat width.
+static func valve_seats() -> ArrayMesh:
+	var parts := []
+	for intake in [true, false]:
+		var contact_r := _seat_contact_radius(intake)
+		var head_r := _valve_head_radius(intake)
+		var top_r := _seat_throat_radius(intake)
+		var bevel_r := minf(contact_r + 0.38, head_r + 0.1)
+		var bevel_y := (1.45 if intake else 1.15) + head_r - contact_r + 0.04
+		var profile := PackedVector2Array([Vector2(_seat_outer_radius(intake), 0.0),
+			Vector2(head_r + 0.1, 0.0), Vector2(head_r+0.1,bevel_y+contact_r-head_r-0.1),
+			Vector2(bevel_r, bevel_y - (bevel_r - contact_r)),
+			Vector2(contact_r - 0.38, bevel_y + 0.38),
+			Vector2(top_r, 4.0), Vector2(_seat_outer_radius(intake), 4.0)])
+		var dir := Valvetrain.valve_dir(intake)
+		var basis := Basis(Vector3.RIGHT, dir, Vector3.RIGHT.cross(dir))
+		var seat_mesh := MeshKit.lathe(profile, 48)
+		for c in 4:
+			for k in 2:
+				parts.append([seat_mesh, Transform3D(basis, Valvetrain.seat(c, intake, k) * MeshKit.MM)])
+		var h := Valvetrain.spring_base(intake)
+		var nose := 21.0 if intake else 17.0
+		var guide := MeshKit.lathe(PackedVector2Array([Vector2(4.05,nose),Vector2(4.7,nose),
+			Vector2(5.5,nose+5),Vector2(5.5,h+12.7),Vector2(4.7,h+13.5),
+			Vector2(3,h+13.5),Vector2(3,nose+3.4),Vector2(4.05,nose)]),64)
+		var foot := MeshKit.lathe(PackedVector2Array([Vector2(5.51,h-1.5), Vector2(14,h-1.5),
+			Vector2(14,h),Vector2(7.5,h),Vector2(7.5,h+5),Vector2(6.4,h+6),Vector2(6.4,h+12),
+			Vector2(6.9,h+13),Vector2(6.1,h+14),Vector2(3.1,h+14),Vector2(3.1,h+13.5),
+			Vector2(5.51,h+13.5),Vector2(5.51,h-1.5)]),28,false)
+		for c in 4:
+			for k in 2:
+				var xf := Transform3D(basis,Valvetrain.seat(c,intake,k)*MeshKit.MM)
+				parts.append([guide,xf])
+				parts.append([foot,xf])
+	return MeshKit.merge(parts)
+
+
+static func _valve_head_radius(intake: bool) -> float:
+	return (S.INTAKE_VALVE_D if intake else S.EXHAUST_VALVE_D) * 0.5
+
+
+static func _seat_outer_radius(intake: bool) -> float:
+	return _valve_head_radius(intake) + (0.16 if intake else 0.9)
+
+
+static func _seat_contact_radius(intake: bool) -> float:
+	return (34.50 if intake else 27.19) * 0.5
+
+
+static func _seat_throat_radius(intake: bool) -> float:
+	return _seat_contact_radius(intake) - 1.6
+
+
+## A two-dimensional section with one aperture. Sample rays at both the
+## standard angles and the outer polygon's corners so the outer edges stay exact.
+static func _aperture(outline: PackedVector2Array, centre: Vector2, radius: Vector2, exponent: float) -> Array[PackedVector2Array]:
+	var angles := PackedFloat32Array()
+	for p in outline:
+		angles.append(fposmod((p - centre).angle(), TAU))
+	for i in 48:
+		angles.append(TAU * i / 48.0)
+	angles.sort()
+	var outer := PackedVector2Array()
+	var inner := PackedVector2Array()
+	var last := -1.0
+	for angle in angles:
+		if angle - last < 0.00001:
+			continue
+		last = angle
+		var ray := Vector2.from_angle(angle)
+		var hit := INF
+		for i in outline.size():
+			var a := outline[i] - centre
+			var edge := outline[(i + 1) % outline.size()] - outline[i]
+			var denom := ray.cross(edge)
+			if absf(denom) < 0.00001:
+				continue
+			var t := a.cross(edge) / denom
+			var u := a.cross(ray) / denom
+			if t > 0.0 and u >= -0.00001 and u <= 1.00001:
+				hit = minf(hit, t)
+		var scale := pow(pow(absf(ray.x) / radius.x, exponent) + pow(absf(ray.y) / radius.y, exponent), -1.0 / exponent)
+		outer.append(centre + ray * hit)
+		inner.append(centre + ray * scale)
+	return [outer, inner]
+
+
+static func _strip(st: SurfaceTool, a: PackedVector3Array, b: PackedVector3Array, closed := true) -> void:
+	var edges := a.size() if closed else a.size() - 1
+	for i in edges:
+		var j := (i + 1) % a.size()
+		st.add_vertex(a[i] * MeshKit.MM)
+		st.add_vertex(b[i] * MeshKit.MM)
+		st.add_vertex(b[j] * MeshKit.MM)
+		st.add_vertex(a[i] * MeshKit.MM)
+		st.add_vertex(b[j] * MeshKit.MM)
+		st.add_vertex(a[j] * MeshKit.MM)
+
+
+static func _plug_notch(outline: PackedVector2Array, sx: float, sz: float, radius: float) -> void:
+	for i in range(4, -1, -1):
+		var a := PI * i / 8.0
+		outline.append(Vector2(sx * cos(a), sz * sin(a)) * radius)
+
+
+static func _chamber_quadrant(st: SurfaceTool, cx: float, seat: Vector3, dir: Vector3, radius: float) -> void:
+	var sx := signf(seat.x - cx)
+	var sz := signf(seat.z)
+	var rim := PackedVector3Array()
+	var foot := PackedVector3Array()
+	var outline := PackedVector2Array()
+	var roof_slope := 7.2 / absf(seat.z)
+	for i in 33:
+		var a := PI * i / 64.0
+		var p := _chamber_edge(Vector2(sx * cos(a), sz * sin(a)) * (S.BORE * 0.5))
+		outline.append(p)
+		rim.append(Vector3(cx + p.x, maxf(HEAD_DECK_Y, ROOF_RIDGE_Y - roof_slope * absf(p.y)), p.y))
+		foot.append(Vector3(cx + p.x, HEAD_DECK_Y, p.y))
+	_plug_notch(outline, sx, sz, 7.0)
+	var aperture := _aperture(outline, Vector2(seat.x - cx, seat.z), Vector2(radius, radius * dir.y), 2.0)
+	var outer := PackedVector3Array()
+	var inner := PackedVector3Array()
+	for p in aperture[0]:
+		outer.append(Vector3(cx + p.x, maxf(HEAD_DECK_Y, ROOF_RIDGE_Y - roof_slope * absf(p.y)), p.y))
+	for p in aperture[1]:
+		var y := seat.y - (p.y - seat.z) * dir.z / dir.y
+		inner.append(Vector3(cx + p.x, y, p.y))
+	st.set_smooth_group(-1)
+	_strip(st, outer, inner)
+	_strip(st, foot, rim, false)
+
+
+## The cam box has a continuous floor with individual guide, plug, head-bolt
+## and return openings. The three rear drains continue through the casting.
+static func _rocker_floor(parts: Array) -> void:
+	var holes := []
+	for c in 4:
+		holes.append(MeshKit.circle(11.5,Vector2(RotatingParts.cyl_x(c),0),32))
+		for intake in [true,false]:
+			var d := Valvetrain.valve_dir(intake)
+			for k in 2:
+				var seat := Valvetrain.seat(c,intake,k)
+				var where := seat+d*((ROCKER_WELL_Y-seat.y)/d.y)
+				holes.append(MeshKit.circle(7.5,Vector2(where.x,where.z),20))
+				var height := Valvetrain.spring_base(intake)-1.5
+				var pedestal := MeshKit.lathe(PackedVector2Array([Vector2(5.51,43),Vector2(10,43),
+					Vector2(13.8,height-5),Vector2(14,height),Vector2(5.51,height),Vector2(5.51,43)]),28)
+				parts.append([pedestal,Transform3D(Basis(Vector3.RIGHT,d,Vector3.RIGHT.cross(d)),seat*MeshKit.MM)])
+	for j in 5:
+		var x := (j-2)*S.BORE_SPACING
+		for side in [-1.0,1.0]:
+			holes.append(MeshKit.circle(6.6,Vector2(x,side*HEAD_BOLT_Z),24))
+			var tower := MeshKit.lathe(PackedVector2Array([Vector2(6.6,HEAD_DECK_Y+6),
+				Vector2(11,HEAD_DECK_Y+6),Vector2(12,ROCKER_WELL_Y+9),Vector2(11,ROCKER_WELL_Y+11),
+				Vector2(6.6,ROCKER_WELL_Y+11),Vector2(6.6,HEAD_DECK_Y+6)]),24)
+			parts.append([tower,Transform3D(Basis(),Vector3(x,0,side*HEAD_BOLT_Z)*MeshKit.MM)])
+		if j in [1,2,3]:
+			holes.append(MeshKit.circle(6.4,Vector2(x,RETURN_Z),20))
+			parts.append([MeshKit.lathe(PackedVector2Array([Vector2(6.4,HEAD_DECK_Y+6),Vector2(10,HEAD_DECK_Y+6),
+				Vector2(10,ROCKER_WELL_Y),Vector2(6.4,ROCKER_WELL_Y),Vector2(6.4,HEAD_DECK_Y+6)]),20),
+				Transform3D(Basis(),Vector3(x,0,RETURN_Z)*MeshKit.MM)])
+	parts.append([_drilled(MeshKit.rounded_rect(420,177,6),holes,4),
+		Transform3D(FLAT,Vector3.UP*(ROCKER_WELL_Y-2)*MeshKit.MM)])
+
+
+static func _port_offset(angle: float, half_size: Vector2) -> Vector2:
+	var p := Vector2.from_angle(angle)
+	return Vector2(signf(p.x) * sqrt(absf(p.x)), signf(p.y) * sqrt(absf(p.y))) * half_size
+
+
+## Walls of one recessed duct. Its two branches share the same divider edge
+## at the fork and end at the throats of the two angled valve seats.
+static func _head_port(st: SurfaceTool, c: int, cx: float, intake: bool) -> void:
+	var sz := -1.0 if intake else 1.0
+	var face_y := InductionParts.PORT_Y if intake else TurboParts.PORT_Y
+	var face_z := InductionParts.HEAD_FACE_Z if intake else TurboParts.FLANGE_Z
+	var half_size := Vector2(22.0, 17.0) if intake else Vector2(20.0, 15.0)
+	var side_z := sz * PORT_WALL
+	var edge_y := 316.0
+	var first_x := -BLOCK_LEN * 0.5 - cx if c == 0 else -S.BORE_SPACING * 0.5
+	if c == 0 and intake:
+		first_x = WATER_FACE.x+23-cx
+	var last_x := BLOCK_LEN * 0.5 - cx if c == 3 else S.BORE_SPACING * 0.5
+	var outline := PackedVector2Array([Vector2(first_x, HEAD_DECK_Y+2.4), Vector2(last_x, HEAD_DECK_Y+2.4),
+		Vector2(last_x, edge_y), Vector2(first_x, edge_y)])
+	var boundary := _aperture(outline, Vector2(0.0, face_y), half_size, 2.5 if intake else 4.0)
+	var outer := PackedVector3Array()
+	var inner := PackedVector3Array()
+	for p in boundary[0]:
+		outer.append(Vector3(cx + p.x, p.y, side_z))
+	for p in boundary[1]:
+		inner.append(Vector3(cx + p.x, p.y, side_z))
+	st.set_smooth_group(-1)
+	_strip(st, outer, inner)
+	# Raised machined pad at the manifold interface.
+	var face := PackedVector3Array()
+	var pad := PackedVector3Array()
+	var pad_root := PackedVector3Array()
+	var fork := PackedVector3Array()
+	var fork_y := S.DECK_HEIGHT + 39.0
+	for i in PORT_SECTIONS:
+		var a := PI * 0.5 - TAU * i / PORT_SECTIONS
+		var p := _port_offset(a, half_size)
+		if intake:
+			var v := Vector2.from_angle(a)
+			p = Vector2(signf(v.x)*pow(absf(v.x),0.8),signf(v.y)*pow(absf(v.y),0.8))*half_size
+			if p.y > 0:
+				p.y += 2.6 * (1.0-smoothstep(0,6,absf(p.x)))
+		var outside := _port_offset(a, half_size + Vector2(10.0, 6.0))
+		face.append(Vector3(cx + p.x, face_y + p.y, face_z))
+		pad.append(Vector3(cx + outside.x, face_y + outside.y, face_z))
+		pad_root.append(Vector3(cx + outside.x, face_y + outside.y, side_z))
+		fork.append(Vector3(cx + p.x * 0.86, fork_y + p.y * 0.78, sz * 60.0))
+	_strip(st, pad, pad_root)
+	_strip(st, face, pad)
+	st.set_smooth_group(0)
+	_strip(st, fork, face)
+	var axis := Valvetrain.valve_dir(intake)
+	var up := Vector3(0.0, absf(axis.z), -sz * axis.y)
+	for k in 2:
+		var sx := -1.0 if k == 0 else 1.0
+		var junction := PackedVector3Array()
+		var shoulder := PackedVector3Array()
+		var throat := PackedVector3Array()
+		var centre := Valvetrain.seat(c, intake, k) + axis * 4.0
+		for i in PORT_SECTIONS:
+			var a := PI * 0.5 - TAU * i / PORT_SECTIONS
+			var fork_index := i if sx > 0.0 else posmod(-i, PORT_SECTIONS)
+			var start := fork[fork_index]
+			if i > PORT_SECTIONS / 2:
+				start.x = cx
+			var radial := (Vector3.RIGHT * (sx * cos(a)) + up * sin(a)) * _seat_throat_radius(intake)
+			var exit := centre + radial
+			junction.append(start)
+			shoulder.append(start.lerp(exit, 0.62) + axis * 6.0)
+			throat.append(exit)
+		# Bore the roof on the same line used by the moving valve.
+		_guide_strip(st,junction,shoulder,centre,axis)
+		_guide_strip(st,shoulder,throat,centre,axis)
+
+
+static func _guide_strip(st: SurfaceTool, a: PackedVector3Array, b: PackedVector3Array,
+		origin: Vector3, axis: Vector3) -> void:
+	var cross_axis := Vector3.RIGHT.cross(axis)
+	var planes: Array[Plane] = []
+	for k in 20:
+		var normal := Vector3.RIGHT.rotated(axis,k*TAU/20.0)
+		planes.append(Plane(normal,normal.dot(origin)+4.15))
+	for i in a.size():
+		var j := (i+1)%a.size()
+		for tri in [PackedVector3Array([a[i],b[i],b[j]]),PackedVector3Array([a[i],b[j],a[j]])]:
+			# Fast reject triangles wholly outside the passage.
+			var bounds := Rect2(Vector2(tri[0].x-origin.x,cross_axis.dot(tri[0]-origin)),Vector2.ZERO)
+			for k in [1,2]:
+				bounds = bounds.expand(Vector2(tri[k].x-origin.x,cross_axis.dot(tri[k]-origin)))
+			if not bounds.intersects(Rect2(-4.3,-4.3,8.6,8.6),true):
+				for point in tri: st.add_vertex(point*MeshKit.MM)
+				continue
+			# Retain the outside of each plane once, passing only the
+			# remaining polygon to the next plane of the guide cut.
+			var inside: PackedVector3Array = tri
+			for plane in planes:
+				var outside := Geometry3D.clip_polygon(inside,-plane)
+				for t in range(2,outside.size()):
+					st.add_vertex(outside[0]*MeshKit.MM)
+					st.add_vertex(outside[t-1]*MeshKit.MM)
+					st.add_vertex(outside[t]*MeshKit.MM)
+				inside = Geometry3D.clip_polygon(inside,plane)
+				if inside.size() < 3: break
+
+
+## Spark plug (14 mm thread, white insulator, hex) along +Y from its firing tip at y = 0.
+static func spark_plug() -> Dictionary:
+	# factory copper-core plug: 14 mm thread, gasket seat, 16 mm hex, ribbed insulator, terminal nut
+	var metal := MeshKit.lathe(PackedVector2Array([Vector2(0, -1.5), Vector2(1.2, -1.5), Vector2(1.2, 0), Vector2(7.0, 0), Vector2(7.0, 19.0), Vector2(9.5, 19.0), Vector2(9.5, 21.0), Vector2(9.2, 22.0), Vector2(9.2, 31.0), Vector2(7.5, 33.0), Vector2(6.0, 35.0), Vector2(0, 35.0)]), 6 * 3)
+	var ins := PackedVector2Array([Vector2(0, 35.0), Vector2(5.8, 35.0)])
+	for k in 5:
+		var y := 40.0 + k * 4.2
+		ins.append(Vector2(5.4, y)); ins.append(Vector2(5.9, y + 1.4)); ins.append(Vector2(5.4, y + 2.8))
+	ins.append_array(PackedVector2Array([Vector2(4.8, 62.0), Vector2(3.0, 63.0), Vector2(3.0, 66.0), Vector2(3.8, 67.0), Vector2(3.8, 70.0), Vector2(0, 70.0)]))
+	var ceramic := MeshKit.lathe(ins, 16)
+	return {"metal": metal, "ceramic": ceramic}
+
+
+## Accessory Drive Fig. 1, refs/14-crank-pulley/00, Mopar 4777618AI.
+## Three swept windows pierced through one web. Both tracks share a
+## single profiled rim, with a shallow recess ahead of the elastomer.
+static func damper_window(angle: float) -> PackedVector2Array:
+	var half := deg_to_rad(23)
+	var path := PackedVector2Array()
+	for i in 2:
+		var s := 1 if i==0 else -1
+		var a := angle-half*s
+		var b := angle+half*s
+		path.append_array(MeshKit.circle(39+6*s,Vector2.ZERO,21,a,b))
+		for k in range(1,10):
+			path.append(Vector2.from_angle(b)*39+Vector2.from_angle(b+k*PI/10)*6*s)
+	return path
+
+
+static func crank_damper() -> ArrayMesh:
+	var parts := []
+	var out := Basis(Vector3.BACK, PI/2)
+	var rim := PackedVector2Array([Vector2(70,0),Vector2(75.25,0)])
+	rim.append_array(Accessories.groove_section(Accessories.GEN_TRACK_R,18))
+	rim.append_array(PackedVector2Array([Vector2(78,18.4),Vector2(79.5,19.4),Vector2(79.5,21.1)]))
+	rim.append_array(Accessories.groove_section(Accessories.DAMPER_R,20,22))
+	rim.append_array(PackedVector2Array([Vector2(77,42.8),Vector2(72,42.8),Vector2(70.5,41.4),
+		Vector2(70.5,27),Vector2(69,24),Vector2(66,22.5),Vector2(56,22.5),Vector2(54,24),
+		Vector2(54,34),Vector2(52,36),Vector2(49,36),Vector2(48,34.8),Vector2(48,14),
+		Vector2(50,12),Vector2(67,12),Vector2(69,10),Vector2(69,1),rim[0]]))
+	parts.append([MeshKit.lathe(rim,112),Transform3D(out,Vector3.ZERO)])
+	var holes := [MeshKit.circle(23.5,Vector2.ZERO,64)]
+	for i in 3: holes.append(damper_window(PI/2+i*TAU/3))
+	var web := _drilled(MeshKit.circle(48.1,Vector2.ZERO,112),holes,8.0)
+	parts.append([web,Transform3D(RotatingParts.yz_plane(),Vector3.LEFT*19*MeshKit.MM)])
+	var hub := PackedVector2Array([Vector2(14,-23.7),Vector2(19,-23.7),Vector2(20,-22.7),
+		Vector2(20,11),Vector2(24,15),Vector2(24,23),Vector2(22,25),Vector2(20.5,28),
+		Vector2(20.5,34.5),Vector2(19.5,35.5),Vector2(14,35.5),Vector2(14,-23.7)])
+	parts.append([MeshKit.lathe(hub,80),Transform3D(out,Vector3.ZERO)])
+	Valvetrain.station(parts,Vector3.ZERO,14,-36,-26)
+	Valvetrain.station(parts,Vector3.ZERO,20,-39,-35.5)
+	Valvetrain.station(parts,Vector3.ZERO,11,-48,-39,6)
+	return MeshKit.merge(parts)
+
+
+static func damper_bond() -> ArrayMesh:
+	var profile := PackedVector2Array([Vector2(54,22.4),Vector2(69,22.4),Vector2(69,24),
+		Vector2(67,25),Vector2(55,25),Vector2(54,24),Vector2(54,22.4)])
+	return MeshKit.merge([[MeshKit.lathe(profile,96),Transform3D(Basis(Vector3.BACK,PI/2),Vector3.ZERO)]])
+
+
+## 2003 2.4 turbo FSM cooling Figs 16, 23 and 2005 Group 9, owner's
+## installed head and loose outlet views. FEL-PRO 35681 gives the asymmetric
+## three-hole seal. The projected port sizes and heights are photo fits.
+## The same aperture drives both faces. The casting cores (tools/cast_water.py)
+## join the jacket, heater takeoff and valve pocket and the two upper outlets.
+const WATER_FACE := Vector3(-199,277,-125)
+const WATER_BOLTS := [Vector2(-9,27),Vector2(-9,-27),Vector2(17,-25)]
+const WATER_CROWN := Vector3(-223,300,-167)
+const CROWN_BOLTS := [Vector2(-30,-9),Vector2(30,9)]
+const WATER_PULL := Vector3(-0.076,0,-0.126)
+const NECK_LIFT := Vector3(0,0.108,0)
+
+
+static func _water_face(depth: float, offset: float, head_face := false) -> Array:
+	var edge := PackedVector2Array([Vector2(-17,-27),Vector2(-16,-31),Vector2(-13,-34),
+		Vector2(-9,-35),Vector2(17,-33),Vector2(21,-32),Vector2(23,-29),
+		Vector2(23,-23),Vector2(20,-16),Vector2(17,-6),Vector2(16,12),
+		Vector2(15,17),Vector2(12,20),Vector2(8,22),Vector2(4,22),
+		Vector2(1,23),Vector2(-1,27),Vector2(-3,32),Vector2(-6,34),
+		Vector2(-10,35),Vector2(-14,33),Vector2(-17,29)])
+	if head_face:
+		edge = PackedVector2Array([Vector2(-17,-31),Vector2(-15,-34),Vector2(-11,-36),
+			Vector2(23,-36),Vector2(23,39),Vector2(-6,39),Vector2(-13,36),Vector2(-17,30)])
+	var holes := [MeshKit.rounded_rect(21.6,33.4,5)]
+	for p in WATER_BOLTS:
+		holes.append(MeshKit.circle(3.65 if offset > 0 else 4.15,p,24))
+	return [_drilled(edge,holes,depth),Transform3D(Basis(),(WATER_FACE+Vector3.BACK*offset)*MeshKit.MM)]
+
+
+static func _water_lid(y: float, radius: float) -> Array:
+	var shell := MeshKit.circle(25,Vector2.ZERO,56)
+	var holes := [MeshKit.circle(radius,Vector2.ZERO,56)]
+	for p in CROWN_BOLTS:
+		shell.append_array(MeshKit.circle(9,p,24))
+		holes.append(MeshKit.circle(4.4,p,24))
+	var outline := Geometry2D.convex_hull(shell)
+	outline.resize(outline.size()-1)
+	return [_drilled(outline,holes,7),Transform3D(FLAT,(WATER_CROWN+Vector3.UP*y)*MeshKit.MM)]
+
+
+static func _trim_water_casting(base: ArrayMesh, parts: Array) -> ArrayMesh:
+	var mesh := base.duplicate() as ArrayMesh
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,MeshKit.merge(parts).surface_get_arrays(0))
+	return mesh
+
+
+static func _water_bolt(parts: Array, p: Vector3, axis: Vector3, r: float, depth: float) -> void:
+	var b := Basis(Quaternion(Vector3.UP,axis))
+	for data in [[r*0.94,depth,-depth*0.5,18],[r*1.94,2,1,28],[r*1.58,5.6,4.7,6]]:
+		parts.append([MeshKit.lathe(RotatingParts._cyl_profile(data[0],data[1]),data[3],false),
+			Transform3D(b,(p+axis*data[2])*MeshKit.MM)])
+
+
+## Removable poppet, lower spring frame and bridge. Shown cold, no thermal
+## actuator model. The circular seal is captured between the two flanges.
+static func _water_valve() -> ArrayMesh:
+	var parts := []
+	var xf := Transform3D(Basis(),WATER_CROWN*MeshKit.MM)
+	var seat := PackedVector2Array([Vector2(13,-1),Vector2(20,-0.9),Vector2(20,0.8),
+		Vector2(14,0.8),Vector2(13,-1)])
+	parts.append([MeshKit.lathe(seat,48),xf])
+	var disc := PackedVector2Array([Vector2(0,-24),Vector2(5,-24),Vector2(6,-20),
+		Vector2(6,-6),Vector2(15,-3),Vector2(15,-1.2),Vector2(12,-1.2),
+		Vector2(9,1),Vector2(4,2),Vector2(2,4),Vector2(2,13),Vector2(0,13)])
+	parts.append([MeshKit.lathe(disc,40),xf])
+	parts.append([MeshKit.helix(9,17,5.3,1.8),Transform3D(Basis(),(WATER_CROWN+Vector3.DOWN*21)*MeshKit.MM)])
+	for side in [-1,1]:
+		var path := PackedVector3Array([Vector3(0,-22,0),Vector3(11*side,-22,0),Vector3(14*side,-18,0),
+			Vector3(16*side,-1,0),Vector3(12*side,4,0),Vector3(7*side,12,0),Vector3(0,13,0)])
+		parts.append([MeshKit.sweep(path,1,3.2,4,10,true,null,Vector3.BACK),xf])
+	return MeshKit.merge(parts)
+
+
+static func thermostat_housing() -> Dictionary:
+	var c := Vector3(-223,277,-167)
+	var metal := [_water_face(9,-5.5),_water_lid(-3.5,18.6)]
+	var upper := [_water_lid(4.5,16.5)]
+	var gasket := [_water_face(1,-0.5)]
+	var bolts := []
+	for p in WATER_BOLTS:
+		_water_bolt(bolts,WATER_FACE+Vector3(p.x,p.y,-10),Vector3.FORWARD,3.6,23)
+	var neck_bolts := []
+	for p in CROWN_BOLTS:
+		_water_bolt(neck_bolts,WATER_CROWN+Vector3(p.x,8,p.y),Vector3.UP,4,15)
+	var ring := PackedVector2Array([Vector2(18.2,0),Vector2(24,0),Vector2(24,1),
+		Vector2(18.2,1),Vector2(18.2,0)])
+	var seal := MeshKit.merge([[MeshKit.lathe(ring,48),Transform3D(Basis(),WATER_CROWN*MeshKit.MM)]])
+	var cap_axis := Vector3(-0.15,1,-0.13).normalized()
+	var cap_basis := Basis(Quaternion(Vector3.UP,cap_axis))
+	var flat := InductionParts._basis_along(cap_axis)
+	var neck := WATER_CROWN + Vector3.UP*8 + cap_axis*39
+	upper.append([MeshKit.lathe(PackedVector2Array([Vector2(16.5,-8),Vector2(21.8,-8),
+		Vector2(22,-6),Vector2(24,-4),Vector2(24,0),Vector2(16.5,0),Vector2(16.5,-8)]),48),
+		Transform3D(cap_basis,neck*MeshKit.MM)])
+	# ECT sender and the small brass vent above it.
+	var probe := Vector3(-252,277,-161)
+	var probe_basis := Basis(Vector3.BACK,PI/2)
+	var brass := []
+	for spec in [[6.1,21,-9,24],[9,8,4,6],[6.8,5,9,24]]:
+		brass.append([MeshKit.lathe(RotatingParts._cyl_profile(spec[0],spec[1]),spec[3],false),
+			Transform3D(probe_basis,(probe+Vector3.LEFT*spec[2])*MeshKit.MM)])
+	var vent := Vector3(-0.38,0.85,-0.35).normalized()
+	var bleed := Vector3(-235,277,-180)+vent*23
+	brass.append([MeshKit.lathe(RotatingParts._cyl_profile(5,8),6,false),
+		Transform3D(Basis(Quaternion(Vector3.UP,vent)),(bleed+vent*3)*MeshKit.MM)])
+	brass.append([_coolant_barb(bleed+vent*6,vent,9,2.6),Transform3D.IDENTITY])
+	var plug := MeshKit.merge([MeshKit.plate(MeshKit.rounded_rect(12,14,4),8,
+		Transform3D(RotatingParts.yz_plane(),probe+Vector3.LEFT*14)),
+		[MeshKit.frame_plate(MeshKit.rounded_rect(12,14,4),MeshKit.rounded_rect(9,11,3),10),
+		Transform3D(RotatingParts.yz_plane(),(probe+Vector3.LEFT*23)*MeshKit.MM)]])
+	var bypass_axis := Vector3(0.76,-0.65,0.04).normalized()
+	var bypass_root := Vector3(-215,270,-171)+bypass_axis*27
+	var bypass_tip := bypass_root + bypass_axis * 25.0
+	metal.append([_coolant_barb(bypass_root,bypass_axis,25,9.3),Transform3D.IDENTITY])
+	var outlet_axis := Vector3(0.55,-0.09,-0.835).normalized()
+	var outlet := Vector3(-224,319,-168)+outlet_axis*24
+	upper.append([_coolant_barb(outlet,outlet_axis,33,17),Transform3D.IDENTITY])
+	upper.append([_coolant_barb(neck-cap_axis*11+Vector3.LEFT*19,Vector3.LEFT,23,3.6),Transform3D.IDENTITY])
+	var cap := [[MeshKit.lathe(PackedVector2Array([Vector2(0,0),Vector2(25,0),Vector2(26,2),
+		Vector2(26,6),Vector2(22,7),Vector2(21,9),Vector2(0,9)]),48),Transform3D(cap_basis,neck*MeshKit.MM)]]
+	for side in [-1.0,1.0]:
+		var ear: Vector3 = neck+cap_axis*4+flat.x*(side*25)
+		cap.append(MeshKit.plate(MeshKit.rounded_rect(14,18,5),5,Transform3D(flat,ear)))
+	var cuff := outlet+outlet_axis*21
+	var straight := outlet+outlet_axis*57
+	var path := PackedVector3Array([cuff,straight])
+	MeshKit.append_bend(path,straight+outlet_axis*42,Vector3(-159,196,-373),Vector3(-84,174,-368))
+	MeshKit.append_bend(path,Vector3(35,164,-346),Vector3(214,174,-337),Vector3(234,140,-430))
+	var hose := MeshKit.tube(path,19.5,28,false)
+
+	# The formed inlet seats horizontally, then turns down beside the support.
+	# Both the takeoff and rolled lower mouth follow the pipe centreline.
+	var lower := PackedVector3Array([INLET_SEAT - Vector3.RIGHT * 17, INLET_SEAT + Vector3.RIGHT * 42])
+	var down := Vector3(-0.04, -1, -0.15).normalized()
+	var elbow := HEATER_JUNCTION
+	MeshKit.append_bend(lower, lower[-1] + Vector3.RIGHT * 17, elbow - down * 17, elbow)
+	var return_base := lower[1 + roundi((lower.size() - 2) * 0.625)]
+	var mouth := elbow + down * 85
+	lower.append(mouth - down * 25)
+	# Carry the wall around the rolled lip and back up inside the open lower end.
+	var lip := PackedVector2Array([Vector2(15,-25), Vector2(15,-8), Vector2(15.3,-7),
+		Vector2(16.3,-5.5), Vector2(16.3,-3), Vector2(15.3,-1), Vector2(15,-0.3),
+		Vector2(14.6,0), Vector2(13.4,0), Vector2(13,-0.5), Vector2(13,-42)])
+	var return_axis := Vector3(1, 0.15, -0.29).normalized()
+	var return_tip := return_base + return_axis * 34
+	var tube := MeshKit.merge([[MeshKit.tube(lower, 15.0, 36, false), Transform3D.IDENTITY],
+		[_coolant_barb(return_base, return_axis, 34.0, 8.7), Transform3D.IDENTITY],
+		[MeshKit.lathe(lip, 36), Transform3D(Basis(Quaternion(Vector3.UP, down)), mouth * MeshKit.MM)]])
+	var upper_entry := bypass_tip - bypass_axis * 13
+	var lower_entry := return_tip - return_axis * 13
+	var bypass := PackedVector3Array([upper_entry, bypass_tip + bypass_axis * 12])
+	MeshKit.append_bend(bypass, bypass[-1] + bypass_axis * 39, Vector3(-120, 189, -145), Vector3(-79, 189, -145))
+	MeshKit.append_bend(bypass, Vector3(-56, 189, -145), Vector3(-40, 176, -148), Vector3(-40, 155, -148))
+	MeshKit.append_bend(bypass, Vector3(-40, 132, -148), return_tip + return_axis * 24, return_tip)
+	bypass.append(lower_entry)
+	var bypass_clamps := MeshKit.merge([
+		[_hose_clamp(upper_entry+bypass_axis*4,bypass_axis,10.6,Vector3.FORWARD),Transform3D.IDENTITY],
+		[_hose_clamp(lower_entry+return_axis*5,return_axis,10.6,Vector3.UP),Transform3D.IDENTITY]])
+	return {"metal":_trim_water_casting(preload("res://assets/waterbox.res"),metal),
+		"neck":_trim_water_casting(preload("res://assets/filler.res"),upper),
+		"gasket":MeshKit.merge(gasket),"bolts":MeshKit.merge(bolts),"studs":MeshKit.merge(neck_bolts),
+		"sensor":MeshKit.merge(brass),"plug":plug,"valve":_water_valve(),"seal":seal,
+		"cap":MeshKit.merge(cap),"hose":hose,"clamp":_hose_clamp(cuff+outlet_axis*6.5,outlet_axis,19.5,Vector3.FORWARD),
+		"inlet":tube,"retainer":_inlet_retainer(),"bypass":MeshKit.tube(bypass,10.6,24,false),
+		"bypass_clamps":bypass_clamps}
+
+
+static func _coolant_barb(root: Vector3, axis: Vector3, length: float, r: float) -> ArrayMesh:
+	var profile := PackedVector2Array([Vector2(r * 0.80, 0), Vector2(r, 0), Vector2(r, length - 7),
+		Vector2(r + 1.1, length - 5), Vector2(r + 1.1, length - 2), Vector2(r, length),
+		Vector2(r * 0.80, length), Vector2(r * 0.80, 0)])
+	var basis := Basis(Quaternion(Vector3.UP, axis))
+	return MeshKit.merge([[MeshKit.lathe(profile, 36), Transform3D(basis, root * MeshKit.MM)]])
+
+
+static func _hose_clamp(center: Vector3, axis: Vector3, radius: float, clock: Vector3) -> ArrayMesh:
+	var radial := (clock - axis * clock.dot(axis)).normalized()
+	var cross := axis.cross(radial).normalized()
+	var clamp_profile := PackedVector2Array([Vector2(radius - 0.15, -3.7), Vector2(radius + 0.8, -3.7),
+		Vector2(radius + 0.8, 3.7), Vector2(radius - 0.15, 3.7), Vector2(radius - 0.15, -3.7)])
+	var band := MeshKit.lathe(clamp_profile, 40)
+	var saddle := MeshKit.extrude(MeshKit.rounded_rect(8.2, 5.2, 1.3), 9.0)
+	var screw := MeshKit.lathe(RotatingParts._cyl_profile(3.1, 8.8), 8, false)
+	return MeshKit.merge([
+		[band, Transform3D(Basis(Quaternion(Vector3.UP, axis)), center * MeshKit.MM)],
+		[saddle, Transform3D(Basis(axis, radial, -cross), (center + radial * (radius + 2.6)) * MeshKit.MM)],
+		[screw, Transform3D(Basis(Quaternion(Vector3.UP, cross)), (center + radial * (radius + 4.2) + cross * 2.5) * MeshKit.MM)]])
+
+
+## Black plastic "SRT-4" cover over the fuel rail and runner necks (factory dress-up cover):
+## a long shallow shell with a sloped front and a raised top panel for the badge.
+## Shallow folded shield from refs/00-engine-bay/01.jpg, with a rounded
+## leading lip and open underside above the fuel rail.
+static func rail_cover() -> ArrayMesh:
+	var sec := PackedVector2Array([Vector2(-207,-9.6), Vector2(-211,-6.5),
+		Vector2(-209,0), Vector2(-200,12), Vector2(-184,21),
+		Vector2(-150,28), Vector2(-136,27), Vector2(-132,19),
+		Vector2(-135,18), Vector2(-139,24), Vector2(-150,24),
+		Vector2(-183,17), Vector2(-198,9), Vector2(-205,-1),
+		Vector2(-207,-7.5), Vector2(-204,-9.6)])
+	var along_x := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
+	var shield := MeshKit.merge([[MeshKit.extrude(sec, 342.0),
+		Transform3D(along_x, Vector3(-2, HEAD_TOP - 53, 0) * MeshKit.MM)]])
+	var holes := []
+	for x in [-110,110]:
+		holes.append([Vector3(x,350,InductionParts.Fuel.FEED_Z),Vector3.UP,4.95,-12.0,22.0])
+	return InductionParts.Fuel.port_shell(shield,holes)
+
+
+## Badge follows the sloped face of the factory cover.
+static func rail_cover_text_xf() -> Transform3D:
+	var phi := atan2(7.0, 34.0)
+	var b := Basis(Vector3.RIGHT, Vector3(0,sin(phi),cos(phi)), Vector3(0,cos(phi),-sin(phi)))
+	return Transform3D(b, Vector3(-6, HEAD_TOP - 27, -169))
+
+
+const DIPSTICK_TOP := Vector3(0.0, HEAD_TOP - 104.0, -196.0)
+const DIPSTICK_AXIS := Vector3(0.0, 0.943858, -0.330350)
+
+
+## Mopar PL EDV engine oiling, items 5-7 (guide 5045005AA), 2005
+## FSM 9-146 and owner handle photo. Top brace, dogleg and sealing bead.
+## The wall seat is defined in tools/cast_jackets.py. Bend radii, insertion
+## and witness marks are estimates, not a calibrated oil level.
+const GUIDE_SEAT := Vector3(-13,60,-117.2)
+const GUIDE_AXIS := Vector3(0,1,-0.42)
+const BLADE_TIP := Vector3(-13,-166,-76)
+
+
+static func guide_path() -> PackedVector3Array:
+	var axis := GUIDE_AXIS.normalized()
+	var path := PackedVector3Array([GUIDE_SEAT-axis*51,GUIDE_SEAT,GUIDE_SEAT+axis*30])
+	MeshKit.append_bend(path,GUIDE_SEAT+axis*52,Vector3(-14,113,-149),Vector3(-14,144,-155))
+	MeshKit.append_bend(path,Vector3(-14,179,-162),DIPSTICK_TOP-DIPSTICK_AXIS*66,
+		DIPSTICK_TOP-DIPSTICK_AXIS*19)
+	path.append(DIPSTICK_TOP)
+	return path
+
+
+static func blade_path() -> PackedVector3Array:
+	var axis := GUIDE_AXIS.normalized()
+	var path := PackedVector3Array([BLADE_TIP+Vector3.UP*36,Vector3(-13,-80,-76)])
+	MeshKit.append_bend(path,Vector3(-13,-31,-76),GUIDE_SEAT-axis*75,GUIDE_SEAT-axis*51)
+	path.append_array(guide_path().slice(1))
+	return path
+
+
+static func dipstick() -> Dictionary:
+	var top := DIPSTICK_TOP
+	var axis := GUIDE_AXIS.normalized()
+	var base := Transform3D(Basis(Quaternion(Vector3.UP,axis)), GUIDE_SEAT*MeshKit.MM)
+	var path := guide_path()
+	var wall := [[MeshKit.tube(path,4.85,24,false),Transform3D.IDENTITY],
+		[MeshKit.tube(path,3.72,24,false),Transform3D.IDENTITY]]
+	# Swaged stop, lower seal and finished tube mouths.
+	var bead := PackedVector2Array([Vector2(4.8,1.8),Vector2(6.6,2.4),Vector2(7.1,3.6),
+		Vector2(6.9,5),Vector2(4.8,6.3),Vector2(4.8,1.8)])
+	wall.append([MeshKit.lathe(bead,32),base])
+	var seal := MeshKit.merge([[MeshKit.lathe(MeshKit.circle(1.27,Vector2(5.8,1.25),16)+
+		PackedVector2Array([Vector2(7.07,1.25)]),32),base]])
+	for end in [0,-1]:
+		var dir := -axis if end == 0 else DIPSTICK_AXIS
+		var radius := 4.85 if end == 0 else 6.0
+		var rim := PackedVector2Array([Vector2(3.72,-3),Vector2(4.85,-3),Vector2(radius,-1.2),
+			Vector2(radius,0),Vector2(3.72,0),Vector2(3.72,-3)])
+		wall.append([MeshKit.lathe(rim,32),Transform3D(Basis(Quaternion(Vector3.UP,dir)),path[end]*MeshKit.MM)])
+	var mount := Vector3(-2,195,-106)
+	# Locate the wrap on the bent centreline. A stay taken to the tube
+	# centre would go through the blade on the inside of this bend.
+	var wrap := PackedVector2Array([Vector2(4.8,-5.8),Vector2(6.1,-5.8),
+		Vector2(6.1,5.8),Vector2(4.8,5.8),Vector2(4.8,-5.8)])
+	var anchor := Vector3.ZERO
+	for i in range(1,path.size()):
+		if path[i-1].y <= mount.y and path[i].y > mount.y:
+			var tangent := (path[i]-path[i-1]).normalized()
+			anchor = path[i-1]+tangent*((mount.y-path[i-1].y)/tangent.y)
+			var xf := Transform3D(Basis(Quaternion(Vector3.UP,tangent)),anchor*MeshKit.MM)
+			wall.append([MeshKit.lathe(wrap,32),xf])
+			break
+	var stay := PackedVector3Array([anchor+Vector3.RIGHT*5.7,anchor+Vector3(9,0,3),
+		Vector3(5,195,-160),Vector3(10,195,-152),Vector3(10,195,-113),Vector3(9,195,-109),Vector3(6,195,-107)])
+	wall.append([MeshKit.sweep(stay,1.25,6,4,12,true,null,Vector3.UP),Transform3D.IDENTITY])
+	wall.append([_drilled(MeshKit.rounded_rect(20,15,5),[MeshKit.circle(4)],2),
+		Transform3D(Basis(),(mount+Vector3.FORWARD)*MeshKit.MM)])
+	_water_bolt(wall,mount+Vector3.FORWARD*2,Vector3.FORWARD,3.7,14)
+	var ribbon := MeshKit.sweep(blade_path(),0.45,2.55,4,12,true,null,Vector3.RIGHT)
+	var level := _drilled(MeshKit.rounded_rect(5.1,36,2),[MeshKit.circle(1.1,Vector2(0,-12),16),
+		MeshKit.circle(1.1,Vector2(0,9),16)],0.9)
+	var blade := MeshKit.merge([[ribbon,Transform3D.IDENTITY],
+		[level,Transform3D(Basis(),(BLADE_TIP+Vector3.UP*18)*MeshKit.MM)]])
+	var basis := Basis(Vector3.RIGHT, DIPSTICK_AXIS, Vector3.RIGHT.cross(DIPSTICK_AXIS))
+	var cap := PackedVector2Array([Vector2(0,-6), Vector2(3.6,-6), Vector2(3.6,0),
+		Vector2(6.3,1), Vector2(6.8,3), Vector2(6.2,5), Vector2(4.5,5),
+		Vector2(4.5,20), Vector2(0,20)])
+	var bar := MeshKit.extrude(MeshKit.rounded_rect(40.0, 11.5, 3.0), 6.8)
+	var handle := MeshKit.merge([
+		[MeshKit.lathe(cap, 32), Transform3D(basis, top * MeshKit.MM)],
+		[bar, Transform3D(basis * Basis(Vector3.RIGHT, PI * 0.5), (top + DIPSTICK_AXIS * 22.0) * MeshKit.MM)],
+		[MeshKit.box(Vector3(2.0, 14.0, 11.0), Vector3.ZERO),
+			Transform3D(basis, (top + DIPSTICK_AXIS * 12.0) * MeshKit.MM)],
+	])
+	return {"tube":MeshKit.merge(wall),"handle":handle,"seal":seal,"blade":blade}
+
+
+static func dipstick_text_xf() -> Transform3D:
+	return Transform3D(Basis(Vector3.RIGHT, Vector3.RIGHT.cross(DIPSTICK_AXIS), DIPSTICK_AXIS),
+		(DIPSTICK_TOP + DIPSTICK_AXIS * 25.5) * MeshKit.MM)
+
+
+
+## Multi-layer steel head gasket with four open bores, 2004 FSM compressed thickness.
+static func head_gasket() -> ArrayMesh:
+	var parts := [_deck("gasket", S.DECK_HEIGHT, GASKET_THICKNESS)]
+	for c in 4:
+		var lip := MeshKit.lathe(PackedVector2Array([Vector2(44.25,-0.38),Vector2(45.5,-0.38),
+			Vector2(45.5,0.38),Vector2(44.25,0.38),Vector2(44.25,-0.38)]),96,false)
+		parts.append([lip,Transform3D(Basis(),Vector3(RotatingParts.cyl_x(c),HEAD_DECK_Y-0.355,0)*MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+static func cam_carriers() -> ArrayMesh:
+	var parts := []
+	var radius := S.CAM_BORE * 0.5
+	var cap := PackedVector2Array([Vector2(-28.0, 0.0), Vector2(-28.0, 5.0),
+		Vector2(-21.0, 5.0), Vector2(-18.0, 13.0), Vector2(-9.0, 19.0),
+		Vector2(9.0, 19.0), Vector2(18.0, 13.0), Vector2(21.0, 5.0),
+		Vector2(28.0, 5.0), Vector2(28.0, 0.0)])
+	cap.append_array(MeshKit.circle(radius, Vector2.ZERO, 64, 0.0, PI))
+	var cap_mesh := MeshKit.extrude(cap, 13.0)
+	for intake in [true, false]:
+		var cc := Valvetrain.cam_center(intake)
+		var saddle := PackedVector2Array([Vector2(-28.0, 0.0), Vector2(-26.0, -15.0),
+			Vector2(-20.0, ROCKER_WELL_Y - cc.x - 2.0),
+			Vector2(20.0, ROCKER_WELL_Y - cc.x - 2.0),
+			Vector2(26.0, -15.0), Vector2(28.0, 0.0)])
+		var arc := MeshKit.circle(radius, Vector2.ZERO, 64, PI, TAU)
+		arc.reverse()
+		saddle.append_array(arc)
+		var saddle_mesh := MeshKit.extrude(saddle, 8.5)
+		for jx in Valvetrain.cam_journal_xs():
+			var saddle_xf := Transform3D(RotatingParts.yz_plane(), Vector3(jx, cc.x, cc.y) * MeshKit.MM)
+			parts.append([saddle_mesh, saddle_xf])
+			parts.append([cap_mesh, saddle_xf])
+	return MeshKit.merge(parts)
+
+## Head fasteners, cap screws and gallery plugs. Locating sleeves stay with the block.
+static func head_hardware() -> ArrayMesh:
+	var parts := []
+	for intake in [true,false]:
+		var cc := Valvetrain.cam_center(intake)
+		for x in Valvetrain.cam_journal_xs():
+			for offset in [-22,22]:
+				var p := Vector3(x,cc.x+5,cc.y+offset)
+				parts.append([MeshKit.lathe(RotatingParts._cyl_profile(6.5,2.4),24),Transform3D(Basis(),(p+Vector3.UP)*MeshKit.MM)])
+				parts.append([MeshKit.lathe(RotatingParts._cyl_profile(5.4,6.4),6,false),Transform3D(Basis(),(p+Vector3.UP*5)*MeshKit.MM)])
+	for j in 5:
+		var x := (j-2)*S.BORE_SPACING
+		for side in [-1.0,1.0]:
+			var p := Vector3(x,ROCKER_WELL_Y+11,side*HEAD_BOLT_Z)
+			var bolt := MeshKit.lathe(PackedVector2Array([Vector2(0,-100),Vector2(5,-100),Vector2(5.5,-98),
+				Vector2(5.5,0),Vector2(10,0),Vector2(10,2),Vector2(0,2)]),24)
+			parts.append([bolt,Transform3D(Basis(),p*MeshKit.MM)])
+			parts.append([MeshKit.lathe(RotatingParts._cyl_profile(8.5,8),6,false),Transform3D(Basis(),(p+Vector3.UP*6)*MeshKit.MM)])
+	for side in [-1.0,1.0]:
+		var axis := Basis(Vector3.BACK,-side*PI/2)
+		for z in [-29,29]:
+			var centre := Vector3(side*220,337,z)
+			parts.append([_drilled(MeshKit.circle(7.1),[MeshKit.rounded_rect(5.6,5.6,0.4,2)],4),
+				Transform3D(RotatingParts.yz_plane(),centre*MeshKit.MM)])
+		parts.append([MeshKit.lathe(RotatingParts._cyl_profile(14.3,4),32),Transform3D(axis,Vector3(side*218,265,0)*MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+static func head_seals() -> ArrayMesh:
+	var parts := []
+	for intake in [true,false]:
+		var cc := Valvetrain.cam_center(intake)
+		for side in [-1,1]:
+			var inner := 12.52 if side < 0 else 0.0
+			var seal := MeshKit.lathe(PackedVector2Array([Vector2(inner,0),Vector2(18,0),
+				Vector2(18,6),Vector2(16,6),Vector2(15,4),Vector2(inner,5),Vector2(inner,0)]),40)
+			parts.append([seal,Transform3D(Basis(Vector3.BACK,-side*PI/2),Vector3(215*side,cc.x,cc.y)*MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+static func cover_seals() -> ArrayMesh:
+	var parts := []
+	var path := PackedVector3Array()
+	for side in [-1,1]:
+		for j in 141:
+			var x: float = (210.0 - j*3.0)*side
+			var recess := 1.0-smoothstep(3.0,16.0,minf(absf(x),absf(absf(x)-172)))
+			path.append(Vector3(x,HEAD_TOP+1,(101.5-6*recess-6*smoothstep(194,210,absf(x)))*side))
+		for intake in [side < 0,side > 0]:
+			var arch := _seal_arch(intake,1.0)
+			if intake == (side > 0): arch.reverse()
+			for p in arch:
+				path.append(Vector3(-210.0*side,HEAD_TOP+p.y,p.x))
+	path.append(path[0])
+	parts.append([MeshKit.sweep(path,2.5,1.15,3,10,false),Transform3D.IDENTITY])
+	for c in 4:
+		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(12,0),Vector2(19.5,0),Vector2(18.5,3),
+			Vector2(15.5,5),Vector2(15,17),Vector2(13.65,17),Vector2(13.65,4),Vector2(12,0)]),36),
+			Transform3D(Basis(),Vector3(RotatingParts.cyl_x(c),HEAD_TOP,0)*MeshKit.MM)])
+	for p in COVER_OUTER + [Vector2(-174,0),Vector2.ZERO,Vector2(174,0)]:
+		var y := HEAD_TOP + (11.0 if p.y != 0 else COVER_PLATEAU+3.5)
+		var rubber := MeshKit.lathe(PackedVector2Array([Vector2(3.3,0),Vector2(8,0),
+			Vector2(7.6,2.8),Vector2(6,3.8),Vector2(3.3,3.8),Vector2(3.3,0)]),24)
+		parts.append([rubber,Transform3D(Basis(),Vector3(p.x,y,p.y)*MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+static func cover_fasteners() -> ArrayMesh:
+	var parts := []
+	for p in COVER_OUTER + [Vector2(-174,0),Vector2.ZERO,Vector2(174,0)]:
+		var y := HEAD_TOP + (11.0 if p.y != 0 else COVER_PLATEAU+3.5)
+		var p3 := Vector3(p.x,y,p.y)
+		parts.append([MeshKit.lathe(RotatingParts._cyl_profile(5.9,5.4),6,false),Transform3D(Basis(),(p3+Vector3.UP*6.4)*MeshKit.MM)])
+		parts.append([MeshKit.lathe(RotatingParts._cyl_profile(3,12),16),Transform3D(Basis(),p3*MeshKit.MM)])
+	return MeshKit.merge(parts)

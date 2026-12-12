@@ -1,0 +1,895 @@
+## Full-screen HUD: left panel (engine specs + live cylinder table), right panel (controls),
+## five gauges along the bottom, collapsible tabs on narrow viewports. All controls are built
+## in code; every touch target is at least 48 px. main.gd calls set_sim(), set_model() and
+## set_audio() once, then update(state, delta) every frame.
+class_name Hud
+extends CanvasLayer
+
+const EngineSpecs := preload("res://scripts/engine_specs.gd")
+const EngineStateScript := preload("res://scripts/engine_state.gd")
+const GaugeScript := preload("res://scripts/ui/gauge.gd")
+
+## View groups of the 3D model (scripts/engine_model.gd GROUPS), in display order.
+const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating",
+	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler"]
+## Groups the HUD starts with switched off (covers: internals on show by default).
+const GROUPS_OFF := [&"covers"]
+
+const BG := Color(0.06, 0.07, 0.09, 0.82)
+const TEXT := Color(0.82, 0.85, 0.88)
+const DIM := Color(0.55, 0.58, 0.62)
+const ACCENT := Color(1.0, 0.55, 0.15)
+const COL_INTAKE := Color(0.25, 0.55, 0.95)
+const COL_COMPRESSION := Color(0.95, 0.85, 0.2)
+const COL_POWER := Color(0.95, 0.35, 0.15)
+const COL_EXHAUST := Color(0.5, 0.52, 0.55)
+const NARROW_W := 1000.0
+const PANEL_W := 346.0
+const BTN_MIN_Y := 62.0
+const ROW_H := 204.0
+
+var sim: Node = null                      # scripts/sim/engine_sim.gd
+var model: Node = null                    # scripts/engine_model.gd
+var audio: Node = null                    # scripts/audio/engine_audio.gd
+var hud_state: EngineStateScript = null   # latest snapshot from main
+
+var _t := 0.0
+var _left_collapsed := false
+var _right_collapsed := false
+
+# left panel
+var _rpm_lbl: Label
+var _crank_lbl: Label
+var _fire_lbl: Label
+var _output_lbl: Label
+var _cyl_chips: Array[Label] = []
+var _cyl_piston: Array[Label] = []
+var _cyl_intake: Array[Label] = []
+var _cyl_exhaust: Array[Label] = []
+
+# right panel
+var _start_btn: Button
+var _throttle_slider: VSlider
+var _rev_btn: Button
+var _step_minus: Button
+var _step_plus: Button
+var _pause_btn: Button
+var _xray_btn: Button
+var _cut_btn: Button
+var _stroke_btn: Button
+var _legend: PanelContainer
+var _key_row: HBoxContainer
+var _reassemble: Label
+var _restore_speed := -1.0
+var _explode_slider: HSlider
+var _camera_buttons := {}
+var _pan_button: Button
+var _focus_buttons: Array[Button] = []
+var _group_buttons := {}                  # StringName -> Button
+var _slowmo_buttons: Array[Button] = []
+
+# gauges
+var _gauge_row: Control
+var _cluster_back: Panel
+var tach: Control
+var boost_gauge: Control
+var _hp_avg := 0.0
+var _tq_avg := 0.0
+var speedometer: Control
+var coolant_gauge: Control
+var fuel_gauge: Control
+
+# panels / tabs
+var _left_panel: PanelContainer
+var _right_panel: PanelContainer
+var _controls_scroll: ScrollContainer
+var _scroll_finger := -1
+var _scroll_origin := Vector2.ZERO
+var _scroll_initial := 0
+var _scroll_dragging := false
+var _left_tab: Button
+var _right_tab: Button
+
+var _root: Control                     # full-rect Control that owns the widget tree
+
+
+func _ready() -> void:
+	# This script lives on the CanvasLayer node 'UI' of main.tscn, so the whole
+	# Control tree is built as children of a full-rect root Control created here.
+	_root = Control.new()
+	_root.name = "HudRoot"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	_root.resized.connect(_update_layout)
+	_build()
+
+
+func _build() -> void:
+	_left_tab = _make_tab("SPECS", true)
+	_right_tab = _make_tab("CONTROLS", false)
+	_root.add_child(_left_tab)
+	_root.add_child(_right_tab)
+
+	_left_panel = _make_panel()
+	_right_panel = _make_panel()
+	_build_left_panel()
+	_build_right_panel()
+	_root.add_child(_left_panel)
+	_root.add_child(_right_panel)
+
+	_cluster_back = Panel.new()
+	_cluster_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bezel := _panel_style()
+	bezel.bg_color = Color("#27282a")
+	bezel.corner_radius_top_left = 24
+	bezel.corner_radius_top_right = 24
+	bezel.border_width_top = 4
+	bezel.border_width_bottom = 4
+	bezel.border_width_left = 3
+	bezel.border_width_right = 3
+	bezel.border_color = Color(0.24, 0.27, 0.31)
+	_cluster_back.add_theme_stylebox_override("panel", bezel)
+	_root.add_child(_cluster_back)
+	_gauge_row = Control.new()
+	_gauge_row.name = "GaugeRow"
+	_gauge_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_gauge_row)
+	_build_gauges()
+	_legend = _make_panel()
+	_legend.name = "StrokeKey"
+	_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_key_row = HBoxContainer.new()
+	_key_row.add_theme_constant_override("separation", 19)
+	_legend.add_child(_key_row)
+	var labels := ["Intake", "Port fuel", "Compression", "Spark", "Power", "Exhaust"]
+	var colors := ["#58baff","#ffab51","#ffe048","#dbfaff","#ff6633","#b8c4d6"]
+	for i in labels.size():
+		var item := _label(labels[i],Color(colors[i]),19)
+		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_key_row.add_child(item)
+	_reassemble = _label("Return exploded view to zero to see strokes", TEXT, 18)
+	_reassemble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_legend.add_child(_reassemble)
+	_legend.hide()
+	_root.add_child(_legend)
+
+	_explode_slider.value_changed.connect(_update_key)
+	_update_layout()
+
+
+# ------------------------------------------------------------------ wiring (called by main.gd)
+func set_sim(s: Node) -> void:
+	sim = s
+
+
+func set_model(m: Node) -> void:
+	model = m
+	var cam := get_node_or_null("../Camera3D") as OrbitCamera
+	if cam and model is EngineModel:
+		model.exploded_changed.connect(cam.follow_explosion)
+		cam.inspection_changed.connect(_inspection_changed)
+
+
+const INSPECT_GROUP := {"Shafts": &"block", "OilPan": &"block", "OilCooler": &"block",
+	"GeneratorBracket": &"belt", "Intercooler": &"intercooler",
+	"MAPSensor": &"intake", "FuelRail": &"intake", "BeltDrive": &"belt", "PistonSet": &"rotating"}
+
+
+func _inspection_changed(part: String) -> void:
+	var isolated := part == "Shafts" or part in OrbitCamera.DETAILS
+	model.set_isolated_view(isolated)
+	_legend.visible = _stroke_btn.button_pressed and not isolated
+	if part == "":
+		_pan_button.set_pressed_no_signal(false)
+	for key in _camera_buttons:
+		_camera_buttons[key].set_pressed_no_signal(key == part)
+
+
+func _inspect(part: String) -> void:
+	var cam := get_node_or_null("../Camera3D") as OrbitCamera
+	if not cam or not model:
+		return
+	if part == cam.inspection:
+		part = ""
+	if part == "Intercooler" or part in OrbitCamera.DETAILS:
+		_cut_btn.button_pressed = false
+	if part in OrbitCamera.DETAILS:
+		_xray_btn.button_pressed = false
+		_stroke_btn.button_pressed = false
+	if part == "PistonSet" and not _group_buttons[&"block"].button_pressed:
+		_group_buttons[&"block"].button_pressed = true
+	if INSPECT_GROUP.has(part):
+		var group: StringName = INSPECT_GROUP[part]
+		if not _group_buttons[group].button_pressed:
+			_group_buttons[group].button_pressed = true
+			model.set_group_visible(group,true)
+	cam.inspect(model,part)
+
+
+func set_audio(a: Node) -> void:
+	audio = a
+
+
+# ------------------------------------------------------------------ build helpers
+func _panel_style() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = BG
+	sb.corner_radius_top_left = 10
+	sb.corner_radius_top_right = 10
+	sb.corner_radius_bottom_left = 10
+	sb.corner_radius_bottom_right = 10
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 12.0
+	sb.content_margin_top = 10.0
+	sb.content_margin_bottom = 10.0
+	return sb
+
+
+func _make_panel() -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _panel_style())
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	return p
+
+
+func _make_tab(txt: String, left: bool) -> Button:
+	var b := Button.new()
+	b.name = txt.capitalize() + "Tab"
+	b.text = txt
+	b.custom_minimum_size = Vector2(132, BTN_MIN_Y)
+	b.add_theme_font_size_override("font_size", 20)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = BG
+	sb.corner_radius_top_left = 10
+	sb.corner_radius_top_right = 10
+	sb.corner_radius_bottom_left = 10
+	sb.corner_radius_bottom_right = 10
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+	b.add_theme_stylebox_override("pressed", sb)
+	b.add_theme_color_override("font_color", TEXT)
+	b.add_theme_color_override("font_hover_color", ACCENT)
+	b.add_theme_color_override("font_pressed_color", ACCENT)
+	b.pressed.connect(_on_tab.bind(left))
+	b.visible = false
+	return b
+
+
+func _on_tab(left: bool) -> void:
+	if left:
+		_left_collapsed = not _left_collapsed
+	else:
+		_right_collapsed = not _right_collapsed
+	_update_layout()
+
+
+func _style_button(b: Button, small := false) -> void:
+	b.custom_minimum_size = Vector2(0, BTN_MIN_Y)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.06)
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_top_right = 8
+	sb.corner_radius_bottom_left = 8
+	sb.corner_radius_bottom_right = 8
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = 8.0
+	var sb_on := sb.duplicate()
+	sb_on.bg_color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.28)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+	b.add_theme_stylebox_override("pressed", sb_on)
+	b.add_theme_color_override("font_color", TEXT)
+	b.add_theme_color_override("font_hover_color", TEXT)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_font_size_override("font_size", 20 if small else 23)
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+func _label(txt: String, col: Color = TEXT, fs: int = 18) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_font_size_override("font_size", fs)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _h_sect(title: String) -> Label:
+	var l := _label(title, ACCENT, 16)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+# ------------------------------------------------------------------ left panel
+func _build_left_panel() -> void:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_left_panel.add_child(scroll)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(v)
+
+	v.add_child(_h_sect("2003-05 DODGE NEON SRT-4"))
+	var s := EngineSpecs
+	var facts := _label("", TEXT, 17)
+	facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	facts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	facts.text = "\n".join([
+		"2.4L I4 DOHC turbo  |  %.0f cc" % s.DISPLACEMENT_CC,
+		"Bore x stroke  %.1f x %.1f mm" % [s.BORE, s.STROKE],
+		"Compression  %.1f:1" % s.COMPRESSION,
+		"Turbo  %s" % s.TURBO_MODEL,
+		"Boost  %.0f psi (2004)" % s.BOOST_TARGET_PSI_2004,
+		"Power  %.0f hp @ %d rpm" % [s.PEAK_HP_2004, s.PEAK_HP_RPM],
+		"Torque  %.0f lb-ft @ %d-%d rpm" % [s.PEAK_TORQUE_LBFT, s.PEAK_TORQUE_RPM_LOW, s.PEAK_TORQUE_RPM_HIGH],
+	])
+	v.add_child(facts)
+
+	v.add_child(_h_sect("LIVE"))
+	_rpm_lbl = _label("rpm", TEXT, 16)
+	_crank_lbl = _label("crank", TEXT, 17)
+	_fire_lbl = _label("firing", TEXT, 17)
+	_output_lbl = _label("output", TEXT, 17)
+	for l in [_rpm_lbl, _crank_lbl, _fire_lbl, _output_lbl]:
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.clip_text = true
+		v.add_child(l)
+
+	# column headers
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 4)
+	var widths := [28.0, 86.0, 54.0, 52.0, 53.0]
+	var titles := ["CYL", "STROKE", "PISTON", "INTAKE", "EXH"]
+	for i in 5:
+		var l := _label(titles[i], DIM, 12)
+		l.custom_minimum_size = Vector2(widths[i], 0)
+		l.clip_text = true
+		hdr.add_child(l)
+	v.add_child(hdr)
+
+	for c in 4:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 4)
+		var lc := _label(str(c + 1), TEXT, 17)
+		lc.custom_minimum_size = Vector2(widths[0], 0)
+		r.add_child(lc)
+		var chip := _label("--", Color.WHITE, 12)
+		chip.custom_minimum_size = Vector2(widths[1], 0)
+		chip.clip_text = true
+		chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = COL_EXHAUST
+		sb.corner_radius_top_left = 6
+		sb.corner_radius_top_right = 6
+		sb.corner_radius_bottom_left = 6
+		sb.corner_radius_bottom_right = 6
+		sb.content_margin_left = 4.0
+		sb.content_margin_right = 4.0
+		chip.add_theme_stylebox_override("normal", sb)
+		r.add_child(chip)
+		var vals: Array[Label] = []
+		for i in 3:
+			var lv := _label("--", TEXT, 13)
+			lv.custom_minimum_size = Vector2(widths[i + 2], 0)
+			lv.clip_text = true
+			r.add_child(lv)
+			vals.append(lv)
+		v.add_child(r)
+		_cyl_chips.append(chip)
+		_cyl_piston.append(vals[0])
+		_cyl_intake.append(vals[1])
+		_cyl_exhaust.append(vals[2])
+
+
+# ------------------------------------------------------------------ right panel
+func _input(event: InputEvent) -> void:
+	if _controls_scroll == null:
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed and _scroll_finger == -1 and _controls_scroll.is_visible_in_tree():
+			if _controls_scroll.get_global_rect().has_point(event.position) and not _throttle_slider.get_global_rect().has_point(event.position):
+				_scroll_finger = event.index
+				_scroll_origin = event.position
+				_scroll_initial = _controls_scroll.scroll_vertical
+				_scroll_dragging = false
+		elif not event.pressed and event.index == _scroll_finger:
+			_scroll_finger = -1
+			if _scroll_dragging:
+				_controls_scroll.propagate_notification(Control.NOTIFICATION_SCROLL_END)
+				_scroll_dragging = false
+	elif event is InputEventScreenDrag and event.index == _scroll_finger:
+		var offset: float = _scroll_origin.y - event.position.y
+		if not _scroll_dragging and absf(offset) > 12:
+			_scroll_dragging = true
+			_controls_scroll.propagate_notification(Control.NOTIFICATION_SCROLL_BEGIN)
+			_on_rev_up()
+		if _scroll_dragging:
+			_controls_scroll.scroll_vertical = _scroll_initial + roundi(offset)
+			get_viewport().set_input_as_handled()
+
+
+func _build_right_panel() -> void:
+	var scroll := ScrollContainer.new()
+	_controls_scroll = scroll
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.scroll_deadzone = 12
+	scroll.scroll_started.connect(_on_rev_up)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_right_panel.add_child(scroll)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(v)
+
+	v.add_child(_h_sect("ENGINE"))
+	_start_btn = Button.new()
+	_start_btn.name = "StartStop"
+	_start_btn.text = "RUNNING"
+	_start_btn.toggle_mode = true
+	_start_btn.button_pressed = true
+	_style_button(_start_btn)
+	_start_btn.toggled.connect(_on_start_stop)
+	v.add_child(_start_btn)
+
+	# throttle: vertical slider + hold-to-rev button
+	var thr_row := HBoxContainer.new()
+	thr_row.add_theme_constant_override("separation", 8)
+	thr_row.custom_minimum_size = Vector2(0, 112)
+	var thr_col := VBoxContainer.new()
+	thr_col.add_theme_constant_override("separation", 2)
+	thr_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	thr_col.add_child(_label("THROTTLE", DIM, 12))
+	_throttle_slider = VSlider.new()
+	_throttle_slider.name = "ThrottleSlider"
+	_throttle_slider.min_value = 0.0
+	_throttle_slider.max_value = 1.0
+	_throttle_slider.step = 0.01
+	_throttle_slider.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_throttle_slider.custom_minimum_size = Vector2(56, 0)
+	_throttle_slider.focus_mode = Control.FOCUS_NONE
+	_throttle_slider.value_changed.connect(_on_throttle)
+	thr_col.add_child(_throttle_slider)
+	thr_row.add_child(thr_col)
+	var rev_col := VBoxContainer.new()
+	rev_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rev_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	_rev_btn = Button.new()
+	_rev_btn.name = "HoldToRev"
+	_rev_btn.text = "HOLD\nTO REV"
+	_style_button(_rev_btn)
+	_rev_btn.custom_minimum_size = Vector2(0, 92)
+	_rev_btn.button_down.connect(_on_rev_down)
+	_rev_btn.button_up.connect(_on_rev_up)
+	rev_col.add_child(_rev_btn)
+	thr_row.add_child(rev_col)
+	v.add_child(thr_row)
+	var load_button := Button.new()
+	load_button.toggle_mode = true
+	load_button.button_pressed = true
+	load_button.text = "ROAD LOAD"
+	_style_button(load_button)
+	load_button.toggled.connect(func(on: bool) -> void:
+		load_button.text = "ROAD LOAD" if on else "NEUTRAL"
+		if sim != null:
+			sim.loaded = on)
+	v.add_child(load_button)
+
+	v.add_child(_h_sect("SPEED"))
+	var slow_row := HBoxContainer.new()
+	slow_row.add_theme_constant_override("separation", 4)
+	for f in [1.0, 0.25, 0.1, 0.02]:
+		var b := Button.new()
+		b.name = "Slowmo" + str(f).replace("0.", "p")
+		b.text = "x%s" % str(f)
+		_style_button(b, true)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.toggle_mode = true
+		b.button_pressed = is_equal_approx(f, 1.0)
+		b.pressed.connect(_on_slowmo.bind(f))
+		slow_row.add_child(b)
+		_slowmo_buttons.append(b)
+	v.add_child(slow_row)
+
+	var step_row := HBoxContainer.new()
+	step_row.add_theme_constant_override("separation", 4)
+	_step_minus = Button.new()
+	_step_minus.name = "CrankStepMinus"
+	_step_minus.text = "-1 deg"
+	_style_button(_step_minus, true)
+	_step_minus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_step_minus.disabled = true
+	_step_minus.pressed.connect(func() -> void:
+		if sim != null:
+			sim.step_crank(-1.0))
+	step_row.add_child(_step_minus)
+	_step_plus = Button.new()
+	_step_plus.name = "CrankStepPlus"
+	_step_plus.text = "+1 deg"
+	_style_button(_step_plus, true)
+	_step_plus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_step_plus.disabled = true
+	_step_plus.pressed.connect(func() -> void:
+		if sim != null:
+			sim.step_crank(1.0))
+	step_row.add_child(_step_plus)
+	_pause_btn = Button.new()
+	_pause_btn.name = "Pause"
+	_pause_btn.text = "PAUSE"
+	_style_button(_pause_btn, true)
+	_pause_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_btn.toggle_mode = true
+	_pause_btn.toggled.connect(_on_pause)
+	step_row.add_child(_pause_btn)
+	v.add_child(step_row)
+
+	var xr_row := HBoxContainer.new()
+	xr_row.add_theme_constant_override("separation", 4)
+	_xray_btn = Button.new()
+	_xray_btn.name = "ToggleXray"
+	_xray_btn.text = "X-RAY"
+	_style_button(_xray_btn, true)
+	_xray_btn.toggle_mode = true
+	_xray_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_xray_btn.toggled.connect(func(on: bool) -> void:
+		if model != null:
+			model.set_xray(on))
+	xr_row.add_child(_xray_btn)
+	_cut_btn = Button.new()
+	_cut_btn.name = "ToggleCutaway"
+	_cut_btn.text = "CUTAWAY"
+	_style_button(_cut_btn, true)
+	_cut_btn.toggle_mode = true
+	_cut_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cut_btn.toggled.connect(func(on: bool) -> void:
+		if on and _camera_buttons["Intercooler"].button_pressed:
+			_inspect("")
+		if model != null:
+			model.set_cutaway(on))
+	xr_row.add_child(_cut_btn)
+	_stroke_btn = Button.new()
+	_stroke_btn.name = "ToggleStrokes"
+	_stroke_btn.text = "STROKES"
+	_style_button(_stroke_btn, true)
+	_stroke_btn.toggle_mode = true
+	_stroke_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stroke_btn.toggled.connect(_on_strokes)
+	xr_row.add_child(_stroke_btn)
+	for btn in [_xray_btn,_cut_btn,_stroke_btn]:
+		btn.add_theme_font_size_override("font_size",17)
+	v.add_child(xr_row)
+
+	v.add_child(_h_sect("VIEW GROUPS"))
+	for g in GROUPS:
+		var b := Button.new()
+		b.name = "Toggle" + String(g).capitalize()
+		b.text = String(g).capitalize()
+		_style_button(b, true)
+		b.toggle_mode = true
+		b.button_pressed = not GROUPS_OFF.has(g)
+		b.pressed.connect(_on_group_toggle.bind(g))
+		_group_buttons[g] = b
+		v.add_child(b)
+
+	v.add_child(_h_sect("EXPLODED VIEW"))
+	_explode_slider = HSlider.new()
+	_explode_slider.name = "ExplodedSlider"
+	_explode_slider.min_value = 0.0
+	_explode_slider.max_value = 1.0
+	_explode_slider.step = 0.01
+	_explode_slider.custom_minimum_size = Vector2(0, BTN_MIN_Y)
+	_explode_slider.value_changed.connect(func(t: float) -> void:
+		if model != null:
+			model.set_exploded(t))
+	v.add_child(_explode_slider)
+	v.add_child(_h_sect("INSPECT"))
+	_pan_button = Button.new()
+	_pan_button.name = "PanMode"
+	_pan_button.text = "Pan with one finger"
+	_pan_button.toggle_mode = true
+	_style_button(_pan_button,true)
+	_pan_button.toggled.connect(func(on: bool) -> void:
+		var cam := get_node_or_null("../Camera3D") as OrbitCamera
+		if cam: cam.pan_mode = on)
+	v.add_child(_pan_button)
+	for pair in [[["Shafts","Shafts only"],["","Reset view"]],
+			[["OilPan","Oil pan"],["OilCooler","Oil cooler"]],
+			[["GeneratorBracket","Alternator"],["Intercooler","Intercooler"]],
+			[["PistonSet","Piston + rod"],["BeltDrive","Pulleys"]],
+			[["FuelRail","Injectors"],["MAPSensor","MAP sensor"]]]:
+		var row := HBoxContainer.new()
+		for item in pair:
+			var button := Button.new()
+			button.name = "Inspect"+item[0] if item[0] else "ResetView"
+			button.text = item[1]
+			_style_button(button,true)
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.toggle_mode = not item[0].is_empty()
+			button.pressed.connect(_inspect.bind(item[0]))
+			if button.toggle_mode:
+				_camera_buttons[item[0]] = button
+			row.add_child(button)
+		v.add_child(row)
+
+	v.add_child(_h_sect("CYLINDER FOCUS"))
+	var focus_row := HBoxContainer.new()
+	focus_row.add_theme_constant_override("separation", 4)
+	for i in 5:
+		var b := Button.new()
+		b.name = "Focus" + ("All" if i == 0 else str(i))
+		b.text = "All" if i == 0 else str(i)
+		_style_button(b, true)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.toggle_mode = true
+		b.button_pressed = i == 0
+		b.pressed.connect(_on_focus.bind(i))
+		focus_row.add_child(b)
+		_focus_buttons.append(b)
+	v.add_child(focus_row)
+
+	v.add_child(_h_sect("RENDERING"))
+	var quality := HBoxContainer.new()
+	var shadows := Button.new()
+	shadows.name = "ToggleShadows"
+	shadows.text = "SHADOWS"
+	_style_button(shadows,true)
+	shadows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shadows.toggle_mode = true
+	shadows.button_pressed = true
+	shadows.toggled.connect(func(on: bool) -> void:
+		var key := get_node_or_null("../StudioEnv/Key") as DirectionalLight3D
+		if key: key.shadow_enabled = on)
+	quality.add_child(shadows)
+	var scale_btn := Button.new()
+	scale_btn.name = "RenderScale"
+	scale_btn.text = "3D 100%"
+	_style_button(scale_btn,true)
+	scale_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scale_btn.toggle_mode = true
+	scale_btn.toggled.connect(func(on: bool) -> void:
+		get_viewport().scaling_3d_scale = 0.75 if on else 1.0
+		scale_btn.text = "3D 75%" if on else "3D 100%")
+	quality.add_child(scale_btn)
+	v.add_child(quality)
+
+
+# ------------------------------------------------------------------ gauges
+func _make_gauge(gmin: float, gmax: float, red: float, lbl: String, unit: String) -> Control:
+	var g: Control = GaugeScript.new()
+	g.gauge_min = gmin
+	g.gauge_max = gmax
+	g.red_from = red
+	g.label = lbl
+	g.unit = unit
+	g.ticks = 8
+	g.custom_minimum_size = Vector2(120, 150)
+	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return g
+
+
+func _build_gauges() -> void:
+	var red_frac := 6000.0 / 8000.0
+	tach = _make_gauge(0.0, 8000.0, red_frac, "RPM x1000", "")
+	tach.name = "Tachometer"
+	tach.ticks = 8
+	tach.label_div = 1000.0
+	boost_gauge = _make_gauge(-30.0, 20.0, (15.0 + 30.0) / 50.0, "BOOST psi", "")
+	boost_gauge.name = "BoostGauge"
+	boost_gauge.ticks = 5
+	# 2004 Neon SRT-4 owner manual, Turbo instrument cluster, p. 62.
+	speedometer = _make_gauge(0, 160, 1, "MPH", "")
+	speedometer.name = "Speedometer"
+	coolant_gauge = _make_gauge(140, 260, 0.9, "COOLANT F", "")
+	coolant_gauge.name = "CoolantGauge"
+	coolant_gauge.ticks = 2
+	coolant_gauge.markings = ["140", "200°F", "260"]
+	fuel_gauge = _make_gauge(0, 1, 1, "FUEL", "")
+	fuel_gauge.name = "FuelGauge"
+	fuel_gauge.markings = ["0/1", "1/2", "1/1"]
+	fuel_gauge.ticks = 2
+	coolant_gauge.face = GaugeScript.Face.COOLANT
+	speedometer.face = GaugeScript.Face.SPEED
+	tach.face = GaugeScript.Face.TACH
+	fuel_gauge.face = GaugeScript.Face.FUEL
+	for g in [coolant_gauge, speedometer, tach, fuel_gauge, boost_gauge]:
+		_gauge_row.add_child(g)
+	boost_gauge.markings = ["30", "20", "10", "0", "10", "20"]
+	boost_gauge.label = "inHg  /  psi"
+	boost_gauge.show_readout = false
+
+
+# ------------------------------------------------------------------ layout
+func _update_layout() -> void:
+	if _root == null:
+		return
+	_update_key()
+	var vp: Vector2 = _root.get_viewport_rect().size
+	_left_tab.visible = true
+	_right_tab.visible = true
+	_left_tab.position = Vector2(10, 8)
+	_right_tab.position = Vector2(vp.x - _right_tab.size.x - 10, 8)
+	_left_panel.visible = not _left_collapsed
+	_right_panel.visible = not _right_collapsed
+	var panel_height := vp.y - ROW_H - BTN_MIN_Y - 26
+	_left_panel.position = Vector2(10, BTN_MIN_Y + 14)
+	_right_panel.position = Vector2(vp.x - PANEL_W - 10, BTN_MIN_Y + 14)
+	_left_panel.size = Vector2(PANEL_W, panel_height)
+	_right_panel.size = Vector2(PANEL_W, panel_height)
+	# Four factory dial positions and a physically separate boost pod.
+	var scale_factor := minf((vp.x - 20) / 948.0, (ROW_H - 8) / 206.0)
+	var group_size := Vector2(948, 206) * scale_factor
+	_gauge_row.position = Vector2((vp.x - group_size.x) * 0.5, vp.y - group_size.y - 6)
+	_gauge_row.size = group_size
+	_cluster_back.position = _gauge_row.position
+	_cluster_back.size = Vector2(760, 206) * scale_factor
+	var gauges := [coolant_gauge, speedometer, tach, fuel_gauge, boost_gauge]
+	var dial_rects := [Rect2(31, 75, 114, 114), Rect2(162, 9, 185, 185),
+		Rect2(387, 9, 185, 185), Rect2(601, 75, 114, 114), Rect2(776, 17, 170, 174)]
+	for i in gauges.size():
+		var dial: Control = gauges[i]
+		dial.custom_minimum_size = Vector2.ZERO
+		dial.position = dial_rects[i].position * scale_factor
+		dial.size = dial_rects[i].size * scale_factor
+
+
+
+# ------------------------------------------------------------------ callbacks
+func _on_start_stop(on: bool) -> void:
+	_start_btn.text = "RUNNING" if on else "STOPPED"
+	if sim != null:
+		sim.running = on
+		sim.state.running = on
+		if not on:
+			sim.throttle = 0.0
+			_throttle_slider.set_value_no_signal(0.0)
+
+
+func _on_throttle(v: float) -> void:
+	if sim != null:
+		sim.throttle = v
+
+
+func _on_rev_down() -> void:
+	if sim != null and sim.running:
+		sim.throttle = 1.0
+		_throttle_slider.set_value_no_signal(1.0)
+
+
+func _on_rev_up() -> void:
+	if sim != null:
+		sim.throttle = 0.0
+		_throttle_slider.set_value_no_signal(0.0)
+
+
+func _on_strokes(on: bool) -> void:
+	if on and model != null and model._isolated_view:
+		_inspect("")
+	if model != null: model.set_strokes(on)
+	_legend.visible = on
+	if on:
+		_update_key()
+		# One idle cycle takes ~7 s at this rate. Respect manual overrides.
+		if sim != null and sim.slowmo > 0.02:
+			var previous: float = sim.slowmo
+			_on_slowmo(0.02)
+			_restore_speed = previous
+	elif _restore_speed > 0.0:
+		_on_slowmo(_restore_speed)
+
+
+func _update_key(_amount := 0.0) -> void:
+	if _legend == null: return
+	_key_row.visible = _explode_slider.value == 0.0
+	_reassemble.visible = not _key_row.visible
+	_legend.reset_size()
+	_legend.position = Vector2((_root.size.x-_legend.size.x)*0.5,12)
+
+
+func _on_slowmo(f: float) -> void:
+	_restore_speed = -1.0
+	if sim != null:
+		sim.slowmo = f
+	for b in _slowmo_buttons:
+		b.button_pressed = b.text == "x%s" % str(f)
+
+
+func _on_pause(on: bool) -> void:
+	if sim != null:
+		sim.paused = on
+	_step_minus.disabled = not on
+	_step_plus.disabled = not on
+	_pause_btn.text = "RESUME" if on else "PAUSE"
+
+
+func _on_group_toggle(g: StringName) -> void:
+	var b: Button = _group_buttons[g]
+	if model != null:
+		model.set_group_visible(g, b.button_pressed)
+		var cam := get_node_or_null("../Camera3D") as OrbitCamera
+		if cam and (cam.inspection == "Shafts" or (not b.button_pressed and (
+				INSPECT_GROUP.get(cam.inspection) == g or (g == &"block" and cam.inspection == "PistonSet")))):
+			cam._reset()
+
+
+func _on_focus(i: int) -> void:
+	if model != null:
+		model.focus_cylinder(i)
+		var camera := get_node_or_null("../Camera3D") as OrbitCamera
+		if camera and camera.inspection in ["PistonSet","FuelRail"]:
+			camera.inspect(model,camera.inspection)
+	for j in _focus_buttons.size():
+		_focus_buttons[j].button_pressed = j == i
+
+
+# ------------------------------------------------------------------ live update
+func update(state: EngineStateScript, delta: float) -> void:
+	hud_state = state
+	_t += delta
+	if state == null: return
+	if _stroke_btn.button_pressed:
+		_update_phases(state)
+	if _t < 0.1:
+		return
+	_t = 0.0
+	# readouts average over ~0.3 s so rev-limiter fuel cuts don't flicker the numbers to zero
+	_hp_avg = lerpf(_hp_avg, state.power_hp, 0.08)
+	_tq_avg = lerpf(_tq_avg, state.torque_lbft, 0.08)
+	_rpm_lbl.text = "%.0f rpm   %.0f hp   %.0f lb-ft" % [state.rpm, _hp_avg, _tq_avg]
+	_crank_lbl.text = "crank %.0f deg   advance %.0f deg" % [state.crank_deg, state.ignition_advance_deg]
+	_fire_lbl.text = "firing cyl %d   turbo %.0f rpm" % [_firing_cylinder(state), state.turbo_rpm]
+	_output_lbl.text = "MAP %+.1f psi   AFR %.1f   EGT %.0f C" % [state.boost_psi, state.afr, state.exhaust_gas_temp_c]
+	if not _stroke_btn.button_pressed: _update_phases(state)
+	for c in 4:
+		_cyl_piston[c].text = "%.1f" % state.piston_mm[c]
+		_cyl_intake[c].text = "%.2f" % state.intake_lift_mm[c]
+		_cyl_exhaust[c].text = "%.2f" % state.exhaust_lift_mm[c]
+
+	# gauges
+	(tach as GaugeScript).set_value(state.rpm)
+	if state.boost_psi < 0.0:
+		(boost_gauge as GaugeScript).set_value(state.boost_psi * 2.036)   # vacuum: inHg below zero
+	else:
+		(boost_gauge as GaugeScript).set_value(state.boost_psi)
+	(speedometer as GaugeScript).set_value(sim.road_speed_mph() if sim != null else 0.0)
+	(speedometer as GaugeScript).set_trip_miles(sim.trip_miles if sim != null else 0.0)
+	# Cabin indicators show the starting fuel and warmed-engine baseline.
+	(coolant_gauge as GaugeScript).set_value(200.0)
+	(fuel_gauge as GaugeScript).set_value(0.5)
+
+
+func _update_phases(state: EngineStateScript) -> void:
+	for c in 4:
+		var phase: String = state.stroke_phase[c]
+		var chip := _cyl_chips[c]
+		if chip.text == phase.capitalize(): continue
+		chip.text = phase.capitalize()
+		var col: Color
+		match phase:
+			"intake":
+				col = COL_INTAKE
+			"compression":
+				col = COL_COMPRESSION
+			"power":
+				col = COL_POWER
+			_:
+				col = COL_EXHAUST
+		chip.add_theme_color_override("font_color", Color(0.12, 0.1, 0.02) if phase == "compression" else Color.WHITE)
+		var sb: StyleBoxFlat = chip.get_theme_stylebox("normal") as StyleBoxFlat
+		if sb != null:
+			sb.bg_color = col
+
+
+func _firing_cylinder(state: EngineStateScript) -> int:
+	# the cylinder whose local cycle angle is closest to 0 (start of its power stroke)
+	var best := 1
+	var best_d := 1e9
+	for c in 4:
+		var a: float = fposmod(state.crank_deg - EngineSpecs.FIRE_OFFSET_DEG[c], 720.0)
+		var d := minf(a, 720.0 - a)
+		if d < best_d:
+			best_d = d
+			best = c + 1
+	return best

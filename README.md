@@ -1,2 +1,69 @@
-# Srt4EngineSim
-Srt-4 Detailed Engine Model and rendering based on factory service manual and over 5000+ reference images and personal knowledge
+<div align="center">
+
+# SRT-4 Engine Simulator
+
+**2003-2005 Dodge Neon SRT-4** &nbsp; / &nbsp; 2.4 L DOHC turbo &nbsp; / &nbsp; 16 valves
+
+[**Downloads**](https://github.com/Durbeeno2/Srt4EngineSim/releases) &nbsp; &middot; &nbsp; [Build from source](docs/BUILD.md) &nbsp; &middot; &nbsp; [Model notes](docs/MODEL.md) &nbsp; &middot; &nbsp; [GPL v3](LICENSE)
+
+![Running engine with turbo, dashboard, individual cylinder states and throttle controls](docs/images/dashboard.png)
+
+</div>
+
+Rotate a running SRT-4 engine, peel away the castings and step the crank through a complete four-stroke cycle. Watch the valves move relative to the pistons, then follow the exhaust to the turbo and the charge pipes back to the intake. The desktop wallpaper runs the same model without the instruments or sound.
+
+## Start here
+
+| Package | How to run |
+| --- | --- |
+| **Windows x64** | Extract `SRT4-Windows-x64.zip` and open **SRT4 Simulator.exe**. Keep the folder intact. |
+| **Windows wallpaper** | Open **SRT4 Wallpaper.exe** beside the simulator. Use the tray icon to change views or exit. |
+| **Android ARM64** | Install `SRT4-Android-arm64.apk` and turn the device sideways. An older debug build with a different signature cannot be updated in place. |
+| **Source** | Open `project.godot` in Godot 4.7.2 Standard. Press **F5** to run. |
+
+## A tour in three moves
+
+1. **Follow one cylinder.** Enable **Strokes**, choose a cylinder and slow playback to **0.02x**. Pause and use the degree buttons to see the valves open and close around top dead center.
+2. **Look through the block.** Switch between **X-ray** and **Cutaway**. Hide the covers, then isolate the balance shafts under **Inspect**.
+3. **Separate the assemblies.** Drag **Exploded view** and zoom in on the rail, injectors and connectors. Double-click or double-tap to reset the camera.
+
+| X-ray | Exploded assembly |
+| --- | --- |
+| ![Translucent castings expose the rotating assembly](docs/images/xray.png) | ![Separated intake, block, head and oil pan](docs/images/exploded.png) |
+| **Accessory drive** | **Fuel rail and injectors** |
+| ![Crank pulley, belt and accessory drive detail](docs/images/drive.png) | ![Injector bodies and electrical connectors below the rail](docs/images/injectors.png) |
+
+## Controls
+
+| Action | Mouse | Touch |
+| --- | --- | --- |
+| Orbit | Left drag | One finger |
+| Pan | Right drag | Two fingers or enable one-finger pan |
+| Zoom | Wheel | Pinch |
+| Reset camera | Double-click | Double-tap |
+
+Use **Hold to rev** or set the throttle slider. **Road load** lets you compare boost behavior under load with free revving. The rendering controls adjust shadows and resolution on slower devices.
+
+## Live wallpaper for Windows
+
+![Engine in the silent desktop view, with the gauges removed](docs/images/wallpaper.png)
+
+Middle-drag over the primary desktop to rotate. Hold **Shift** there to rev. Right-click the tray icon for auto-rotation, slow motion, pause, zoom, six views and **Exit wallpaper**. No installer or startup entry is required.
+
+Wallpaper mode is experimental. The preview and a temporary Windows desktop host passed testing. Explorer rejected embedding in the build environment. If that happens, select the offered preview or launch `"SRT4 Wallpaper.exe" --preview` for a regular window.
+
+## How it works
+
+Godot drives the 3D model, sound and instruments from one shared engine state. The geometry combines procedural parts with precomputed meshes for complex castings. [Model notes](docs/MODEL.md) describe the inputs, approximations and source layout.
+
+**Accuracy matters.** This is an independent educational reconstruction. Several dimensions are estimated from photographs. The torque curve, combustion effects and boost response are illustrative. Use measured data for engineering decisions.
+
+## Contributing
+
+For a geometry correction, include the model year, component, viewing angle and a measurement or a link to a reference you have permission to share. For a rendering bug, include the device, operating system, view mode and steps to reproduce. [Open an issue](https://github.com/Durbeeno2/Srt4EngineSim/issues/new) or submit a pull request with the relevant checks from the [build guide](docs/BUILD.md).
+
+## License and attribution
+
+Original project code and model assets are available under the [GNU General Public License v3.0](LICENSE). Godot is [MIT licensed](https://godotengine.org/license/). The [Chakra Petch](assets/fonts/ChakraPetch-OFL.txt) and [Michroma](assets/fonts/Michroma-OFL.txt) fonts retain their SIL Open Font Licenses. [Studio Small 09](https://polyhaven.com/a/studio_small_09) by Sergej Majboroda is a CC0 lighting environment from Poly Haven.
+
+Independent project. Dodge, Neon, SRT and related marks belong to their respective owners. Factory manuals, reference photographs and signing material are excluded.

@@ -1,0 +1,112 @@
+"""Front and rear of the 2.4 turbo block. Owner bare long-block photos, Mopar
+PL 2.4 turbo cylinder-block/bedplate plate and Group 11 rear connections.
+Centres of accessories, rail and ports constrained by the installed model.
+Draft, rib sections, drill depths and indicator angle estimated. MM, in the
+factory build frame. Requires numpy and fast-simplification 0.2 for offline
+decimation. Run from root then tools/pack_cast.gd -- jackets.
+"""
+import numpy as np
+from cast_mesh import write_mesh
+
+pitch = 1.45
+shape = (307,165,54)
+
+
+def smooth(t):
+    t = np.clip(t,0,1)
+    return t*t*(3-2*t)
+
+
+def span(y):
+    return 103-20*smooth((y-19)/81)
+
+
+def join(a,b,k):
+    a[:] = np.minimum(a,b)-np.maximum(k-np.abs(a-b),0)**2/(4*k)
+
+
+for front in (True,False):
+    origin = np.array([-221.6,-6.8,-142.3 if front else 68.7])
+    X,Y,Z = np.ix_(*[origin[i]+np.arange(n,dtype='f')*pitch for i,n in enumerate(shape)])
+    D = -Z if front else Z
+    base = span(Y)
+    jacket = smooth((Y-29)/70)*smooth((227-Y)/18)
+    lobe = np.sin(X*np.pi/96)**2
+    wall = base+8.4+(6.3*lobe-1.9)*jacket
+    wall = wall + 1.9*np.cos(X*np.pi/96)**12*smooth((72-Y)/48)
+    metal = np.maximum(D-wall,base-D)
+    core = np.full(shape,99,dtype='f')
+    # Continuous deck and split rails. Cast ledges above the jacket pockets.
+    for y,depth,h in [(4,13,4),(218,13,6)]:
+        join(metal,np.maximum(abs(Y-y)-h,np.abs(D-base-depth*.5)-depth*.5),3)
+    join(metal,np.hypot(Y-13,D-base-9)-3.1,2)
+    for x in [-201,-97,0,96,201]:
+        fade = smooth((Y-20)/68)
+        width = 4.4+3*fade+4*smooth((Y-198)/23)
+        dx = abs(X-x+(1-fade)*(6 if x>0 else -6))
+        rib = np.maximum(dx-width+0.23*(D-base-10),D-base-6-12*fade)
+        join(metal,np.maximum(np.maximum(rib,base+2-D),10-Y),5)
+    # Machined plug counterbores and the surrounding drafted rims.
+    plugs = [(-118,142),(126,142)] if front else [(-143,148),(52,149),(155,137)]
+    for x,y in plugs:
+        r = np.hypot(X-x,Y-y)
+        join(metal,np.maximum(r-22.6+0.25*(D-100),abs(D-92.5)-8.0),6)
+        core[:] = np.minimum(core,np.maximum(r-18.05-np.maximum(D-98.7,0)*.65,87-D))
+    # The upper and lower halves of the side wall have different draft.
+    # Shallow shelves frame the paired recessed areas by the centre web.
+    for x in [-145,-48,48,145]:
+        dx = X-x
+        ledge = np.maximum(np.abs(dx)-39,np.abs(Y-208+dx**2*.003)-4)
+        join(metal,np.maximum(ledge,abs(D-92)-5),4)
+        dx = X-x+np.clip(50-Y,0,45)*.1
+        toe = np.hypot(dx/1.12,np.maximum(Y-31,0))-10
+        join(metal,np.maximum(toe,abs(D-base-8)-5),4)
+    if front:
+        # Pump inlet, steering bracket, indicator stay, manifold support and
+        # accessory lands. The 155 mm station receives the stamped retainer.
+        bosses = [(-183,199,103),(-159,79,span(79)+20),(-155,158,111),
+                  (-123,204,106),(-2,195,106),(0,96,105),(173,209,108),
+                  (190,157,108),(-89,89,106),(180,46,119)]
+        # Offset gallery running behind the pump inlet socket.
+        join(metal,np.maximum(abs(X+194)-15,np.hypot(Y-125,D-106)-22),6)
+        # Relief under the inserted pump ferrule and the open return tube.
+        socket=np.hypot(Y-125,D-123)
+        core[:]=np.minimum(core,np.maximum(socket-19.9,abs(X+196)-13.8))
+        core[:]=np.minimum(core,np.maximum(socket-15.35,abs(X+183)-9))
+        join(metal,np.maximum(np.abs(D-base-8)-7,np.maximum(
+            abs(X-183-(Y-75)*.22)-6,abs(Y-80)-55)),5)
+        # Diagonal guide bed. Its centreline is continuous down into the
+        # crankcase. The bottom of the guide is above the crank parting line.
+        slope=.42
+        along=(Y+slope*(D-92))/np.hypot(1,slope)
+        radial=np.hypot(X+13,(D-92-Y*slope)/np.hypot(1,slope))
+        boss = np.maximum(radial-10.5+0.10*(along-65),np.abs(along-42.54)-22.54)
+        join(metal,boss,4)
+        core[:]=np.minimum(core,radial-5.45)
+    else:
+        bosses = [(-178,207,103),(-128,199,103),(-194,87,span(87)+16),
+                  (-136,87,span(87)+16),(-194,25,span(25)+10),
+                  (-84,105,109),(-49,73,109),(-12,192,105),(43,94,109),
+                  (105,197,107),(191,82,113),(181,39,119),(-167,42,117),(12,37,120)]
+        for x,y,depth,r in [(130,94,103,6),(171,178,103,6),(40,52,113,9.8)]:
+            radial=np.hypot(X-x,Y-y)
+            join(metal,np.maximum(radial-r-7,abs(D-depth+8)-8),4)
+            core[:]=np.minimum(core,radial-r)
+        # Triangular webs along the bellhousing edge and alternator mount.
+        for x,y,rate in [(172,58,.37),(-163,60,-.97)]:
+            dx=abs(X-x-rate*(Y-y))
+            join(metal,np.maximum(np.maximum(dx-5,abs(Y-y)-32),abs(D-base-10)-5),5)
+    for x,y,depth in bosses:
+        r = np.hypot(X-x,Y-y)
+        back = span(y)+0.5
+        root = np.maximum(r-10.7+0.18*(D-depth),np.maximum(D-depth,back-D))
+        join(metal,root,4.2)
+        # Lead-in chamfer, straight tap and drill point. Do not punch through
+        # the inside of the jacket for accessory holes.
+        drill = np.maximum(r-4.6-np.maximum(D-depth+1.9,0)*.82,
+                           max(back+2,depth-18)-D+.44*r)
+        core[:] = np.minimum(core,drill)
+    metal[:] = np.maximum(metal,np.maximum(abs(X)-215,np.maximum(-Y,Y-224.15)))
+    metal[:] = np.maximum(metal,base-D)
+    key = 'intake_wall' if front else 'exhaust_wall'
+    write_mesh('export/'+key+'.raw',metal,core,np.maximum(metal,-core),origin,pitch,.78,.84)
