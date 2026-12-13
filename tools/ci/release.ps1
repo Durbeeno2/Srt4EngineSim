@@ -86,7 +86,7 @@ See [scan results]($base/scan.txt) and [checksums]($base/SHA256SUMS.txt).
 
 $($notes -join [Environment]::NewLine)
 "@ | Set-Content "$dir/notes.md" -Encoding utf8NoBOM
-git push origin "HEAD:refs/tags/$tag"
+gh api "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$sha" --silent
 $files=(Get-ChildItem $out -File).FullName
 gh release create $tag -R $repo --draft --verify-tag --title "SRT-4 Engine Simulator $v" --notes-file "$dir/notes.md" @files
 gh workflow run publish.yml -R $repo --ref main -f "tag=$tag"
