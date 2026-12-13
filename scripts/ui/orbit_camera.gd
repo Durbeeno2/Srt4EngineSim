@@ -19,8 +19,10 @@ const PAN_MAX := Vector3(0.75, 1.20, 0.97)
 # Shared temporary inspection layer. Original group visibility and cylinder
 # filtering remain in effect. Clear the bit whenever the selection changes.
 const DETAIL_LAYER := 1 << 2
-const DETAILS := ["FuelRail","MAPSensor","PistonSet","BeltDrive"]
+const DETAILS := ["FuelRail","MAPSensor","PistonSet","BeltDrive","CrankSensor","CamSensor","Starter","ThrottleBody",
+	"IntakeManifold","ExhaustManifold"]
 var _moving_group: Node3D
+var _standalone: Node3D
 var _piston_x := 0.0
 
 signal inspection_changed(part: String)
@@ -59,6 +61,9 @@ func _clear_anchors() -> void:
 			if is_instance_valid(m): m.layers &= ~DETAIL_LAYER
 	_anchors.clear()
 	_moving_group = null
+	if is_instance_valid(_standalone):
+		_standalone.free()
+	_standalone = null
 
 
 func inspect(model: EngineModel, part: String) -> void:
@@ -72,12 +77,40 @@ func inspect(model: EngineModel, part: String) -> void:
 			names = ["BalanceShaftLeft","BalanceShaftRight"]
 			yaw_deg = 9
 			pitch_deg = 30
+		"Starter":
+			_standalone = model.create_starter_reference()
+			names = [_standalone.name]
+			yaw_deg = -161
+			pitch_deg = 17
+		"CrankSensor":
+			names = ["CrankSensor","CrankSensorBolt","CrankSensorSeal","CrankSensorPins","CrankTarget"]
+			yaw_deg = 123
+			pitch_deg = 14
+		"CamSensor":
+			names = ["CamSensor","CamSensorBolts","CamSensorPins","CamSensorGasket",
+				"CamTarget","CamTargetScrew"]
+			yaw_deg = -66
+			pitch_deg = -19
+		"IntakeManifold":
+			names = ["IntakeManifold","IntakeManifoldGasket","MAPMount","ThrottleSocket"]
+			yaw_deg = 153
+			pitch_deg = 31
+		"ExhaustManifold":
+			names = ["ExhaustManifold","ExhaustManifoldGasket"]
+			yaw_deg = 38
+			pitch_deg = 24
+		"ThrottleBody":
+			names = ["ThrottleSocket","ThrottleAdapterRing","ThrottleSpacer","ThrottleGaskets","ThrottleBody",
+				"ThrottleHardware","ThrottleSleeve","ThrottleSensors","ThrottlePlate","ThrottleReturn",
+				"IdleAirMotor","IdleAirConnector"]
+			yaw_deg = -76
+			pitch_deg = -13
 		"MAPSensor":
-			names = ["MAPSensor","MAPBolts","MAPPlug"]
-			yaw_deg = -64
+			names = ["MAPSensor","MAPBolts","MAPPlug","MAPMount"]
+			yaw_deg = 154
 			pitch_deg = 27
 		"FuelRail":
-			names = ["FuelRail","FuelInjectors","InjectorPlugs","InjectorClips"]
+			names = ["FuelRail","FuelRailScrews","FuelInjectors","InjectorPlugs","InjectorClips"]
 			yaw_deg = 164
 			pitch_deg = 25
 			# With cylinder focus, let the operator orbit just one injector,
@@ -164,7 +197,7 @@ func _bounds() -> AABB:
 	for mi in _anchors:
 		var local := mi.get_aabb()
 		var frame := mi.global_transform
-		if inspection == "Shafts":
+		if inspection == "Shafts" or mi.name in ["CrankTarget","CamTarget","CamTargetScrew"]:
 			# Use the rotation envelope instead of a constantly rotating AABB.
 			# This keeps the camera still as the crank turns during a drag.
 			var r := maxf(local.size.y,local.size.z)*0.5

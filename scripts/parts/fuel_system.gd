@@ -7,7 +7,11 @@ extends RefCounted
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const MM := K.MM
 const AXIS := Vector3(0,0.85,-0.526782688)
-const MAP_FACE := Vector3(-96,192,-273)
+# 100_0149, the loose black casting and 20-intake-manifold/02. The
+# transducer lines up just to the timing side of runner 2, facing up.
+const MAP_FACE := Vector3(-55,189,-273)
+const MAP_DEPTH := 27.0
+const MAP_TAP_DEPTH := 13.0
 const MAP_SCREW := 18.3
 const RAIL_HEIGHT := 61.5
 const FEED_Y := 290.0 + RAIL_HEIGHT * AXIS.y
@@ -74,8 +78,9 @@ static func port_shell(mesh:ArrayMesh, cuts:Array) -> ArrayMesh:
 		var d := axis.dot(center)
 		var bounds := AABB(center+axis*cut[3],Vector3.ZERO).expand(center+axis*cut[4]).grow(r+0.01)
 		var planes := [Plane(-axis,-d-cut[3]),Plane(axis,d+cut[4])]
+		var radial := Vector3.RIGHT if is_zero_approx(axis.x) else Vector3.UP.cross(axis).normalized()
 		for k in 28:
-			var n := Vector3.RIGHT.rotated(axis,k*TAU/28)
+			var n := radial.rotated(axis,k*TAU/28)
 			planes.append(Plane(n,n.dot(center)+r))
 		tools.append([bounds,planes])
 	var st := SurfaceTool.new()
@@ -127,10 +132,41 @@ static func map_holes(center:float, hole:float) -> Array:
 		K.circle(hole,Vector2(MAP_SCREW,0))]
 
 
+## The seat is a cast shelf with an overhanging front, not the bolt-ear
+## outline of the plastic sensor. Blend back into the upper plenum corner.
+## Only the pressure port continues below the two blind screw seats.
+static func map_mount() -> ArrayMesh:
+	var parts := []
+	var shell := SurfaceTool.new()
+	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var previous := PackedVector3Array()
+	# Depth below seat, width, front projection, rear reach, corner radius.
+	for row in [[1,59,19,13,4],[1.6,61,20,14,4.5],[2.8,62,20.5,16,5],
+			[13,63,21,19,5],[23,64,20.8,20,6],[25,63,19,20,6],
+			[MAP_DEPTH-1,60,16,20,5]]:
+		var rim := BlockHead._at(K.rounded_rect(row[1],row[2]+row[3],row[4]),
+			Vector2(0,(row[3]-row[2])*.5))
+		var ring := PackedVector3Array()
+		for p in rim: ring.append(Vector3(p.x,-row[0],p.y))
+		if previous.is_empty():
+			parts.append(piece(BlockHead._drilled(rim,map_holes(7.32,2.36),1),Vector3.DOWN*.5,FLAT))
+		else:
+			BlockHead._strip(shell,previous,ring)
+		if row[0]==MAP_DEPTH-1:
+			parts.append(piece(BlockHead._drilled(rim,[K.circle(7.32,Vector2.ZERO,40)],1),
+				Vector3.DOWN*(MAP_DEPTH-.5),FLAT))
+		previous=ring
+	parts.append(piece(K._finish(shell)))
+	parts.append(turn([[7.32,1-MAP_DEPTH],[7.32,-1]],Vector3.ZERO,Basis.IDENTITY,40))
+	for s in [-1,1]:
+		parts.append(turn([[0,-MAP_TAP_DEPTH],[2.36,-MAP_TAP_DEPTH],[2.36,-1]],
+			Vector3.RIGHT*(s*MAP_SCREW),Basis.IDENTITY,K.circle(2.36).size()))
+	return K.merge(parts)
+
+
+
 static func mounts() -> Array:
 	var parts := []
-	parts.append(piece(BlockHead._drilled(map_outline(1.5),map_holes(7.32,2.36),19),
-		MAP_FACE-Vector3.UP*9.5,FLAT))
 	for c in 4:
 		parts.append(turn([[7.29,1.5],[9,1.5],[10.7,5],[11,14],[10.4,19.5],
 			[9.6,20.5],[7.65,20.5],[7.29,19.7],[7.29,1.5]],tip(c),aim(AXIS)))
@@ -218,6 +254,43 @@ const LOWER_RING := 6.8
 const RETAINER := 43.2
 
 
+## 2004 Mopar fuel rail plate and PL 9-155/156, Figs. 122 and 125.
+## The two stamped straps line up with the inboard ears, clear of the
+## vertical trim studs. Bend angle, strap gauge and screw sizes estimated.
+const EAR_FRAME := Basis(Vector3.RIGHT,Vector3(0,.76604444,.64278761),Vector3(0,-.64278761,.76604444))
+const EAR_X := 119.0
+const EAR_DEPTH := 15.0
+const STRAP_GAUGE := 2.4
+
+
+static func rail_seat(side: float) -> Vector3:
+	return Vector3(side*EAR_X,338,-145)
+
+
+static func rail_screws() -> ArrayMesh:
+	var parts := []
+	for side in [-1,1]:
+		var p := rail_seat(side)-EAR_FRAME.z*STRAP_GAUGE
+		var axis := aim(-EAR_FRAME.z)
+		parts.append(turn([[0,-16],[3.05,-16],[3.8,-15.2],[3.8,0],[7.2,0],
+			[7.2,1],[6.6,1.45],[0,1.45]],p,axis))
+		parts.append(turn([[0,1.4],[6.6,1.4],[6.6,5.6],[5.9,6.2],[0,6.2]],p,axis,6))
+	return K.merge(parts)
+
+
+static func _rail_strap(parts: Array, side: float) -> void:
+	var p := rail_seat(side)
+	var foot := K.rounded_rect(17.5,19.6,6)
+	var hole := K.circle(4.35)
+	parts.append(piece(BlockHead._drilled(foot,[hole],STRAP_GAUGE),
+		p-EAR_FRAME.z*STRAP_GAUGE*.5,EAR_FRAME))
+	# Fold the lower edge back over the feed tube. The central crease
+	# stiffens the span between the pierced foot and the saddle.
+	var bend := p-EAR_FRAME.y*8.9
+	parts.append(plate(17.5,2.4,1.1,30,bend-EAR_FRAME.z*15,EAR_FRAME))
+	parts.append(plate(5.1,2.6,1.2,17,bend-EAR_FRAME.y*1.45-EAR_FRAME.z*16,EAR_FRAME))
+
+
 static func rail() -> ArrayMesh:
 	var beam := Vector3(0,FEED_Y,FEED_Z)
 	var shell := K.tube(PackedVector3Array([beam-Vector3.RIGHT*171,beam+Vector3.RIGHT*194]),8.65,40,true)
@@ -239,8 +312,9 @@ static func rail() -> ArrayMesh:
 	parts.append(piece(K.tube(path,4.7,22,false)))
 	parts.append(turn([[3.3,-4],[4.7,-4],[6,-3.6],[6,-1.8],[4.7,-1.5],[4.7,4],[3.3,4],[3.3,-4]],path[-1],aim(d)))
 	for x in [-110.0,110.0]:
+		_rail_strap(parts,signf(x))
 		var p:Vector3 = beam+Vector3.RIGHT*x
-		parts.append(plate(19,4.4,2.0,17,p+Vector3(0,7.1,6)))
+		parts.append(plate(15,4.4,2.0,12,p+Vector3(0,7.1,1)))
 		parts.append(turn([[0,9],[5,9],[5,9.65],[3.5,9.65],[3.5,13],[2.75,14],[0,14]],p))
 	return K.merge(parts)
 

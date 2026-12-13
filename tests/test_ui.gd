@@ -126,7 +126,27 @@ func _check_detail_fit(model: EngineModel) -> void:
 		if not _mesh_blocks(intake,p+Fuel.AXIS,p+Fuel.AXIS*30) and not _mesh_blocks(beam,p+Fuel.AXIS*42,p+Fuel.AXIS*61):
 			open+=1
 	_ok("injector_ports",open==4,"%d/4 pairs of coaxial seats open"%open)
-	_ok("map_port",not _mesh_blocks(intake,Fuel.MAP_FACE+Vector3.UP*20,Fuel.MAP_FACE-Vector3.UP*25),"pressure port open into plenum")
+	var pad := model.find_child("MAPMount",true,false) as MeshInstance3D
+	var seat := _part_tree(model,"MAPMount")
+	var registered := pad.position.is_equal_approx(sensor.position) and pad.get_parent()==sensor.get_parent()
+	registered = registered and absf(pad.position.x/MM-RotatingParts.cyl_x(1))<12
+	registered = registered and pad.get_aabb().size.x>.060 and pad.get_aabb().position.z<-.018
+	_ok("map_register",registered,"cast shelf and transducer on the plenum lip by runner 2")
+	var port := true
+	for i in 13:
+		var sample := Vector3.ZERO if i==12 else Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12)*7
+		var start := sample+Vector3.UP*2
+		var end := sample-Vector3.UP*30
+		port = port and not seat.intersect_segment(start,end)
+		port = port and not _mesh_blocks(intake,Fuel.MAP_FACE+start,Fuel.MAP_FACE+end)
+	_ok("map_port",port,"pressure port open through shelf and plenum across the probe diameter")
+	var taps := true
+	for side in [-1,1]:
+		var center:Vector3 = Vector3.RIGHT*(Fuel.MAP_SCREW*side)
+		taps = taps and not seat.intersect_segment(center+Vector3.UP,center-Vector3.UP*10.5)
+		taps = taps and not _mesh_blocks(intake,Fuel.MAP_FACE+center+Vector3.UP,Fuel.MAP_FACE+center-Vector3.UP*10.5)
+		taps = taps and not seat.intersect_segment(center-Vector3.UP*11,center-Vector3.UP*15).is_empty()
+	_ok("map_blind_taps",taps,"both screws fit with material under their tips")
 	var faces := (model.find_child("CrankDamper",true,false) as MeshInstance3D).mesh.get_faces()
 	var sectors := 0
 	for i in 6:
@@ -376,6 +396,202 @@ func _check_water_face(model: EngineModel) -> void:
 		"the lower bowl and upper radiator branch both have continuous channels")
 
 
+func _check_cooling(model: EngineModel) -> void:
+	const Cap = preload("res://scripts/parts/pressure_cap.gd")
+	const Heater = preload("res://scripts/parts/heater_tubes.gd")
+	var cap := model.find_child("RadiatorCap",true,false) as MeshInstance3D
+	var metal := cap.get_aabb()
+	var assembly := metal
+	var attached := true
+	for item in model.find_children("RadiatorCap*","MeshInstance3D",true,false):
+		assembly = assembly.merge(item.get_aabb())
+		attached = attached and item.transform.is_equal_approx(cap.transform)
+	var size := assembly.size.y/MeshKit.MM
+	var span := metal.size.x/MeshKit.MM
+	var seals := model.find_child("RadiatorCapSeals",true,false) as MeshInstance3D
+	_ok("st18_envelope",attached and absf(span-60.71)<.05 and absf(size-36.32)<.1
+		and absf(seals.get_aabb().position.y/MeshKit.MM+18.54)<.01,
+		"shell %.3f mm, valve to lever %.3f mm" % [span,size])
+	var neck := _part_tree(model,"ThermostatNeck")
+	var clearance := true
+	for n in 24:
+		var edge := Cap.BASE+Cap.FRAME*Vector3.RIGHT.rotated(Vector3.UP,n*TAU/24)*19.56
+		clearance = clearance and not neck.intersect_segment(edge+Cap.AXIS,edge-Cap.AXIS*17.95)
+	_ok("st18_register",clearance,"the 39.12 mm valve enters the angled filler")
+	var support := _part_tree(model,"HeaterBracket")
+	var drilled := true
+	for pos in [Vector2(76,259),Vector2(76,304),Vector2(128,333),Vector2(95,297)]:
+		var a := Vector3(221,pos.y,-pos.x)
+		drilled = drilled and not support.intersect_segment(a,a+Vector3.RIGHT*5)
+		if pos.x==76:
+			drilled = drilled and support.intersect_segment(a+Vector3.UP*6,a+Vector3.UP*6+Vector3.RIGHT*5)
+	_ok("heater_bracket",drilled,"two bolt holes, lifting eye and triangular relief")
+	for spec in [["HeaterSupplyTube",Heater.supply_path(),Heater.TURBO_ROOT,Heater.TURBO_AXIS,7.1],
+			["HeaterReturnTube",Heater.return_path(),Heater.OIL_ROOT,Heater.OIL_AXIS,9.2]]:
+		var line := _part_tree(model,spec[0])
+		var path: PackedVector3Array = spec[1]
+		var root_point: Vector3 = spec[2]
+		var axis: Vector3 = spec[3]
+		var r: float = spec[4]
+		var open := _clear_route(line,path) and _clear_route(support,path)
+		for k in 8:
+			var off := axis.cross(Vector3.RIGHT).normalized().rotated(axis,TAU*k/8)*3.5
+			open = open and not line.intersect_segment(root_point+off,root_point+off+axis*40)
+		for end in [0,-1]:
+			var d := (path[1 if end==0 else -2]-path[end]).normalized()
+			var centre := path[end]+d*10
+			var radial := d.cross(Vector3.UP).normalized()
+			open = open and not line.intersect_segment(centre,centre+radial*(r-1.3))
+			open = open and line.intersect_segment(centre,centre+radial*(r+.25))
+		_ok("passage_"+spec[0],open,"clear main and branch bores, solid rolled ends")
+	var original := cap.transform
+	var pipe := model.find_child("HeaterSupplyTube",true,false) as Node3D
+	var home := pipe.transform
+	var together := true
+	for t in [.2,.5,1,.75,0]:
+		model.set_exploded(t)
+		for key in ["HeaterReturnTube","HeaterHoses","HeaterClamps","HeaterBracket"]:
+			var part := model.find_child(key,true,false) as Node3D
+			together = together and part.transform.is_equal_approx(pipe.transform)
+		for item in model.find_children("RadiatorCap*","MeshInstance3D",true,false):
+			together = together and item.transform.is_equal_approx(cap.transform)
+		if t==1:
+			var neck_node := model.find_child("ThermostatNeck",true,false) as Node3D
+			var lift := cap.position-original.origin-neck_node.position
+			together = together and lift.is_equal_approx(Cap.AXIS*.063) and pipe.position.x>.05
+	_ok("cooling_explode",together and cap.transform.is_equal_approx(original)
+		and pipe.transform.is_equal_approx(home),"cap lifts off neck and paired tubes restore together")
+
+
+## Count raised lands from axial rays through the installed mesh, independent
+## of the loop that generated the teeth. Capture the long NGC tooth and notch.
+func _tooth_scan(tree: TriangleMesh, centre: Vector3, radius: float) -> Vector3i:
+	var samples := []
+	var count := 0
+	for i in 1440:
+		var p := centre + Vector3.UP.rotated(Vector3.RIGHT,(i+.37)*TAU/1440)*radius
+		samples.append(not tree.intersect_segment(p-Vector3.RIGHT*8,p+Vector3.RIGHT*8).is_empty())
+	var widths := Vector2i.ZERO
+	var run := 0
+	for i in 2880:
+		var land: bool = samples[i%1440]
+		if land!=samples[i%1440-1]:
+			if i<1440 and land: count+=1
+			run=0
+		run+=1
+		if land: widths.x=maxi(widths.x,run)
+		else: widths.y=maxi(widths.y,run)
+	return Vector3i(count,widths.x,widths.y)
+
+
+## Lower bound on radial clearance for every angle of a stationary
+## assembly beside a swept cylinder. Catch triangles spanning both ends.
+func _radial_limit(mesh: Mesh, x0: float, x1: float) -> float:
+	var faces := mesh.get_faces()
+	var limit := INF
+	for i in range(0,faces.size(),3):
+		var a := faces[i]*1000
+		var b := faces[i+1]*1000
+		var c := faces[i+2]*1000
+		if a.min(b).min(c).x>x1 or a.max(b).max(c).x<x0: continue
+		var tri := [Vector2(a.y,a.z),Vector2(b.y,b.z),Vector2(c.y,c.z)]
+		for j in 3:
+			var point := Geometry2D.get_closest_point_to_segment(Vector2.ZERO,tri[j-1],tri[j])
+			limit=minf(limit,point.length())
+	return limit
+
+
+func _check_electrical(model: EngineModel) -> void:
+	model.set_exploded(0)
+	var block := _part_tree(model,"Block")
+	var head := _part_tree(model,"Head")
+	var ckp := model.find_child("CrankSensor",true,false) as MeshInstance3D
+	var cmp := model.find_child("CamSensor",true,false) as MeshInstance3D
+	var crank := model.find_child("CrankTarget",true,false) as MeshInstance3D
+	var magnet := model.find_child("CamTarget",true,false) as MeshInstance3D
+	_ok("engine_only",model.find_children("Starter*","Node3D",true,false).is_empty()
+		and ckp.is_visible_in_tree() and cmp.is_visible_in_tree(),"no T850 hardware on the engine, sensors stay installed")
+	var socket := true
+	var cc := Valvetrain.cam_center(true)
+	for i in 36:
+		var r := Vector3.UP.rotated(Vector3.BACK,TAU*i/36)
+		# Full diameter to the shoulder, then the reduced pole clears
+		# the end main web behind the casting.
+		var p := Vector3(179,19,-121)+9.65*r
+		socket = socket and not block.intersect_segment(p,p+Vector3.BACK*13)
+		p = Vector3(179,19,-108)+5.35*r
+		socket = socket and not block.intersect_segment(p,p+Vector3.BACK*53)
+		var q := Vector3(210,cc.x,cc.y)+Vector3.UP.rotated(Vector3.RIGHT,TAU*i/36)*12.7
+		socket = socket and not head.intersect_segment(q,q+Vector3.RIGHT*13)
+	for sign_z in [-1,1]:
+		var p := Vector3(223,cc.x-4,cc.y+sign_z*29)
+		socket = socket and not head.intersect_segment(p,p-Vector3.RIGHT*7.6)
+	_ok("sensor_registers",socket,"probe bore, cam axis and both head taps must be open")
+	var profile := _tooth_scan(_part_tree(model,"CrankTarget"),Vector3(178,0,0),53)
+	var reach := 0.0
+	for v in crank.mesh.get_faces(): reach=maxf(reach,Vector2(v.y,v.z).length()*1000)
+	var crank_gap := _radial_limit(ckp.mesh,173,182)-reach
+	var cam_gap := (cmp.get_aabb().position.x-magnet.get_aabb().end.x)*1000
+	print("Target gaps in mm, CKP bound %.3f, CMP %.3f, NGC scan "%[crank_gap,cam_gap],profile)
+	_ok("ngc_index",profile.x==32 and profile.y>92 and profile.z>92,"one wide tooth and notch %s"%profile)
+	_ok("sensor_clearance",crank_gap>1 and crank_gap<2.5 and cam_gap>.4 and cam_gap<1,
+		"model CKP %.3f, CMP %.3f mm"%[crank_gap,cam_gap])
+	var running := EngineState.new()
+	var synced := true
+	var home := [ckp.global_transform,cmp.global_transform]
+	for deg in range(0,721,5):
+		running.crank_deg=deg
+		model.apply_state(running)
+		synced = synced and crank.global_transform.is_equal_approx(model._crank.global_transform)
+		synced = synced and magnet.global_transform.is_equal_approx(model._intake_cam.global_transform)
+		synced = synced and ckp.global_transform.is_equal_approx(home[0]) and cmp.global_transform.is_equal_approx(home[1])
+	_ok("sensor_motion",synced,"targets follow their shafts and both housings stay fixed")
+	model.set_exploded(1)
+	var pulled := cmp.position.x>.12 and ckp.position.z<-.1
+	_ok("exploded_engine_only",model.find_children("Starter*","Node3D",true,false).is_empty()
+		and ckp.is_visible_in_tree(),"exploded engine retains the crank sensor without a starter")
+	model.set_exploded(0)
+	_ok("sensor_reassembly",pulled and cmp.global_transform.is_equal_approx(home[1])
+		and ckp.global_transform.is_equal_approx(home[0])
+		and magnet.global_transform.is_equal_approx(model._intake_cam.global_transform),
+		"return to the original shaft and casting datums")
+
+
+## Check the saved starter geometry only while its standalone view is open.
+## Ring offsets are a reference for future T850 work, not installed dimensions.
+func _check_starter_reference(model: EngineModel) -> void:
+	const Starter = preload("res://scripts/parts/starter.gd")
+	var flange := _part_tree(model,"StarterHousing")
+	var gear := model.find_child("StarterPinion",true,false) as MeshInstance3D
+	var wheel := model.find_child("Flywheel",true,false) as MeshInstance3D
+	var ports := true
+	for eye in Starter.MOUNTS:
+		var p := Vector3(211,eye.y,-eye.x)
+		for i in 16:
+			var a := p+Vector3.UP.rotated(Vector3.RIGHT,TAU*i/16)*5
+			ports = ports and not flange.intersect_segment(a,a-Vector3.RIGHT*26)
+		ports = ports and not flange.intersect_segment(p+Vector3.UP*8,p+Vector3.UP*8-Vector3.RIGHT*13).is_empty()
+	var pinion := _tooth_scan(_part_tree(model,"StarterPinion"),Starter.axis()+Vector3.RIGHT*217,11)
+	var axial := INF
+	var rim := 0.0
+	var body := 0.0
+	for v in wheel.mesh.get_faces():
+		var radius := Vector2(v.y,v.z).length()*1000
+		if radius>135:
+			axial=minf(axial,(wheel.position.x+v.x-gear.get_aabb().end.x)*1000)
+		if v.x<.0136: rim=maxf(rim,radius)
+		else: body=maxf(body,radius)
+	var gap := INF
+	for n in ["StarterHousing","StarterDrive","StarterSteel"]:
+		var piece := model.find_child(n,true,false) as MeshInstance3D
+		gap=minf(gap,_radial_limit(piece.mesh,226,239.6)-rim)
+		gap=minf(gap,_radial_limit(piece.mesh,239.6,276)-body)
+	print("Standalone starter reference, hypothetical pinion gap %.3f mm, minimum swept clearance bound %.3f mm"%[axial,gap])
+	_ok("starter_mounts",ports and pinion.x==10,"three open ears and ten teeth, scan %s"%pinion)
+	_ok("starter_reference_dimensions",axial>3 and gap>1 and gap<5,
+		"provisional reference dimensions versus the ring gear and clutch %.3f, %.3f mm"%[axial,gap])
+
+
 func _check_indicator(model: EngineModel) -> void:
 	var block := _part_tree(model,"Block")
 	var base := BlockHead.GUIDE_SEAT
@@ -422,34 +638,71 @@ func _check_throttle(model: EngineModel) -> void:
 	var shell := _part_tree(model,"ThrottleBody")
 	var mount := _part_tree(model,"IntakeManifold")
 	var spacer := _part_tree(model,"ThrottleSpacer")
+	var socket := _part_tree(model,"ThrottleSocket")
+	var seal := _part_tree(model,"ThrottleAdapterRing")
+	var gasket := _part_tree(model,"ThrottleGaskets")
 	var actuator := InductionParts.throttle_plate_xf()
 	var xf := Transform3D(actuator.basis,InductionParts.TB_FACE)
 	var through := true
 	for probe in [Vector2.ZERO, Vector2(22,0),Vector2(-22,0),Vector2(0,22),Vector2(0,-22)]:
 		var p := xf*Vector3(probe.x,probe.y,0)
-		for tree in [shell,mount,spacer]:
-			through = through and not tree.intersect_segment(p-xf.basis.z*12,p+xf.basis.z*56)
+		for tree in [shell,mount,socket,spacer,gasket,seal]:
+			through = through and not tree.intersect_segment(p-xf.basis.z*46,p+xf.basis.z*56)
 	for ear in InductionParts.TB_BOLTS:
 		var p := xf*Vector3(ear.x,ear.y,0)
-		for tree in [shell,mount,spacer]:
-			through = through and not tree.intersect_segment(p-xf.basis.z*11,p+xf.basis.z*19)
+		for tree in [shell,mount,socket,spacer,gasket,seal]:
+			through = through and not tree.intersect_segment(p-xf.basis.z*59,p+xf.basis.z*34)
 	_ok("throttle_passage",through,"open throat and two diagonal holes through the mounted stack")
+	var tap := xf*InductionParts.TB_TAP
+	var feed := PackedVector3Array([tap+xf.basis.y*28,tap-xf.basis.y*14])
+	_ok("throttle_takeoff",_clear_route(socket,feed) and _clear_route(mount,feed)
+		and not socket.intersect_segment(tap+xf.basis.y*16,tap+xf.basis.y*16+xf.basis.x*6).is_empty(),
+		"hollow neck takeoff enters the plenum behind the adapter")
+	var register := true
+	for i in 16:
+		var radius := Vector3.RIGHT.rotated(Vector3.BACK,(i+.25)*TAU/16)
+		var axis := Vector3.BACK
+		var origin := axis*InductionParts.TB_RING_Z
+		register = register and not socket.intersect_segment(xf*(origin+radius*33),xf*(origin+radius*34)).is_empty()
+		register = register and not seal.intersect_segment(xf*(origin+radius*32),xf*(origin+radius*34)).is_empty()
+		register = register and not spacer.intersect_segment(xf*(origin+radius*31.3),xf*(origin+radius*34))
+		for depth in [-39,-30]:
+			register = register and not spacer.intersect_segment(xf*(axis*depth+radius*32),
+				xf*(axis*depth+radius*34)).is_empty()
+	_ok("throttle_register",register,"stepped nose and captive ring within the machined socket")
+	var keyhole := not gasket.intersect_segment(xf*Vector3(9,20,7.5),xf*Vector3(9,41,7.5))
+	keyhole = keyhole and not gasket.intersect_segment(xf*Vector3(-4,37,5),xf*Vector3(-4,37,9)).is_empty()
+	keyhole = keyhole and not gasket.intersect_segment(xf*Vector3(9,41,5),xf*Vector3(9,41,9))
+	_ok("throttle_gasket",keyhole,"offset idle cut joins the bore in one body-side gasket")
+	var flare := not shell.intersect_segment(xf*Vector3(0,0,53),xf*Vector3(26.9,0,53))
+	flare = flare and not shell.intersect_segment(xf*Vector3(26.9,0,53),xf*Vector3(28,0,53)).is_empty()
+	# Probe above the spindle. An axial X ray here would pass through its bearing.
+	for angle in [45,135,225,315]:
+		var dir := Vector3.RIGHT.rotated(Vector3.BACK,deg_to_rad(angle))
+		var mid := Vector3.BACK*InductionParts.TB_PIVOT
+		flare = flare and not shell.intersect_segment(xf*(mid+dir*25.5),xf*(mid+dir*26.5)).is_empty()
+	_ok("stock_throat",flare,"55 mm entry taper and 52 mm spindle bore")
 	_ok("throttle_shaft",not shell.intersect_segment(xf*Vector3(-45,0,26),xf*Vector3(45,0,26)),
 		"shaft bore crosses both walls")
-	var bypass := xf*PackedVector3Array([Vector3(0,21,-2),Vector3(0,34,-2),Vector3(0,34,21),
-		Vector3(9,34,21),Vector3(9,52,22),Vector3(-8,52,23),Vector3(-8,72,23)])
-	_ok("idle_passage",_clear_route(shell,bypass) and _clear_route(spacer,bypass) and _clear_route(mount,bypass),
+	var bypass := xf*PackedVector3Array([Vector3(0,21,-2),Vector3(8.5,34,-2),Vector3(8.5,34,21),
+		Vector3(9,34,29),Vector3(9,52,30),Vector3(-8,52,31),Vector3(-8,72,31)])
+	_ok("idle_passage",_clear_route(shell,bypass) and _clear_route(spacer,bypass) and _clear_route(mount,bypass) and _clear_route(gasket,bypass),
 		"idle air can pass the empty motor seat to the plenum behind the closed blade")
 	var insert := _part_tree(model,"IdleAirMotor")
-	var seated := xf*PackedVector3Array([Vector3(-8,72,23),Vector3(-8,52,23),
-		Vector3(7.7,52,23),Vector3(7.7,43,22),Vector3(9,34,21),Vector3(0,34,21),
-		Vector3(0,34,-2),Vector3(0,21,-2)])
+	var seated := xf*PackedVector3Array([Vector3(-8,72,31),Vector3(-8,52,31),
+		Vector3(7.7,52,31),Vector3(7.7,43,30),Vector3(9,34,29),Vector3(8.5,34,21),
+		Vector3(8.5,34,-2),Vector3(0,21,-2)])
 	_ok("idle_cartridge",_clear_route(insert,seated) and _clear_route(shell,seated)
 		and _clear_route(_part_tree(model,"IdleAirConnector"),seated),
 		"passage through the hollow nose and side window with the valve fitted")
 	var pivot := model.find_child("ThrottlePlate",true,false) as Node3D
 	var body := model.find_child("ThrottleBody",true,false) as Node3D
 	var shim := model.find_child("ThrottleSpacer",true,false) as Node3D
+	var ring := model.find_child("ThrottleAdapterRing",true,false) as Node3D
+	var paper := model.find_child("ThrottleGaskets",true,false) as Node3D
+	var cable := model.find_child("ThrottleReturn",true,false) as MeshInstance3D
+	var cam := model.find_child("ThrottleCam",true,false) as MeshInstance3D
+	var pulling := cam.get_parent()==pivot and cable.get_blend_shape_count()==InductionParts.RETURN_STEPS
 	var motor := model.find_child("IdleAirMotor",true,false) as Node3D
 	var state := EngineState.new()
 	var aligned := pivot.get_child_count()>=3
@@ -459,14 +712,21 @@ func _check_throttle(model: EngineModel) -> void:
 		travel = travel and body.position.is_equal_approx(InductionParts.TB_TRAVEL*t)
 		travel = travel and absf(body.position.length()-0.137*t)<0.00001
 		travel = travel and shim.position.is_equal_approx(body.position*0.48)
+		travel = travel and ring.position.is_equal_approx(shim.position) and paper.position.is_equal_approx(body.position*.72)
+		travel = travel and (cable.position-body.position).is_equal_approx(actuator.origin)
 		travel = travel and (motor.position-body.position).is_equal_approx(xf.basis.x*0.071*t)
 		for angle in [0,20,45,90,0]:
 			state.throttle_plate_deg = angle
 			model.apply_state(state)
 			aligned = aligned and (pivot.position-body.position).is_equal_approx(actuator.origin)
+			var sweep := 0.0
+			for i in cable.get_blend_shape_count():
+				sweep += (i+1)*cable.get_blend_shape_value(i)*90.0/InductionParts.RETURN_STEPS
+			pulling = pulling and is_equal_approx(sweep,float(angle))
 			aligned = aligned and pivot.basis.x.is_equal_approx(xf.basis.x)
 			aligned = aligned and is_equal_approx(pivot.basis.z.dot(xf.basis.z),cos(deg_to_rad(angle)))
 	_ok("throttle_travel",travel,"body and spacer separate on the neck axis and the IAC lifts sideways")
+	_ok("throttle_cable",pulling,"cable wrap and return spring follow the cam, including reassembly")
 	_ok("throttle_pivot",aligned,"shaft and plate stay registered over the lever sweep and explosion")
 
 
@@ -704,32 +964,105 @@ func _check_flywheel_clearance(model: EngineModel) -> void:
 	_ok("flywheel_charge_clearance", clearance > 0.008, "minimum radial gap near the rotating assembly: %.1f mm" % (clearance / MeshKit.MM))
 
 
+func _check_runner_casting(model: EngineModel, cast: PackedVector3Array) -> void:
+	const Fuel = InductionParts.Fuel
+	var rail := (model.find_child("FuelRail",true,false) as MeshInstance3D).mesh.get_faces()
+	var screws := model.find_child("FuelRailScrews",true,false) as MeshInstance3D
+	var ears := 0
+	for side in [-1,1]:
+		var p := Fuel.rail_seat(side)
+		var front := p-Fuel.EAR_FRAME.z*6
+		var rear := p+Fuel.EAR_FRAME.z*16
+		if _mesh_blocks(cast,front,rear) or _mesh_blocks(rail,front,rear): continue
+		var offset := Fuel.EAR_FRAME.y*6
+		if not _mesh_blocks(cast,front+offset,rear+offset): continue
+		if not _mesh_blocks(rail,front+offset,rear+offset): continue
+		if _mesh_blocks(screws.mesh.get_faces(),p-Vector3.RIGHT*5,p+Vector3.RIGHT*5): ears+=1
+	_ok("runner_tabs",ears==2,"two drilled upper ears share their axes with the rail straps and screws")
+	model.set_exploded(.16)
+	var travel := screws.position-(model.find_child("FuelRail",true,false) as Node3D).position
+	var forks := model.find_child("InjectorClips",true,false) as Node3D
+	var left := (forks.get_node("Clip1") as Node3D).position+forks.position
+	var right := (forks.get_node("Clip4") as Node3D).position+forks.position
+	_ok("runner_clip_clearance",left.x<Fuel.tip(0).x*MeshKit.MM-.034 and right.x>Fuel.tip(3).x*MeshKit.MM+.034,
+		"both outer clips move away from the rail straps")
+	_ok("runner_screws",travel.dot(-Fuel.EAR_FRAME.z)>.03 and travel.cross(Fuel.EAR_FRAME.z).length()<.00001,
+		"screws clear both ears before the rail lifts")
+	model.set_exploded(0)
+	var ribs := 0
+	var gussets := 0
+	var clear := 0
+	var feet := 0
+	for c in 4:
+		var cx := RotatingParts.cyl_x(c)
+		for side in [-1,1]:
+			if (c==0 and side>0) or (c==3 and side<0): continue
+			var p := Vector3(cx+side*22.6,298,-174)
+			if _mesh_blocks(cast,p,p+Vector3.UP*10) and not _mesh_blocks(cast,
+					p+Vector3.RIGHT*side*4,p+Vector3.RIGHT*side*4+Vector3.UP*10): ribs+=1
+		# Probe the two high shoulders and the floor beyond the flange.
+		for dx in [-16,16]:
+			if not _mesh_blocks(cast,Vector3(cx+dx,297,-124),Vector3(cx+dx,297,-149)): clear+=1
+		if not _mesh_blocks(cast,Vector3(cx,270,-140),Vector3(cx,262,-155)): clear+=1
+		var rear := Vector3(cx,245,-150)
+		if _mesh_blocks(cast,rear,rear+Vector3.UP*7) and not _mesh_blocks(cast,
+				rear+Vector3.RIGHT*3,rear+Vector3.RIGHT*3+Vector3.UP*7): gussets+=1
+		var flank := Vector3(cx+30.5,214,-234)
+		if not _mesh_blocks(cast,flank,flank+Vector3.BACK*18) and _mesh_blocks(cast,flank,flank+Vector3.DOWN*25): feet+=1
+	_ok("runner_throats",clear==12,"%d clear floor and shoulder probes past the flange"%clear)
+	_ok("runner_ribs",ribs==6,"%d narrow rails alongside injector bores"%ribs)
+	_ok("runner_gussets",gussets==4,"%d central underside webs"%gussets)
+	_ok("runner_feet",feet==4,"%d runner skirts broaden just above the plenum"%feet)
+
+
 func _check_manifold_registers(model: EngineModel) -> void:
-	var head := (model.find_child("Head",true,false) as MeshInstance3D).mesh.get_faces()
+	var head_node := model.find_child("Head",true,false) as MeshInstance3D
+	var head := head_node.mesh.get_faces()
 	for intake in [true,false]:
 		var label := "Intake" if intake else "Exhaust"
-		var mesh := (model.find_child(label+"Manifold",true,false) as MeshInstance3D).mesh
-		var cast := mesh.get_faces()
+		var casting := model.find_child(label+"Manifold",true,false) as MeshInstance3D
+		var cast := casting.mesh.get_faces()
+		if intake: _check_runner_casting(model,cast)
+		var gasket := model.find_child(label+"ManifoldGasket",true,false) as MeshInstance3D
+		var sheet := gasket.mesh.get_faces()
 		var normal := Vector3.FORWARD if intake else Vector3.BACK
 		var y := InductionParts.PORT_Y if intake else TurboParts.PORT_Y
 		var z := InductionParts.HEAD_FACE_Z if intake else TurboParts.FLANGE_Z
+		var bounds := gasket.mesh.get_aabb()
+		var thick := BlockHead.manifold_seal_thickness(intake)
+		var seated := absf(bounds.size.z/MeshKit.MM-thick)<.005 and absf(
+			bounds.get_center().z/MeshKit.MM-z-normal.z*thick*.5)<.005
 		var passed := 0
 		for pt in BlockHead.mount_pattern(intake):
 			var p := Vector3(pt.x,y+pt.y,z)
 			if _mesh_blocks(head,p+normal,p-normal*9): continue
 			if _mesh_blocks(cast,p-normal,p+normal*14): continue
+			if _mesh_blocks(sheet,p-normal,p+normal*3): continue
 			var material := p-Vector3.UP*6
 			if not _mesh_blocks(head,material+normal,material-normal*3): continue
 			if not _mesh_blocks(cast,material-normal,material+normal*3): continue
+			if not _mesh_blocks(sheet,material-normal,material+normal*3): continue
 			passed+=1
-		_ok(label+"_mounts",passed==(5 if intake else 10),"%d mounting holes with metal on both sides"%passed)
+		_ok(label+"_mounts",passed==(5 if intake else 10),"%d registered holes in head, gasket and flange"%passed)
 		var open := 0
 		for c in 4:
 			for dx in [-16,0,16]:
 				var p := Vector3(RotatingParts.cyl_x(c)+dx,y,z)
 				if _mesh_blocks(head,p+normal,p-normal*12): continue
+				if _mesh_blocks(sheet,p-normal,p+normal*3): continue
 				if not _mesh_blocks(cast,p-normal,p+normal*17): open+=1
 		_ok(label+"_mouths",open==12,"%d of 12 probes through the assembled joint"%open)
+		# A long unconstrained triangle used to bridge the relieved upper edge.
+		var relief := Vector3(91 if intake else 60,y+(30 if intake else 27),z)
+		seated = seated and not _mesh_blocks(sheet,relief-normal,relief+normal*3)
+		_ok(label+"_gasket_seated",seated,"seal fills its recess and stops at the top contour")
+		var follows := true
+		for t in [0.0,.04,.105,.15,.21,.5,1.0,.17,0.0]:
+			model.set_exploded(t)
+			var midway := head_node.global_position.lerp(casting.global_position,.5)
+			follows = follows and gasket.global_position.distance_to(midway)<.000001
+			if t==1.0: follows = follows and absf(gasket.global_position.z-head_node.global_position.z)>.09
+		_ok(label+"_gasket_travel",follows and gasket.position.is_zero_approx(),"follows both faces through staged pull and reseats")
 
 
 func _check_cold_side(model: EngineModel) -> void:
@@ -1082,6 +1415,19 @@ func _check_inspection(cam: OrbitCamera, hud: Hud, model: EngineModel) -> void:
 		for mi in model.find_children("*","MeshInstance3D",true,false):
 			isolated = isolated and ((mi.layers & OrbitCamera.DETAIL_LAYER)!=0)==(mi in cam._anchors)
 		_ok("inspect_"+key,isolated and cam.inspection==key and model._isolated_view,"isolated mesh set")
+		if key in ["IntakeManifold","ExhaustManifold"]:
+			_ok("inspect_joint_"+key,model.find_child(key,true,false) in cam._anchors
+				and model.find_child(key+"Gasket",true,false) in cam._anchors,"casting and separate seal")
+		if key in ["CrankSensor","CamSensor","Starter"]:
+			var counts := {"CrankSensor":5,"CamSensor":6,"Starter":7}
+			_ok("inspection_parts_"+key,cam._anchors.size()==counts[key],"includes seals, targets or drive")
+		if key=="Starter":
+			_check_starter_reference(model)
+			var pose := cam._bounds()
+			slider.value = 0
+			_ok("starter_standalone",model.get_node("Factory/block").find_child("Starter*",true,false)==null
+				and cam._bounds().is_equal_approx(pose),"the reference stays separate from engine motion")
+			slider.value = 1
 		if key=="FuelRail":
 			hud._on_focus(3)
 			_ok("one_injector",model.find_child("Plug3",true,false) in cam._anchors and
@@ -1094,9 +1440,24 @@ func _check_inspection(cam: OrbitCamera, hud: Hud, model: EngineModel) -> void:
 			hud._on_focus(0)
 	for key in ["OilPan","OilCooler","GeneratorBracket","Intercooler"]:
 		hud.find_child("Inspect"+key,true,false).pressed.emit()
+		if key=="OilPan":
+			_ok("starter_switch",not model.has_node("Factory/StarterReference"),"changing inspection removes the reference")
 		_ok("inspect_"+key,cam.inspection==key and cam._target.distance_to(cam._bounds().get_center())<0.1,"exploded focus")
 	slider.value=0
+	var starter_button := hud.find_child("InspectStarter",true,false) as Button
+	var block_button := hud._group_buttons[&"block"] as Button
+	block_button.button_pressed = false
+	starter_button.pressed.emit()
+	var independent := not block_button.button_pressed and cam.inspection=="Starter"
+	starter_button.pressed.emit()
+	_ok("starter_toggle",independent and cam.inspection=="" and not model.has_node("Factory/StarterReference")
+		and not block_button.button_pressed,"standalone inspection preserves hidden engine groups")
+	block_button.button_pressed = true
+	starter_button.pressed.emit()
 	cam._reset()
+	_ok("starter_reset",not model.has_node("Factory/StarterReference") and cam.cull_mask==normal
+		and model.get_node("Factory/block/CrankSensor").is_visible_in_tree(),
+		"reset restores the engine and crank sensor without the starter")
 
 
 func _run() -> bool:
@@ -1122,6 +1483,8 @@ func _run() -> bool:
 	_check_airbox_joint(model)
 	_check_charge_joints(model)
 	_check_water_face(model)
+	_check_cooling(model)
+	_check_electrical(model)
 	_check_indicator(model)
 	_check_throttle(model)
 	_check_oil_filter_fit(model)

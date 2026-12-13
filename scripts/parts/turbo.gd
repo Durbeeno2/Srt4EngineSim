@@ -12,6 +12,7 @@
 class_name TurboParts
 
 const S = preload("res://scripts/engine_specs.gd")
+const Heater = preload("res://scripts/parts/heater_tubes.gd")
 
 const FLANGE_Z := 121.0                          # gasket face on the head port blocks
 const PORT_Y := 284.0                            # exhaust port centre height (deck + 46)
@@ -642,28 +643,25 @@ static func plumbing() -> Dictionary:
 	MeshKit.append_bend(back,Vector3(184,410,341),Vector3(162,411,323),Vector3(154,411,290))
 	MeshKit.append_bend(back,Vector3(145,411,251),Vector3(128,411,204),Vector3(128,411,164))
 	MeshKit.append_bend(back,Vector3(128,411,137),Vector3(135,411,129),Vector3(157,411,129))
-	back.append(Vector3(218,411,129))
+	# PL 11-13 Fig. 22 and installed MPx 11054/55. Cross the cover end
+	# before dropping toward the upturned takeoff on the smaller heater tube.
+	back.append(Vector3(220,411,129))
+	MeshKit.append_bend(back,Vector3(245,411,129),Vector3(246,407,115),Vector3(246,406,87))
+	back.append(Vector3(246,403,-38))
+	MeshKit.append_bend(back,Vector3(246,402,-66),Vector3(254,389,-83),Vector3(268,367,-82))
+	var tip := Heater.TURBO_ROOT+Heater.TURBO_AXIS*38
+	var leg := Vector3(.52,-.84,.4).normalized()
+	back.append(Vector3(281,346,-72))
 	ret.append([MeshKit.tube(back,6,20,false),Transform3D.IDENTITY])
 	_piece(hardware,RETURN_STUD,Vector3.UP,3.2,20)
 	_piece(hardware,RETURN_STUD+Vector3.UP*6,Vector3.UP,6,5,6)
 	hardware.append([MeshKit.sweep(PackedVector3Array([RETURN_STUD,Vector3(172,408,116),
 		Vector3(172,404,129)]),7,1.6,4,10),Transform3D.IDENTITY])
 	_piece(hardware,Vector3(172,411,129),Vector3.RIGHT,8.1,13)
-	# The heater branch follows the flywheel end down to the inlet plumbing.
-	var join := PackedVector3Array([Vector3(207,411,129),Vector3(221,411,129)])
-	# FSM Fig. 22. Short clamped elbow to a formed heater tube. Keep
-	# the straight leg level across the end of the head, outside the plugs.
-	MeshKit.append_bend(join,Vector3(244,411,129),Vector3(244,387,129),Vector3(244,366,129))
-	join.append(Vector3(244,348,129))
-	hoses.append([MeshKit.tube(join,9,24,false),Transform3D.IDENTITY])
-	var heater := PackedVector3Array([join[-2],join[-1]])
-	MeshKit.append_bend(heater,Vector3(244,320,129),Vector3(244,304,121),Vector3(244,304,96))
-	heater.append(Vector3(244,304,-78))
-	MeshKit.append_bend(heater,Vector3(244,304,-104),Vector3(238,263,-104),Vector3(224,238,-110))
-	MeshKit.append_bend(heater,Vector3(202,198,-122),Vector3(162,202,-119),Vector3(126,193,-119))
-	MeshKit.append_bend(heater,Vector3(54,175,-119),Vector3(-24,176,-110),Vector3(-44,132,-108))
-	MeshKit.append_bend(heater,Vector3(-63,90,-106),Vector3(-86,95,-116),BlockHead.HEATER_JUNCTION)
-	ret.append([MeshKit.tube(heater,7.3,20,false),Transform3D.IDENTITY])
+	var join := PackedVector3Array([back[-1]-leg*16,back[-1]])
+	MeshKit.append_bend(join,back[-1]+leg*18,tip+Heater.TURBO_AXIS*18,tip)
+	join.append(tip-Heater.TURBO_AXIS*19)
+	hoses.append([Heater.sleeve(join,9,6,5.65)])
 	# Two-bolt drain flange, followed by the formed tube, heat sleeve and hose.
 	var pad := BlockHead._drilled(MeshKit.rounded_rect(24,48,11),[MeshKit.circle(7.9),
 		MeshKit.circle(3.1,Vector2(0,17)),MeshKit.circle(3.1,Vector2(0,-17))],5)

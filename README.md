@@ -31,6 +31,16 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
+## New in v0.4
+
+Under **Controls → Inspect**, choose **Intake manifold** or **Exh. manifold** and drag **Exploded view**. The gasket separates from both machined faces. Rotate the intake to see the mounting ears and the ribs on each runner. With the throttle body selected, hold the throttle open and watch the cable cam turn with the blade.
+
+| Intake casting and rail mounts | Stock throttle body and cable cam |
+| --- | --- |
+| ![Four ribbed runners and the two drilled fuel rail mounts](docs/images/intake.png) | ![Throttle bore, blade, return spring and cable cam](docs/images/throttle.png) |
+
+[View both manifold gaskets and sensor details](docs/MODEL.md#manifold-gaskets-and-sensors) · [Release notes](docs/releases/v0.4.md)
+
 ## Inside the TD04LR
 
 Move **Exploded view** to the end of its travel and orbit to the transmission side. The compressor cover slides away from the wheel. The split ring sits between the cover and the cartridge, with the oil and coolant lines still attached to the center housing.

@@ -171,9 +171,12 @@ func set_model(m: Node) -> void:
 		cam.inspection_changed.connect(_inspection_changed)
 
 
-const INSPECT_GROUP := {"Shafts": &"block", "OilPan": &"block", "OilCooler": &"block",
+const INSPECT_SECONDARY := {"PistonSet":&"block","CrankSensor":&"rotating","CamSensor":&"cams"}
+const INSPECT_GROUP := {"CrankSensor":&"block","CamSensor":&"head",
+	"Shafts": &"block", "OilPan": &"block", "OilCooler": &"block",
 	"GeneratorBracket": &"belt", "Intercooler": &"intercooler",
-	"MAPSensor": &"intake", "FuelRail": &"intake", "BeltDrive": &"belt", "PistonSet": &"rotating"}
+	"IntakeManifold": &"intake", "ExhaustManifold": &"exhaust",
+	"ThrottleBody": &"intake", "MAPSensor": &"intake", "FuelRail": &"intake", "BeltDrive": &"belt", "PistonSet": &"rotating"}
 
 
 func _inspection_changed(part: String) -> void:
@@ -197,8 +200,10 @@ func _inspect(part: String) -> void:
 	if part in OrbitCamera.DETAILS:
 		_xray_btn.button_pressed = false
 		_stroke_btn.button_pressed = false
-	if part == "PistonSet" and not _group_buttons[&"block"].button_pressed:
-		_group_buttons[&"block"].button_pressed = true
+	if INSPECT_SECONDARY.has(part):
+		var secondary: StringName = INSPECT_SECONDARY[part]
+		if not _group_buttons[secondary].button_pressed:
+			_group_buttons[secondary].button_pressed = true
 	if INSPECT_GROUP.has(part):
 		var group: StringName = INSPECT_GROUP[part]
 		if not _group_buttons[group].button_pressed:
@@ -598,7 +603,10 @@ func _build_right_panel() -> void:
 			[["OilPan","Oil pan"],["OilCooler","Oil cooler"]],
 			[["GeneratorBracket","Alternator"],["Intercooler","Intercooler"]],
 			[["PistonSet","Piston + rod"],["BeltDrive","Pulleys"]],
-			[["FuelRail","Injectors"],["MAPSensor","MAP sensor"]]]:
+			[["FuelRail","Injectors"],["MAPSensor","MAP sensor"]],
+			[["CrankSensor","Crank sensor"],["CamSensor","Cam sensor"]],
+			[["Starter","Starter only"],["ThrottleBody","Throttle body"]],
+			[["IntakeManifold","Intake manifold"],["ExhaustManifold","Exh. manifold"]]]:
 		var row := HBoxContainer.new()
 		for item in pair:
 			var button := Button.new()
@@ -810,7 +818,7 @@ func _on_group_toggle(g: StringName) -> void:
 		model.set_group_visible(g, b.button_pressed)
 		var cam := get_node_or_null("../Camera3D") as OrbitCamera
 		if cam and (cam.inspection == "Shafts" or (not b.button_pressed and (
-				INSPECT_GROUP.get(cam.inspection) == g or (g == &"block" and cam.inspection == "PistonSet")))):
+				INSPECT_GROUP.get(cam.inspection) == g or INSPECT_SECONDARY.get(cam.inspection) == g))):
 			cam._reset()
 
 

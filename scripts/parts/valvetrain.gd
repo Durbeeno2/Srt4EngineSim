@@ -120,12 +120,21 @@ static func cam_journal_xs() -> PackedFloat32Array:
 	return PackedFloat32Array([-201.0, -144.0, -48.0, 48.0, 144.0, 201.0])
 
 
-static func camshaft_core() -> ArrayMesh:
+## CMP target locator bores at the back of the intake cam (PL CMP Fig. 6).
+const CMP_KEYS := [Vector2(8,0),Vector2(-6,5)]
+
+
+static func camshaft_core(intake := false) -> ArrayMesh:
 	var parts := []
 	var yz := RotatingParts.yz_plane()
 	# shaft from the sprocket end to past cylinder 4, with a cast hex for a wrench
 	var x0 := BELT_X + 10.0
-	var x1 := 215.0
+	var x1 := 209.5 if intake else 215.0
+	if intake:
+		var bores := [MeshKit.circle(2.95)]
+		for p in CMP_KEYS: bores.append(MeshKit.circle(1.6,p,16))
+		parts.append([BlockHead._drilled(MeshKit.circle(12.5),bores,2.3),
+			Transform3D(yz,Vector3.RIGHT*210.65*MeshKit.MM)])
 	var shaft := PackedVector2Array([Vector2(0, 0), Vector2(12.5, 0), Vector2(12.5, x1 - x0), Vector2(0, x1 - x0)])
 	parts.append([MeshKit.lathe(shaft, 18), Transform3D(RotatingParts.y_to_x(), Vector3(x0, 0, 0) * MeshKit.MM)])
 	parts.append([MeshKit.extrude(MeshKit.circle(17.0, Vector2.ZERO, 6), 14.0), Transform3D(yz, Vector3(RotatingParts.cyl_x(0) - 40.0, 0, 0) * MeshKit.MM)])

@@ -251,19 +251,25 @@ static func main_shells(upper: bool) -> ArrayMesh:
 	return MeshKit.merge(parts)
 
 
-## Flywheel at the transmission end (built along +Y = outward, toward the gearbox): steel disc
-## with the starter ring gear on its rim, and the clutch pressure plate bolted to its face (stamped
-## cover, three drive-strap bosses, diaphragm-spring fingers round the release bearing bore).
+## Model dimensions shared with the starter pinion. Factory pitch unverified.
+const RING_TEETH := 132
+const RING_TIP := 141.0
+const RING_ROOT := 136.5
+const FLYWHEEL_X := 2.0 * S.BORE_SPACING + 34.0
+
+
+## Flywheel at the transmission end, with the starter ring gear on its rim,
+## three drive-strap bosses and diaphragm-spring fingers around the release bearing.
 static func flywheel() -> ArrayMesh:
 	var parts := []
 	var p := PackedVector2Array([Vector2(0, 0), Vector2(126, 0), Vector2(126, 22), Vector2(60, 22), Vector2(48, 14), Vector2(0, 14)])
 	parts.append([MeshKit.lathe(p, 64), Transform3D(y_to_x(), Vector3.ZERO)])
 	# ring gear: 132 teeth on a band round the rim
 	var teeth := PackedVector2Array()
-	for t in 132:
+	for t in RING_TEETH:
 		for k in 4:
-			var a := TAU * (t + k / 4.0) / 132.0
-			teeth.append(Vector2(cos(a), sin(a)) * (141.0 if k in [1, 2] else 136.5))
+			var a := TAU * (t + k / 4.0) / RING_TEETH
+			teeth.append(Vector2(cos(a), sin(a)) * (RING_TIP if k in [1, 2] else RING_ROOT))
 	var inner := PackedVector2Array()
 	for i in teeth.size():
 		var a2 := TAU * i / teeth.size()
