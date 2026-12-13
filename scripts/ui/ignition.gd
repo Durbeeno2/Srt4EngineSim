@@ -7,6 +7,7 @@ var art := Face.new()
 var start := Button.new()
 var glass := ColorRect.new()
 var opening := false
+var updater: Button
 var idle_volume: float
 @onready var main := get_parent()
 @onready var sim := $"../EngineSim" as EngineSim
@@ -73,7 +74,8 @@ void fragment() {
 	for change in [start.mouse_entered,start.mouse_exited,start.button_down,start.button_up,start.focus_entered,start.focus_exited]:
 		change.connect(_feedback)
 	if OS.has_feature("release") and not OS.has_feature("editor"):
-		add_child(preload("res://scripts/ui/update_check.gd").new())
+		updater = preload("res://scripts/ui/update_check.gd").new()
+		add_child(updater)
 	art.resized.connect(_layout)
 	_layout()
 
@@ -99,6 +101,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _ignite() -> void:
 	if opening: return
+	if updater != null:
+		if updater.get("busy"): return
+		updater.hide()
 	opening = true
 	start.disabled = true
 	sim.set_process(true)

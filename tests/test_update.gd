@@ -9,21 +9,24 @@ func _initialize():
 			print("FAIL ",test)
 			quit(1)
 			return
-	var button = Check.new()
-	var response := '{"draft":false,"prerelease":false,"tag_name":"v999.1"}'.to_utf8_buffer()
-	button.hide()
-	button._complete(HTTPRequest.RESULT_SUCCESS,403,[],response)
-	button._complete(HTTPRequest.RESULT_SUCCESS,200,[], '{"draft":true,"prerelease":false,"tag_name":"v999.1"}'.to_utf8_buffer())
-	button._complete(HTTPRequest.RESULT_SUCCESS,200,[], '{"draft":false,"prerelease":true,"tag_name":"v999.1"}'.to_utf8_buffer())
-	if button.visible:
-		button.free()
-		quit(1)
-		return
-	button._complete(HTTPRequest.RESULT_SUCCESS,200,[],response)
-	var shown = button.visible and button.text.contains("v999.1")
-	button.free()
-	if not shown:
-		quit(1)
-		return
-	print("PASS update versions and release responses")
+	var data = {"tag_name":"v1.0","draft":false,"prerelease":false,"assets":[]}
+	for mobile in [true,false]:
+		var name = "SRT4-Android-arm64.apk" if mobile else "SRT4-Windows-x64.zip"
+		var url = "https://github.com/Durbeeno2/Srt4EngineSim/releases/download/v1.0/"+name
+		var item = {"name":name,"browser_download_url":url,"size":500,"digest":"sha256:"+"a".repeat(64)}
+		data.assets = [item]
+		if Check.select_asset(data,"0.2",mobile).get("url") != url:
+			quit(1)
+			return
+		for field in ["draft","prerelease","digest","size","browser_download_url","name","tag_name"]:
+			var bad = data.duplicate(true)
+			if field in ["draft","prerelease"]: bad[field] = true
+			elif field == "tag_name": bad.tag_name = "v0.1"
+			elif field == "size": bad.assets[0].size = 999999999
+			else: bad.assets[0][field] = "untrusted"
+			if not Check.select_asset(bad,"0.2",mobile).is_empty():
+				print("FAIL ",field)
+				quit(1)
+				return
+	print("PASS update version and trusted release assets")
 	quit()

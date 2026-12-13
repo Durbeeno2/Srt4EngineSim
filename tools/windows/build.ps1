@@ -17,4 +17,7 @@ try {
     if($LASTEXITCODE){throw 'Python 3 required'}
     & $env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /win32manifest:tools\windows\wallpaper.manifest /target:winexe /optimize+ /platform:x64 /win32icon:export/win.ico '/out:export/SRT4-Windows/SRT4 Wallpaper.exe' tools\windows\Wallpaper.cs
     if($LASTEXITCODE){throw 'Launcher build failed'}
+    New-Item -ItemType Directory -Force export/SRT4-Windows/Support | Out-Null
+    & $env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe /optimize+ /platform:x64 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Windows.Forms.dll '/out:export/SRT4-Windows/Support/Updater.exe' tools\windows\Updater.cs
+    if ($LASTEXITCODE) {throw 'Updater build failed'}
 } finally {Pop-Location}

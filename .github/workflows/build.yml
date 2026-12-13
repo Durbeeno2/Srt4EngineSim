@@ -23,6 +23,12 @@ jobs:
           & $signer.FullName verify export/SRT4-preview.apk
           if ($LASTEXITCODE) {throw 'Invalid APK signature'}
           Compress-Archive export/SRT4-Windows export/SRT4-Windows-x64.zip
+          $hash=(Get-FileHash export/SRT4-Windows-x64.zip).Hash.ToLower()
+          $helper='export/SRT4-Windows/Support/Updater.exe'
+          $check=Start-Process -FilePath $helper -ArgumentList "--verify export/SRT4-Windows-x64.zip $hash" -PassThru -Wait -WindowStyle Hidden
+          if ($check.ExitCode -ne 0) {throw 'Update staging check failed'}
+          $bad=Start-Process -FilePath $helper -ArgumentList '--verify export/SRT4-Windows-x64.zip invalid' -PassThru -Wait -WindowStyle Hidden
+          if ($bad.ExitCode -ne 1) {throw 'Wrong digest accepted'}
           New-Item -ItemType Directory files | Out-Null
           Copy-Item export/SRT4-Windows-x64.zip,export/SRT4-preview.apk files/
           git archive --format=zip --output=files/SRT4-Source.zip HEAD

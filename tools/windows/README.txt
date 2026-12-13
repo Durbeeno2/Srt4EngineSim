@@ -1,6 +1,7 @@
-SRT-4 ENGINE SIMULATOR   /   0.1   /   WINDOWS x64
+SRT-4 ENGINE SIMULATOR   /   0.2   /   WINDOWS x64
 
-Extract the whole folder. Keep both executables together.
+Extract the whole folder. Keep Support, Licenses and both executables together.
+Close the wallpaper and select Check for updates on the ignition screen to update.
 
 SRT4 Simulator.exe   Start the full interactive engine and dashboard.
 SRT4 Wallpaper.exe   Start a silent live engine behind your desktop icons.

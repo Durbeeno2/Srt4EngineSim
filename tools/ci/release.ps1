@@ -78,6 +78,8 @@ if (!$Publish) {return}
 $notes=gh api "repos/$repo/releases/generate-notes" -f tag_name=$tag -f target_commitish=$sha -f previous_tag_name=$prev --jq .body
 $base="https://github.com/$repo/releases/download/$tag"
 @"
+On v0.1, install this release manually once. From v0.2 onward, select **Check for updates** on the ignition screen and confirm the download. Updates verify the GitHub package checksum. Windows restarts the simulator and Android asks for installation approval.
+
 Windows includes the simulator and wallpaper. Extract the entire ZIP. Android requires ARM64.
 See [scan results]($base/scan.txt) and [checksums]($base/SHA256SUMS.txt).
 

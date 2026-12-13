@@ -23,7 +23,13 @@ Rotate a running SRT-4 engine, peel away the castings and step the crank through
 
 [Latest stable release](https://github.com/Durbeeno2/Srt4EngineSim/releases/latest) &middot; [Build history](https://github.com/Durbeeno2/Srt4EngineSim/actions/workflows/build.yml)
 
-Starting with the first release after v0.1, opening the ignition screen checks GitHub for a newer stable version. The check sends no simulator telemetry. GitHub receives a normal HTTPS request. Select **Download** to open the official release page and install the update yourself. The simulator works offline and wallpaper mode skips the check.
+## Updating from v0.2 onward
+
+Select **Check for updates** on the ignition screen. The simulator asks before downloading, verifies the package against GitHub's SHA-256 digest and uses the official stable release for your platform. Wallpaper mode stays offline.
+
+- **Windows** — Close the wallpaper first. Keep the entire extracted folder in a writable location. The helper stages the update, replaces the program files and restarts the simulator.
+- **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
+- **Coming from v0.1** — Download v0.2 manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
 ## A tour in three moves
 
