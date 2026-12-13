@@ -4,7 +4,7 @@
 
 **2003-2005 Dodge Neon SRT-4** &nbsp; / &nbsp; 2.4 L DOHC turbo &nbsp; / &nbsp; 16 valves
 
-[**Downloads**](https://github.com/Durbeeno2/Srt4EngineSim/releases) &nbsp; &middot; &nbsp; [Build from source](docs/BUILD.md) &nbsp; &middot; &nbsp; [Model notes](docs/MODEL.md) &nbsp; &middot; &nbsp; [GPL v3](LICENSE)
+[**Downloads**](https://github.com/Durbeeno2/Srt4EngineSim/releases/latest) &nbsp; &middot; &nbsp; [Build from source](docs/BUILD.md) &nbsp; &middot; &nbsp; [Model notes](docs/MODEL.md) &nbsp; &middot; &nbsp; [GPL v3](LICENSE)
 
 ![Running engine with turbo, dashboard, individual cylinder states and throttle controls](docs/images/dashboard.png)
 
@@ -20,6 +20,10 @@ Rotate a running SRT-4 engine, peel away the castings and step the crank through
 | **Windows wallpaper** | Open **SRT4 Wallpaper.exe** beside the simulator. Use the tray icon to change views or exit. |
 | **Android ARM64** | Install `SRT4-Android-arm64.apk` and turn the device sideways. An older debug build with a different signature cannot be updated in place. |
 | **Source** | Open `project.godot` in Godot 4.7.2 Standard. Press **F5** to run. |
+
+[Latest stable release](https://github.com/Durbeeno2/Srt4EngineSim/releases/latest) &middot; [Build history](https://github.com/Durbeeno2/Srt4EngineSim/actions/workflows/build.yml)
+
+Starting with the first release after v0.1, opening the ignition screen checks GitHub for a newer stable version. The check sends no simulator telemetry. GitHub receives a normal HTTPS request. Select **Download** to open the official release page and install the update yourself. The simulator works offline and wallpaper mode skips the check.
 
 ## A tour in three moves
 

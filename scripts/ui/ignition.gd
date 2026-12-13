@@ -72,6 +72,8 @@ void fragment() {
 	start.pressed.connect(_ignite)
 	for change in [start.mouse_entered,start.mouse_exited,start.button_down,start.button_up,start.focus_entered,start.focus_exited]:
 		change.connect(_feedback)
+	if OS.has_feature("release") and not OS.has_feature("editor"):
+		add_child(preload("res://scripts/ui/update_check.gd").new())
 	art.resized.connect(_layout)
 	_layout()
 

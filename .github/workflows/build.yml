@@ -1,0 +1,57 @@
+name: Simulator builds
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install verified Godot and Android debug identity
+        run: ./tools/ci/setup.ps1
+      - name: Run simulation, UI, ignition and updater checks
+        run: ./tools/ci/test.ps1
+      - name: Build Windows and Android previews
+        run: |
+          ./tools/windows/build.ps1 -Godot $env:GODOT
+          & $env:GODOT --headless --export-debug Android export/SRT4-preview.apk
+          if ($LASTEXITCODE) {throw 'Android export failed'}
+          $signer = Get-ChildItem "$env:ANDROID_HOME/build-tools/*/apksigner.bat" | Sort-Object FullName | Select-Object -Last 1
+          & $signer.FullName verify export/SRT4-preview.apk
+          if ($LASTEXITCODE) {throw 'Invalid APK signature'}
+          Compress-Archive export/SRT4-Windows export/SRT4-Windows-x64.zip
+          New-Item -ItemType Directory files | Out-Null
+          Copy-Item export/SRT4-Windows-x64.zip,export/SRT4-preview.apk files/
+          git archive --format=zip --output=files/SRT4-Source.zip HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previews-${{ github.sha }}
+          retention-days: 7
+          if-no-files-found: error
+          path: files/
+  virus-scan:
+    needs: test-and-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: previews-${{ github.sha }}
+          path: files
+      - name: Scan Windows, Android and source
+        run: |
+          bash tools/ci/scan.sh
+          sha256sum files/* >> scan.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scan-${{ github.sha }}
+          path: scan.txt
+          if-no-files-found: error
+          retention-days: 30

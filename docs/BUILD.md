@@ -68,3 +68,20 @@ godot --headless --path . --script res://tools/pack_cast.gd -- cast
 ```
 
 The visibility bake and launch art utilities are also under tools. The export and docs directories are excluded from the Godot resource scan.
+
+## Maintainer release process
+
+Every push or pull request runs four test suites and builds Windows x64 and an Android ARM64 debug preview. Preview artifacts expire after seven days. Preview APKs use temporary signing keys. Do not distribute them as upgrades.
+
+To ship a stable version, update the version in project.godot, export_presets.cfg and tools/windows/README.txt. Increase the Android version code. Commit the reviewed version to main and wait for green checks. Use numeric versions such as 0.2 or 0.2.1.
+
+Run PowerShell 7.4+ from the public checkout with a working Godot export environment, a GPU, ANDROID_HOME, JAVA_HOME, Python, Git, and GitHub CLI authenticated for release and workflow access. The maintainer script uses a private directory outside the checkout containing srt4.p12 and a Windows user-encrypted SecureString signing.clixml. It verifies the public signing fingerprint from v0.1. Keep both private files local. Forks must use their own package identity, signing key and repository URLs.
+
+```powershell
+./tools/ci/release.ps1 -Godot $env:GODOT -SigningDirectory $privateDirectory
+./tools/ci/release.ps1 -Godot $env:GODOT -SigningDirectory $privateDirectory -Publish
+```
+
+The first command rehearses locally. Dry runs overlay local edits for testing while the source ZIP always represents HEAD. The second requires a clean, pushed version. It builds in isolation, tests, verifies the APK signature, captures six images, generates checksums and change notes, creates a version tag and uploads a draft. Only the signed APK goes to GitHub, never the private key.
+
+The publish workflow checks the tag against main, validates the file list and hashes, runs ClamAV and compares a second download before marking the draft latest. Check the Actions log for success. If scanning fails the draft stays unpublished. Investigate before retrying the workflow with the same tag on the same commit. A scan records what that scanner detected at that time and cannot guarantee safety.

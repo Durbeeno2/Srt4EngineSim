@@ -1,0 +1,52 @@
+name: Scan and publish a signed draft
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag and draft, e.g. v0.2
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency: release-publication
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Durbeeno2/Srt4EngineSim'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact draft and validate manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          mkdir files
+          gh release download "$TAG" -D files
+          cd files
+          printf '%s\n' SRT4-Windows-x64.zip SRT4-Android-arm64.apk SRT4-Source.zip Top.png Core.png Exploded.png Valve.png Full.png Open.png > ../required
+          diff -u <(sort ../required) <(awk '{print $2}' SHA256SUMS.txt | sort)
+          diff -u <(cat ../required <(echo SHA256SUMS.txt) | sort) <(ls -A | sort)
+          sha256sum --strict -c SHA256SUMS.txt
+      - name: Check archives and contents with ClamAV
+        run: |
+          set -euo pipefail
+          bash tools/ci/scan.sh
+          cat files/SHA256SUMS.txt >> scan.txt
+      - name: Publish only after a successful scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" -D recheck
+          diff -qr files recheck
+          gh release upload "$TAG" scan.txt
+          gh release edit "$TAG" --draft=false --latest
