@@ -6,7 +6,17 @@ image=clamav/clamav:stable
 docker pull "$image"
 digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
 echo "$digest" >> scan.txt
-scanner=(docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint clamscan -v "$PWD/files:/samples:ro" "$digest")
+# Refresh definitions in an isolated volume before attaching any build files.
+db=$(docker volume create)
+trap 'docker volume rm "$db" >/dev/null' EXIT
+for attempt in 1 2 3; do
+  if docker run --rm -v "$db:/var/lib/clamav" --entrypoint freshclam "$digest" --stdout; then
+    break
+  fi
+  if [[ $attempt == 3 ]]; then exit 1; fi
+  sleep 15
+done
+scanner=(docker run --rm --network none -v "$db:/var/lib/clamav:ro" --cap-drop ALL --security-opt no-new-privileges --entrypoint clamscan -v "$PWD/files:/samples:ro" "$digest")
 "${scanner[@]}" --version | tee -a scan.txt
 "${scanner[@]}" -r --max-filesize=500M --max-scansize=1500M --alert-exceeds-max=yes --fail-if-cvd-older-than=3 /samples 2>&1 | tee -a scan.txt
 grep -Eq '^Scanned files: [1-9]' scan.txt
