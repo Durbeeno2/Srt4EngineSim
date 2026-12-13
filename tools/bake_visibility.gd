@@ -1,5 +1,6 @@
 ## Run from the project root with --headless --script res://tools/bake_visibility.gd.
-## After bake_visibility.ps1, repeat with -- pack to write the runtime resource.
+## After bake_visibility.ps1, use a graphical renderer with -- pack.
+## Headless mode cannot read the volume back for serialization.
 extends SceneTree
 
 func _initialize():
@@ -10,6 +11,9 @@ func _initialize():
 			layers.append(Image.create_from_data(192,192,false,Image.FORMAT_R8,file.get_buffer(192*192)))
 		var grid := ImageTexture3D.new()
 		var err := grid.create(Image.FORMAT_R8,192,192,256,false,layers)
+		if err == OK and grid.get_data().size() != 256:
+			push_error("Visibility pack requires GPU texture readback. Run without --headless.")
+			err = ERR_UNAVAILABLE
 		if err == OK:
 			err = ResourceSaver.save(grid, "res://assets/visibility.res", ResourceSaver.FLAG_COMPRESS)
 		quit(err)

@@ -42,6 +42,8 @@ var _turbine_wheel: Node3D
 var _wg_flapper: Node3D
 var _wg_lever: MeshInstance3D
 var _wg_rod: MeshInstance3D
+var _cold_offset := Vector3.ZERO
+const COLD_TRAVEL := Vector3(.224,0,0)
 var _throttle_plate: Node3D
 var _flames: Array[MeshInstance3D] = []
 var _flame_mats: Array[ShaderMaterial] = []
@@ -171,7 +173,7 @@ func _build_static() -> void:
 	_add(&"covers", BlockHead.cover_pcv_valve(), M.make(M.BLACK_PLASTIC, 0.08, 0.53), Transform3D.IDENTITY, "CoverPCV")
 	for line in 2:
 		var text := BlockHead.cam_cover_text(line)
-		_add(&"covers", text["mesh"], M.make(Color("#868b90"), 0.45, 0.46), text["xf"], "CoverText%d" % (line + 1))
+		_add(&"covers", text["mesh"], cover_mat, text["xf"], "CoverText%d" % (line + 1))
 	var coil := BlockHead.coil_and_wires()
 	_add(&"covers", coil["pack"], M.make(Color(0.10, 0.10, 0.11), 0.04, 0.56, true, 0.08), Transform3D.IDENTITY, "CoilPack")
 	_add(&"covers", coil["hardware"], M.make(M.MACHINED_STEEL, 0.82, 0.34), Transform3D.IDENTITY, "CoilSleeves")
@@ -217,9 +219,15 @@ func _build_static() -> void:
 	var badge := TextMesh.new()
 	badge.text = "SRT-4"
 	badge.font_size = 92
-	badge.pixel_size = 0.0004
+	badge.font = preload("res://assets/fonts/ChakraPetch-BoldItalic.ttf")
+	badge.pixel_size = MM
 	badge.depth = 0.0008
 	var bxf := BlockHead.rail_cover_text_xf()
+	var bounds := badge.get_aabb()
+	bxf.basis.x *= .205 / bounds.size.x
+	bxf.basis.y *= .019 / bounds.size.y
+	bxf.basis.y += Vector3.RIGHT*.005 / bounds.size.y
+	bxf.origin -= bxf.basis * bounds.get_center() / MM
 	_add(&"covers", badge, M.make(Color(0.57, 0.047, 0.035), 0.3, 0.4), Transform3D(bxf.basis, bxf.origin * MM), "RailCoverBadge")
 	var dip := BlockHead.dipstick()
 	_add(&"block", dip.blade, M.make(M.VALVE_STEEL,0.72,0.36,false), Transform3D.IDENTITY, "DipstickBlade")
@@ -461,12 +469,29 @@ func _build_turbo() -> void:
 	_add(&"exhaust", TurboParts.downpipe(), M.make(Color(0.42, 0.40, 0.38), 0.7, 0.45), Transform3D.IDENTITY, "Downpipe")
 	_add(&"exhaust", TurboParts.exhaust_joint_hardware(), M.make(M.MACHINED_STEEL, 0.72, 0.52), Transform3D.IDENTITY, "ExhaustJointHardware")
 	_add(&"turbo", TurboParts.center_housing(), M.make(Color(0.5, 0.5, 0.52), 0.75, 0.4), Transform3D.IDENTITY, "CHRA")
-	_add(&"turbo", TurboParts.compressor_housing(), alu, Transform3D.IDENTITY, "CompressorHousing")
-	_add(&"turbo", TurboParts.wastegate_actuator(), M.make(Color(0.72, 0.74, 0.76), 0.85, 0.35), Transform3D.IDENTITY, "WastegateActuator")
+	# Let the complete cover and its hardware leave the shaft axially.
+	# Both wheels and all four pipes retain the cartridge transform.
+	var housing := _add(&"turbo",TurboParts.compressor_housing(),alu,Transform3D.IDENTITY,"CompressorHousing")
+	housing.lod_bias = 1.75
+	_add(&"turbo",TurboParts.snap_ring(),clamp_steel,Transform3D.IDENTITY,"CompressorSnapRing").set_meta("explode",Vector3(.094,0,0))
+	_add(&"turbo",TurboParts.compressor_fittings(),M.make(Color("#c08b39"),.78,.32),Transform3D.IDENTITY,"BoostFittings")
+	_add(&"turbo",TurboParts.compressor_plate(),M.make(Color("#3b4146"),.59,.42),Transform3D.IDENTITY,"CompressorPlate")
+	var ident := TextMesh.new()
+	ident.text = "TD04LR"
+	ident.font = preload("res://assets/fonts/ChakraPetch-Bold.ttf")
+	ident.pixel_size = .000115
+	ident.font_size = 51
+	ident.depth = .00018
+	var baseline := TurboParts.id_basis()
+	var anchor := (TurboParts.ID_CENTER+Vector3.RIGHT*.70)*MM-baseline*ident.get_aabb().get_center()
+	_add(&"turbo",ident,alu,Transform3D(baseline,anchor),"CompressorMark")
+	_add(&"turbo",TurboParts.wastegate_actuator(),M.make(Color(.69,.72,.73),.78,.33),Transform3D.IDENTITY,"WastegateActuator")
+	for key in ["CompressorHousing","BoostFittings","CompressorPlate","CompressorMark","WastegateActuator","SurgeValve","SurgeValveBolts"]:
+		_groups[&"turbo"].get_node(key).set_meta("explode",COLD_TRAVEL)
 	var link := M.make(Color("#a0a09a"),0.84,0.29,false)
 	_wg_rod = _add(&"turbo",TurboParts.wastegate_rod(),link,TurboParts.rod_pose(0),"WastegateRod")
 	var spindle := Transform3D(Basis(),TurboParts.WG_SHAFT*MM)
-	_wg_lever = _add(&"turbo",TurboParts.wastegate_lever(),M.make(Color("#888279"),0.7,0.39,false),spindle,"WastegateLever")
+	_wg_lever = _add(&"exhaust",TurboParts.wastegate_lever(),M.make(Color("#888279"),0.7,0.39,false),spindle,"WastegateLever")
 	var pipes := TurboParts.plumbing()
 	for key in pipes:
 		var mat := M.make(Color("#798082"),0.78,0.33)
@@ -480,7 +505,7 @@ func _build_turbo() -> void:
 	_child(_compressor_wheel, TurboParts.compressor_wheel(), M.make(M.COMPRESSOR_ALU, 0.9, 0.2, false))
 	_turbine_wheel = _pivot(&"turbo", TurboParts.turbine_wheel_xf(), "TurbineWheel")
 	_child(_turbine_wheel, TurboParts.turbine_wheel(), M.make(Color(0.55, 0.5, 0.45), 0.85, 0.35, false))
-	_wg_flapper = _pivot(&"turbo", spindle, "WastegateFlapper")
+	_wg_flapper = _pivot(&"exhaust", spindle, "WastegateFlapper")
 	_child(_wg_flapper, TurboParts.wastegate_flapper(), M.make(M.FORGED_STEEL, 0.8, 0.4, false))
 
 
@@ -593,6 +618,7 @@ func apply_state(s: EngineState) -> void:
 	_wg_flapper.transform.basis = TurboParts.gate_basis(s.wastegate_open)
 	_wg_lever.transform.basis = _wg_flapper.transform.basis
 	_wg_rod.transform = TurboParts.rod_pose(s.wastegate_open)
+	_wg_rod.position += _cold_offset
 	_throttle_plate.transform.basis = InductionParts.throttle_plate_xf().basis * Basis(Vector3.RIGHT, deg_to_rad(clampf(s.throttle_plate_deg, 0.0, 90.0)))
 	if _strokes_on and _strokes.visible:
 		_strokes.pose(s)
@@ -722,6 +748,11 @@ func set_exploded(t: float) -> void:
 			_refresh_shells()
 		else:
 			_refresh_lighting()
+	# The linkage pose is updated by the running sim. Also move it here
+	# so a paused inspection doesn't leave the rod at its old location.
+	var draw := smoothstep(.4,.94,_exploded)
+	_wg_rod.position += COLD_TRAVEL*draw-_cold_offset
+	_cold_offset = COLD_TRAVEL*draw
 	for g in GROUPS:
 		_groups[g].position = EXPLODE[g] * _exploded
 		if g == &"intake":
@@ -732,12 +763,6 @@ func set_exploded(t: float) -> void:
 			var up := 0.1*smoothstep(0.1,0.31,_exploded)
 			var clear := Vector3(0,up,-0.22*_exploded)
 			_groups[g].position = start.lerp(clear,smoothstep(0.105,0.21,_exploded))
-		if g == &"covers":
-			# Follow the studs until their ends clear the shield.
-			var axial: Vector3 = (EXPLODE[&"intercooler"]-InductionParts.TB_DIR*0.2882)*_exploded
-			for key in ["RailCover","RailCoverBadge"]:
-				var cover := _groups[g].get_node(key) as Node3D
-				cover.position.z = axial.z*(1.0-smoothstep(.043,.12,_exploded)) + (BlockHead.rail_cover_text_xf().origin.z*MM if key == "RailCoverBadge" else 0.0)
 		if g == &"turbo":
 			# Draw the turbine wheel out on its axis before separating radially.
 			var pull := smoothstep(0.0,0.38,_exploded)
@@ -760,6 +785,8 @@ func set_exploded(t: float) -> void:
 						shift.z -= 0.013 * minf(_exploded/0.047,1) + 0.032*_exploded
 					if child.name == "ThermostatOutletBolts":
 						shift.y += 0.022*_exploded
+				if g==&"turbo":
+					shift = travel*draw
 				if child.name in ["TurbineRegister","TurbineClamp"]:
 					shift = Vector3(travel.x*smoothstep(0.34,0.69,_exploded),travel.y*smoothstep(0.69,1.0,_exploded),0)
 				if child.name in ["MAPSensor","MAPBolts","MAPPlug"]:

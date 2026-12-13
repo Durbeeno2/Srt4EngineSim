@@ -65,9 +65,19 @@ Runtime builds use the committed files under assets. The offline generators in t
 ```sh
 python tools/cast_manifold.py
 godot --headless --path . --script res://tools/pack_cast.gd -- cast
+python tools/cast_compressor.py
+godot --headless --path . --script res://tools/pack_cast.gd -- compressor
 ```
 
-The visibility bake and launch art utilities are also under tools. The export and docs directories are excluded from the Godot resource scan.
+To refresh assembled shading after a geometry change, run the following in PowerShell. The final step needs a graphical renderer for texture readback.
+
+```powershell
+godot --headless --path . --script res://tools/bake_visibility.gd
+./tools/bake_visibility.ps1
+godot --path . --script res://tools/bake_visibility.gd -- pack
+```
+
+Release notes can include a version-specific introduction from `docs/releases/vX.Y.md`. The export and docs directories are excluded from the Godot resource scan.
 
 ## Maintainer release process
 

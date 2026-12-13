@@ -41,7 +41,7 @@ pipe([(-161,282,155),(-115,281,155),(-35,280,156),(47,280,160),
 for x in [-144,-48,48,144]:
     # Match the fourth-power superellipse in BlockHead._port_offset.
     t=np.clip((Z-132)/24,0,1)
-    for target,w,h in [(metal,27,21),(core,20,15)]:
+    for target,w,h in [(metal,30,18.5),(core,24,12.5)]:
         profile=(((X-x)/w)**4+((Y-284+2*t)/h)**4)**0.25
         join(target,np.maximum((profile-1)*h,Z-156),4)
 arc=[(8,285,158),(9,288,186),(11,295,215),(16,305,249),(26,314,276),

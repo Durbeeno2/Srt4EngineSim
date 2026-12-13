@@ -28,7 +28,7 @@ const AIRBOX_SEAM_Y := AIRBOX.y + 47.0
 const INLET_CUFF_START := AIRBOX + Vector3(-176.0, 31.0, 47.0)
 const INLET_CUFF_LENGTH := 24.0
 const INLET_CUFF_R := 38.0
-const BREATHER_NIPPLE := INLET_CUFF_START + Vector3(0.0, -10.0, 46.0)
+const BREATHER_NIPPLE := INLET_CUFF_START + Vector3(0.0, -12.0, 63.0)
 
 
 static func runner_path(c: int) -> PackedVector3Array:
@@ -39,7 +39,7 @@ static func runner_path(c: int) -> PackedVector3Array:
 		Vector3(cx, PORT_Y - 21.0, HEAD_FACE_Z - 59.0),
 		Vector3(cx, PORT_Y - 57.0, PLENUM_Z + 22.0),
 		Vector3(cx, PORT_Y - 88.0, PLENUM_Z + 6.0),
-		_plenum_center(cx) + Vector3.UP * 23.0]), 8)
+		_plenum_center(cx) + Vector3.UP * 13.0]), 8)
 
 
 static func _plenum_center(x: float) -> Vector3:
@@ -53,19 +53,27 @@ static func intake_manifold() -> ArrayMesh:
 	var parts := []
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	# runners: flat-faced rectangular section, wider across the engine than deep
+	# Start behind the sealing land. The oval mouths transition to a
+	# broad casting before the turn, without blocking the injector cut.
 	for c in 4:
 		var rp := runner_path(c)
+		while rp[1].z > HEAD_FACE_Z-12: rp.remove_at(0)
+		rp[0]=Vector3(RotatingParts.cyl_x(c),PORT_Y,HEAD_FACE_Z-12)
 		var rw := PackedFloat32Array()
 		var rh := PackedFloat32Array()
+		var shapes := PackedFloat32Array()
 		for i in rp.size():
-			var t := float(i) / (rp.size() - 1)
-			rw.append(lerpf(25.0, 33.0, t * t))
-			rh.append(lerpf(17.0, 20.0, t))
-		MeshKit.sweep(rp, rw, rh, 3.8, 24, false, st, Vector3.UP)
-	var pp := PackedVector3Array([_plenum_center(PLENUM_X0), _plenum_center(-174.0),
-		_plenum_center(-160.0), _plenum_center(-138.0), _plenum_center(16.0),
-		_plenum_center(165.0), _plenum_center(188.0)])
+			var t := float(i)/(rp.size()-1)
+			rw.append(lerpf(26.3,32.5,t*t))
+			rh.append(lerpf(21.5,20.0,t))
+			shapes.append(lerpf(2.65,3.8,smoothstep(0,.47,t)))
+		MeshKit.sweep(rp,rw,rh,shapes,32,false,st,Vector3.UP)
+	# The blind end is a flat end face with a cast corner radius. Keep a
+	# full-size section at the end so normals never converge at a tiny pole.
+	var pp := PackedVector3Array()
+	for j in 11:
+		pp.append(_plenum_center(PLENUM_X0+15*(1-cos(j*PI/20))))
+	for x in [-150,-138,-96,-48,16,96,144,165,188]: pp.append(_plenum_center(x))
 	var neck_start := pp[-1]
 	var throat := TB_FACE - TB_DIR * 14.0
 	MeshKit.append_bend(pp, neck_start + Vector3.RIGHT * 24.0, throat - TB_DIR * 22.0, throat)
@@ -75,14 +83,27 @@ static func intake_manifold() -> ArrayMesh:
 	var section_exponents := PackedFloat32Array()
 	for i in pp.size():
 		var x := pp[i].x
-		var end_round := sqrt(maxf(0.001, 1.0 - pow(1.0 - clampf((x - PLENUM_X0) / 32.0, 0.0, 1.0), 2.0)))
+		var corner := 15*(1-sin(mini(i,10)*PI/20))
 		var depth := lerpf(32.0, 51.0, clampf((x - PLENUM_X0) / (neck_start.x - PLENUM_X0), 0.0, 1.0))
 		var taper := smoothstep(neck_start.x, throat.x, x)
-		pw.append(lerpf(43.0 * end_round, 31.0, taper))
-		ph.append(lerpf(depth * end_round, 31.0, taper))
+		pw.append(lerpf(43.0 - corner, 31.0, taper))
+		ph.append(lerpf(depth - corner, 31.0, taper))
 		section_exponents.append(lerpf(4.2, 2.0, taper))
-	MeshKit.sweep(pp, pw, ph, section_exponents, 32, false, st, Vector3.UP)
-	MeshKit.sweep(PackedVector3Array([pp[0], pp[0] + Vector3.RIGHT]), pw[0], ph[0], section_exponents[0], 32, true, st)
+	MeshKit.sweep(pp,pw,ph,section_exponents,64,false,st,Vector3.UP)
+	var tangent := (pp[1]-pp[0]).normalized()
+	var lateral := tangent.cross(Vector3.UP).normalized()
+	var vertical := tangent.cross(lateral)
+	var rim := PackedVector3Array()
+	for j in 64:
+		var v := Vector2.from_angle(TAU*j/64)
+		rim.append(pp[0]+lateral*signf(v.x)*pow(absf(v.x),2.0/section_exponents[0])*pw[0]
+			+vertical*signf(v.y)*pow(absf(v.y),2.0/section_exponents[0])*ph[0])
+	# Keep the planar face normals independent of the curved edge.
+	st.set_smooth_group(-1)
+	for j in 64:
+		st.add_vertex(pp[0]*MeshKit.MM)
+		st.add_vertex(rim[j]*MeshKit.MM)
+		st.add_vertex(rim[(j+1)%64]*MeshKit.MM)
 	st.generate_normals()
 	st.index()
 	# Machine the swept casting BEFORE adding the bosses. Both ends of
@@ -93,15 +114,7 @@ static func intake_manifold() -> ArrayMesh:
 	for c in 4: cuts.append([Fuel.tip(c),Fuel.AXIS,7.55,0.5,29.0])
 	parts.append([Fuel.port_shell(shell,cuts), Transform3D.IDENTITY])
 	parts.append_array(Fuel.mounts())
-	# head flange: a bar along the head with an oval port frame and two bolt bosses per runner
-	var flange_c := Vector3(0, PORT_Y, HEAD_FACE_Z - 6.0)
-	parts.append([MeshKit.extrude(MeshKit.rounded_rect(382.0, 22.0, 6.0), 12.0), Transform3D(Basis(), (flange_c + Vector3(16, 30.0, 0)) * MeshKit.MM)])
-	parts.append([MeshKit.extrude(MeshKit.rounded_rect(382.0, 18.0, 6.0), 12.0), Transform3D(Basis(), (flange_c + Vector3(16, -30.0, 0)) * MeshKit.MM)])
-	for c in 4:
-		var cx := RotatingParts.cyl_x(c)
-		parts.append([MeshKit.frame_plate(MeshKit.rounded_rect(62.0, 52.0, 16.0), MeshKit.rounded_rect(44.0, 34.0, 14.0), 12.0), Transform3D(Basis(), Vector3(cx, PORT_Y, flange_c.z) * MeshKit.MM)])
-		for sy in [-1.0, 1.0]:
-			parts.append([MeshKit.lathe(RotatingParts._cyl_profile(9.0, 20.0), 16), Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(-165 if c == 0 and sy < 0 else cx + 40.0 * sy, PORT_Y + 34.0 * sy, flange_c.z - 4.0) * MeshKit.MM)])
+	parts.append_array(BlockHead.manifold_pads(true,false))
 	# Transmission-end plenum takeoff. The timing-end fitting was the
 	# MAP sensor, whose own pressure passage is part of the casting.
 	for nx in [150.0]:
@@ -117,13 +130,25 @@ static func intake_manifold() -> ArrayMesh:
 
 ## Cover breather joins the filtered clean-air inlet hose. Neon cover reference
 ## refs/06-cam-cover/05.jpg and installed engine photos.
+static func breather_path() -> PackedVector3Array:
+	# Run inside the air duct on the head side, then turn below the elbow.
+	# Both straight ends overlap their hose tails.
+	var p := Vector3((BlockHead.BLOCK_LEN-24)*.5+26,BlockHead.HEAD_TOP+38,-66)
+	var hose := PackedVector3Array([p-Vector3.RIGHT*11,p])
+	MeshKit.append_bend(hose,p+Vector3.RIGHT*42,Vector3(279,388,-96),Vector3(280,349,-125))
+	MeshKit.append_bend(hose,Vector3(281,310,-154),Vector3(278,235,-158),Vector3(310,235,-170))
+	MeshKit.append_bend(hose,Vector3(342,235,-182),BREATHER_NIPPLE+Vector3.BACK*34,BREATHER_NIPPLE)
+	hose.append(BREATHER_NIPPLE-Vector3.BACK*11)
+	return hose
+
+
 static func crankcase_hoses() -> ArrayMesh:
-	var y := BlockHead.HEAD_TOP
-	var breather := Vector3((BlockHead.BLOCK_LEN - 24) * 0.5 + 26, y + 38, -66)
-	# The old PCV spline crossed the thermostat to an arbitrary point on
-	# the plenum. Keep the cover valve independent until its hose is surveyed.
-	return MeshKit.tube(MeshKit.spline(PackedVector3Array([breather, breather + Vector3(35,-8,0),
-		Vector3(361, 307, -165), BREATHER_NIPPLE + Vector3.BACK * 21.0, BREATHER_NIPPLE])), 8.5, 16, false)
+	var path := breather_path()
+	var rad := PackedFloat32Array()
+	for i in path.size():
+		var dist := minf(path[i].distance_to(path[0]),path[i].distance_to(path[-1]))
+		rad.append(8.5+1.4*(1-smoothstep(9,19,dist)))
+	return MeshKit.tube(path,rad,24,false)
 
 
 ## Basis whose local +Z points along d (for flanges and discs extruded on Z).
@@ -653,9 +678,11 @@ static func airbox() -> ArrayMesh:
 		[_airbox_shell(outline, [Vector2(seam - 4.0, 1.025), Vector2(seam + 1.0, 1.025),
 			Vector2(seam + 2.0, 0.99), Vector2(seam + 15.0, 0.98), Vector2(seam + 21.0, 0.94)]), Transform3D.IDENTITY]]
 	var outlet := airbox_outlet_path()
-	parts.append([MeshKit.tube(outlet, 34.5, 32, false), Transform3D.IDENTITY])
-	parts.append([MeshKit.tube(PackedVector3Array([BREATHER_NIPPLE - Vector3.BACK * 16.0,
-		BREATHER_NIPPLE]), 7.4, 16, false), Transform3D.IDENTITY])
+	var neck := Fuel.port_shell(MeshKit.tube(outlet,34.5,40,false),
+		[[BREATHER_NIPPLE,Vector3.BACK,5.5,-39,0]])
+	parts.append([neck,Transform3D.IDENTITY])
+	parts.append(Fuel.turn([[5.5,-34],[8,-34],[9,-27],[9,-15],[7,-14],[7,-4],
+		[7.7,-3],[7,0],[5.5,0],[5.5,-34]],BREATHER_NIPPLE,Fuel.aim(Vector3.BACK)))
 	# The outside intake snorkel turns down toward the fender, away from the clean-air hose.
 	var snorkel := MeshKit.spline(PackedVector3Array([AIRBOX + Vector3(103.0, 25.0, 3.0),
 		AIRBOX + Vector3(137.0, 22.0, 3.0), AIRBOX + Vector3(157.0, -1.0, 0.0),

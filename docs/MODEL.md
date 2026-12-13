@@ -25,6 +25,16 @@ The nominal dimensions draw on published engine specifications and the 2005 PL/S
 
 Port transitions, hidden passage shapes, clearances and small casting details include estimates. A passing interference test checks the software geometry only. No metrology or dynamometer validation is implied.
 
+## Checking the manifold and turbo
+
+![Valve cover and the scalloped shield above the injectors](images/airpath.png)
+
+The intake rail and cylinder head now use one five-hole pattern. On the exhaust side, the four pads share ten bolt centers with the head. Both builders sample the same port contours. The head retains its separate forked passages. The [geometry checks](../tests/test_ui.gd) probe each joint for open passages, fastener clearance and surrounding metal.
+
+The compressor shape follows the inlet and side views of the 49377-00240 assembly. The pressed actuator has a central impression and an angled, offset nipple. The cold-side circlip is independent of the turbine clamp and register. The two wheels, center housing and lines travel together. An exploded view illustrates how these pieces relate and omits the service steps for disconnecting the linkage and plumbing.
+
+The cover lettering, ID plate, hose bends and hidden scroll sections are approximations. Bolt centers were estimated from images using the bore spacing for scale. The checks measure the digital model and do not establish machining tolerances.
+
 ## Improving a part
 
 Identify the model year and factory part number where possible. Record units and the datum used for each dimension. Check assembled and exploded positions. For moving components, sweep the relevant crank angles. Compare the same view before and after the change and add a regression check under [tests](../tests/).

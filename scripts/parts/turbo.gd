@@ -34,7 +34,7 @@ const WG_GLAND := Vector3(216,319,196)
 # separate wastegate diaphragm on the head side of the compressor face.
 const ACTUATOR := WG_GLAND + Vector3.RIGHT*22
 const ACTUATOR_BRACKET := CENTER + Vector3(COMPRESSOR_OFFSET - 7, 4, -62)
-const SURGE_SEAT := CENTER + Vector3(COMPRESSOR_OFFSET + 14, -62, -43)
+const SURGE_SEAT := CENTER + Vector3(COMPRESSOR_OFFSET + 7, -53, -41)
 const SURGE_NORMAL := Vector3(0.0, -0.60, -0.80)
 const COMPRESSOR_OUTLET_LIP := CENTER + Vector3(COMPRESSOR_OFFSET, -77.0, 52.0)
 const COMPRESSOR_OUTLET_AXIS := Vector3(0.0, -0.939693, 0.342020)
@@ -61,30 +61,6 @@ static func compressor_inlet() -> Vector3:
 static func axis_basis(roll: float, flip := false) -> Basis:
 	var b := Basis(Vector3(0, 0, 1), PI / 2 if flip else -PI / 2)
 	return Basis(Vector3.RIGHT, roll) * b
-
-
-## Axial sections around a scroll. Each section gives radius, shaft position and
-## radial growth toward the throat. The nose and bore have zero radial growth.
-static func _scroll_shell(sections: PackedVector3Array, throat_angle: float) -> ArrayMesh:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings: Array[PackedVector3Array] = []
-	var sides := 64
-	for sec in sections:
-		var ring := PackedVector3Array()
-		for i in sides:
-			var a := TAU * i / sides
-			var growth := pow(0.5 + 0.5 * cos(a - throat_angle), 1.5)
-			var radius := sec.x + sec.z * growth
-			ring.append(Vector3(sec.y, radius * cos(a), radius * sin(a)) * MeshKit.MM)
-		rings.append(ring)
-	for row in rings.size() - 1:
-		for i in sides:
-			var next := (i + 1) % sides
-			for point in [rings[row][i], rings[row + 1][i], rings[row + 1][next],
-				rings[row][i], rings[row + 1][next], rings[row][next]]:
-				surface.add_vertex(point)
-	return MeshKit._finish(surface)
 
 
 # ------------------------------------------------------------------ exhaust manifold
@@ -127,9 +103,12 @@ static func exhaust_manifold() -> ArrayMesh:
 static func center_housing() -> ArrayMesh:
 	var parts := []
 	# turbine heat shroud, bearing housing, compressor-side flange (profile along the shaft, +X)
-	var p := PackedVector2Array([Vector2(0, -20.0), Vector2(24.5,-20.0), Vector2(25,-22.0), Vector2(42,-22.0), Vector2(42,-21.0), Vector2(38,-18.0), Vector2(30.0, -15.0), Vector2(27.0, -8.0), Vector2(27.0, 10.0), Vector2(34.0, 14.0), Vector2(56.0, 16.0), Vector2(56.0, 22.0), Vector2(0, 22.0)])
-	parts.append([MeshKit.lathe(p, 32), Transform3D(axis_basis(0.0), CENTER * MeshKit.MM)])
-	# square bearing-housing block with the oil feed boss on top and drain flange underneath
+	var p := PackedVector2Array([Vector2(0, -20.0), Vector2(24.5,-20.0), Vector2(25,-22.0), Vector2(42,-22.0), Vector2(42,-21.0), Vector2(38,-18.0), Vector2(30.0, -15.0), Vector2(27.0, -8.0), Vector2(27.0, 10.0), Vector2(32,16), Vector2(37,19), Vector2(41,21.7), Vector2(48.9,21.7), Vector2(49.1,22.1), Vector2(49.1,25.6), Vector2(48,26), Vector2(30,26), Vector2(29.6,25.6), Vector2(0,25.6)])
+	parts.append([MeshKit.lathe(p, 80), Transform3D(axis_basis(0.0), CENTER * MeshKit.MM)])
+	# Recessed shaft shoulders reach both wheel backs.
+	_piece(parts,CENTER+Vector3.RIGHT*25.6,Vector3.RIGHT,7.4,1.2,36)
+	_piece(parts,CENTER-Vector3.RIGHT*20,Vector3.RIGHT,7.4,1.2,36)
+	# Bearing-housing block with the oil feed boss on top and drain flange underneath
 	parts.append([MeshKit.box(Vector3(30.0, 64.0, 46.0), CENTER), Transform3D.IDENTITY])
 	parts.append([MeshKit.lathe(RotatingParts._cyl_profile(9.0, 14.0), 16), Transform3D(Basis(), (CENTER + Vector3(0, 36.0, 0)) * MeshKit.MM)])
 	parts.append([MeshKit.box(Vector3(30.0, 8.0, 40.0), CENTER + Vector3(0, -34.0, 0)), Transform3D.IDENTITY])
@@ -141,43 +120,79 @@ static func center_housing() -> ArrayMesh:
 
 
 # ------------------------------------------------------------------ compressor
-## Owner's bare TD04LR photo and FSM Fig. 9. One asymmetric scroll and inlet
-## shroud, a rearward/downward beaded discharge, and a forward recirculation
-## pocket. The discharge spigot and the surge-valve seat occupy different faces.
+## MHI TD04LR, 49377-00240 inlet and rear views, FSM group 11.
+## The blended neck, bypass cross-passage, pressure taps and rear pilot
+## are machined together in tools/cast_compressor.py. Units in mm.
+const COLD_CAST := preload("res://assets/compressor.res")
+const ID_ANGLE := .695
+const ID_CENTER := CENTER + Vector3(COMPRESSOR_OFFSET+24.5,40.72,33.92)
+
+
 static func compressor_housing() -> ArrayMesh:
-	var cc := compressor_center()
-	var eye_r := S.COMPRESSOR_WHEEL_INDUCER * 0.5 + 2.0
-	var nose := COMPRESSOR_INLET_LENGTH
-	var profile := PackedVector3Array([
-		Vector3(33, -18, 0), Vector3(55, -18, 5), Vector3(59, -14, 7),
-		Vector3(62, -9, 9), Vector3(63, 1, 11), Vector3(61, 11, 11),
-		Vector3(56, 18, 9), Vector3(48, 23, 5), Vector3(36, 26, 1),
-		Vector3(32, 30, 0), Vector3(31, 38, 0), Vector3(31, nose - 7, 0),
-		Vector3(COMPRESSOR_INLET_BEAD_R, nose - 4, 0), Vector3(33, nose - 1, 0),
-		Vector3(30, nose, 0), Vector3(eye_r, nose, 0), Vector3(eye_r, 15, 0),
-		Vector3(28, 2, 0), Vector3(33, -18, 0),
-	])
-	var outlet := PackedVector2Array([Vector2(22.4, -47), Vector2(29.5, -47),
-		Vector2(28.6, -32), Vector2(25.4, -24), Vector2(25.4, -8),
-		Vector2(COMPRESSOR_OUTLET_BEAD_R, -5), Vector2(COMPRESSOR_OUTLET_BEAD_R, -2),
-		Vector2(25.7, 0), Vector2(22.4, 0), Vector2(22.4, -47)])
-	var nipple_base := COMPRESSOR_OUTLET_LIP - COMPRESSOR_OUTLET_AXIS * 26.0 + Vector3.RIGHT * 25.0
-	var boost_port := MeshKit.tube(PackedVector3Array([nipple_base - Vector3.RIGHT * 2.0,
-		nipple_base + Vector3.RIGHT * 11.0]), 3.6, 14, false)
-	var scroll_port := cc + Vector3(17, -23, 50)
-	var reference_port := MeshKit.lathe(PackedVector2Array([Vector2(6.5, -3), Vector2(6.5, 2),
-		Vector2(3.3, 3), Vector2(3.3, 10), Vector2(2.9, 12), Vector2(1.4, 12)]), 18)
-	var pad_axis := Vector3(0.37, 0.84, 0.40).normalized()
-	var pad := MeshKit.extrude(MeshKit.rounded_rect(37.0, 18.0, 3.0), 5.0)
-	return MeshKit.merge([
-		[_scroll_shell(profile, 2.25), Transform3D(Basis(), cc * MeshKit.MM)],
-		[MeshKit.lathe(outlet, 48), Transform3D(_duct_basis(COMPRESSOR_OUTLET_AXIS), COMPRESSOR_OUTLET_LIP * MeshKit.MM)],
-		[boost_port, Transform3D.IDENTITY],
-		[reference_port, Transform3D(axis_basis(0.0), scroll_port * MeshKit.MM)],
-		[pad, Transform3D(InductionParts._basis_along(pad_axis), (cc + Vector3(6, 58, 27)) * MeshKit.MM)],
-		[MeshKit.box(Vector3(22.0, 18.0, 30.0), ACTUATOR_BRACKET), Transform3D.IDENTITY],
-		[_surge_casting(), Transform3D.IDENTITY],
-	])
+	var mesh := COLD_CAST.duplicate() as ArrayMesh
+	var bores := [MeshKit.circle(17,Vector2.ZERO,56)]
+	for p in _surge_bolt_centres(): bores.append(MeshKit.circle(3.2,p))
+	var basis := InductionParts._basis_along(SURGE_NORMAL)
+	var parts := [[BlockHead._drilled(_surge_outline(1),bores,3.6),
+		Transform3D(basis,(SURGE_SEAT-SURGE_NORMAL*1.8)*MeshKit.MM)]]
+	# Lathe the machined hose lands separately so that both thin beads
+	# stay circular even at close range and at lower casting LODs.
+	var inlet := PackedVector2Array([Vector2(24.6,37),Vector2(31,37),Vector2(31,50),
+		Vector2(31.4,51),Vector2(33.7,52.5),Vector2(COMPRESSOR_INLET_BEAD_R,53.3),
+		Vector2(COMPRESSOR_INLET_BEAD_R,55.2),Vector2(33.4,56.2),Vector2(31,57.7),
+		Vector2(30,58),Vector2(25.4,58),Vector2(24.6,57.3),Vector2(24.6,37)])
+	parts.append([MeshKit.lathe(inlet,96),Transform3D(axis_basis(0),compressor_center()*MeshKit.MM)])
+	var outlet := PackedVector2Array([Vector2(22.4,-21),Vector2(25.4,-21),Vector2(25.4,-7),
+		Vector2(25.7,-6.1),Vector2(COMPRESSOR_OUTLET_BEAD_R,-5),Vector2(COMPRESSOR_OUTLET_BEAD_R,-2),
+		Vector2(26.9,-1.2),Vector2(25.6,0),Vector2(23,0),Vector2(22.4,-.6),Vector2(22.4,-21)])
+	parts.append([MeshKit.lathe(outlet,96),Transform3D(_duct_basis(COMPRESSOR_OUTLET_AXIS),COMPRESSOR_OUTLET_LIP*MeshKit.MM)])
+	for side in [-1,1]:
+		_piece(parts,ID_CENTER+id_basis().x*side*14.7+Vector3.RIGHT*.55,Vector3.RIGHT,1.18,1.1)
+	var trim := MeshKit.merge(parts)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,trim.surface_get_arrays(0))
+	return mesh
+
+
+static func id_basis() -> Basis:
+	# Mirrored factory root. Local X is the baseline as seen from the inlet.
+	var up := Vector3(0,cos(ID_ANGLE),sin(ID_ANGLE))
+	return Basis(Vector3.RIGHT.cross(up),up,Vector3.RIGHT)
+
+
+static func compressor_plate() -> ArrayMesh:
+	return MeshKit.merge([[MeshKit.extrude(MeshKit.rounded_rect(34,14.6,1.5),1.25),
+		Transform3D(id_basis(),ID_CENTER*MeshKit.MM)]])
+
+
+static func compressor_fittings() -> ArrayMesh:
+	var parts := []
+	var profile := PackedVector2Array([Vector2(1.65,-3),Vector2(3.6,-3),Vector2(3.6,5),
+		Vector2(3.15,6),Vector2(3.15,12),Vector2(3.85,12.5),Vector2(3.85,13.3),
+		Vector2(3.15,15),Vector2(1.65,15),Vector2(1.65,-3)])
+	var nut := BlockHead._drilled(MeshKit.circle(6.4,Vector2.ZERO,6),[MeshKit.circle(2.1)],5.3)
+	for point in [Vector3(30,4,52),Vector3(30,-49,42)]:
+		var start:Vector3 = compressor_center()+point
+		parts.append([nut,Transform3D(InductionParts._basis_along(Vector3.RIGHT),(start+Vector3.RIGHT*2.5)*MeshKit.MM)])
+		parts.append([MeshKit.lathe(profile,32),Transform3D(axis_basis(0),start*MeshKit.MM)])
+	return MeshKit.merge(parts)
+
+
+## Internal circlip, separate from the hot-side V-band and heat ring.
+## Two recessed plier eyes share a plane with the split spring steel band.
+static func snap_ring() -> ArrayMesh:
+	var rim := MeshKit.circle(51.2,Vector2.ZERO,120,.066,TAU-.066)
+	var inner := MeshKit.circle(46.4,Vector2.ZERO,120,.066,TAU-.066)
+	inner.reverse()
+	rim.append_array(inner)
+	var eyes := []
+	for s in [-1,1]:
+		var p := Vector2(45,s*6.8)
+		var outlines := Geometry2D.merge_polygons(rim,MeshKit.circle(3.95,p))
+		rim = outlines[0]
+		eyes.append(MeshKit.circle(1.65,p))
+	var basis := Basis(Vector3.UP,Vector3.BACK,Vector3.RIGHT)
+	return MeshKit.merge([[BlockHead._drilled(rim,eyes,2.45),
+		Transform3D(basis,(compressor_center()-Vector3.RIGHT*19.65)*MeshKit.MM)]])
 
 
 static func _duct_basis(axis: Vector3) -> Basis:
@@ -200,25 +215,6 @@ static func _surge_outline(scale: float) -> PackedVector2Array:
 	for i in outline.size():
 		outline[i] *= scale
 	return outline
-
-
-static func _surge_casting() -> ArrayMesh:
-	var basis := InductionParts._basis_along(SURGE_NORMAL)
-	var outline := _surge_outline(1.0)
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var previous := PackedVector3Array()
-	for section in [Vector2(0.75, -30), Vector2(0.83, -19), Vector2(0.98, -8), Vector2(1.03, -3), Vector2(1.02, 0)]:
-		var ring := PackedVector3Array()
-		for p in outline:
-			var q: Vector2 = p * section.x
-			ring.append((SURGE_SEAT + basis * Vector3(q.x, q.y, section.y)) * MeshKit.MM)
-		for i in previous.size():
-			var next := (i + 1) % ring.size()
-			for vertex in [previous[i], ring[i], ring[next], previous[i], ring[next], previous[next]]:
-				surface.add_vertex(vertex)
-		previous = ring
-	return MeshKit._finish(surface)
 
 
 ## Owner turbo closeup and 2003 FSM Fig. 9. The cover is one rounded triangular
@@ -258,7 +254,13 @@ static func surge_valve_bolts() -> ArrayMesh:
 
 ## Compressor wheel: 6 full + 6 splitter blades swept back at the inducer, flat backplate.
 static func compressor_wheel() -> ArrayMesh:
-	return MeshKit.impeller(S.COMPRESSOR_BLADES / 2, S.COMPRESSOR_WHEEL_EXDUCER * 0.5, 7.5, S.COMPRESSOR_WHEEL_INDUCER * 0.5, 26.0, 4.5, 52.0, true)
+	var wheel := MeshKit.impeller(S.COMPRESSOR_BLADES / 2, S.COMPRESSOR_WHEEL_EXDUCER * 0.5,
+		7.5, S.COMPRESSOR_WHEEL_INDUCER * 0.5, 26.0, 4.5, 52.0, true)
+	var parts := [[wheel,Transform3D.IDENTITY]]
+	_piece(parts,Vector3.UP*26.7,Vector3.UP,6.6,1.8,36)
+	_piece(parts,Vector3.UP*29.6,Vector3.UP,5.8,4.7,6)
+	_piece(parts,Vector3.UP*32.1,Vector3.UP,3.15,1.3,32)
+	return MeshKit.merge(parts)
 
 
 ## Turbine wheel (TD04LR reverse rotation): nine blades, radial at the 47.2 mm inlet rim and
@@ -336,10 +338,27 @@ static func wastegate_lever() -> ArrayMesh:
 
 static func wastegate_actuator() -> ArrayMesh:
 	var parts := []
-	# two pressed-steel halves crimped together, axis X, rod side facing inboard (-X)
-	var can := PackedVector2Array([Vector2(3.6, -22.0), Vector2(26.0, -22.0), Vector2(31.0, -16.0), Vector2(32.0, -4.0), Vector2(35.0, -2.0), Vector2(35.0, 2.0), Vector2(32.0, 4.0), Vector2(30.0, 14.0), Vector2(22.0, 20.0), Vector2(0, 20.0)])
-	parts.append([MeshKit.lathe(can, 36), Transform3D(axis_basis(0.0), ACTUATOR * MeshKit.MM)])
-	parts.append([MeshKit.tube(PackedVector3Array([ACTUATOR + Vector3(22.0, 8.0, 12.0), ACTUATOR + Vector3(34.0, 10.0, 16.0)]), 2.6, 8, true), Transform3D.IDENTITY])
+	# Stock stamped actuator (installed TD04LR and refs/27/01,05,08).
+	# The centre is a die impression. The pressure nipple leaves an
+	# offset raised land and points obliquely away from the scroll.
+	var can := PackedVector2Array([Vector2(3.6,-22),Vector2(23,-22),Vector2(25.2,-21.7),
+		Vector2(27.5,-20.6),Vector2(29.5,-18.8),Vector2(30.6,-16.4),Vector2(31,-14),
+		Vector2(31.5,-4),Vector2(32.3,-3),Vector2(34.1,-2.8),Vector2(35,-2),
+		Vector2(35,1),Vector2(34.7,2.2),Vector2(33.8,2.9),Vector2(32.4,3.1),
+		Vector2(31.8,3.6),Vector2(31.6,5),Vector2(31.2,13.6),Vector2(30.8,15.5),
+		Vector2(29.9,17.5),Vector2(28.6,18.9),Vector2(26.8,19.9),Vector2(24.8,20.3),
+		Vector2(10,20.5),Vector2(8.5,20.3),Vector2(6.4,18.6),Vector2(5,18.2),Vector2(0,18.2)])
+	var xf := Transform3D(axis_basis(0),ACTUATOR*MeshKit.MM)
+	parts.append([MeshKit.lathe(can,96),xf])
+	var hem := MeshKit.circle(.72,Vector2(34.84,-1.4),10)
+	hem.append(hem[0])
+	parts.append([MeshKit.lathe(hem,96),xf])
+	var base := ACTUATOR+Vector3(19.65,16,-8)
+	var exit := Vector3(.59,.78,-.21).normalized()
+	var spigot := PackedVector2Array([Vector2(1.5,-3),Vector2(4.9,-3),Vector2(4.7,2),
+		Vector2(3.8,3.5),Vector2(2.95,5),Vector2(2.95,20),Vector2(3.55,20.6),
+		Vector2(3.55,21.5),Vector2(2.9,23),Vector2(1.5,23),Vector2(1.5,-3)])
+	parts.append([MeshKit.lathe(spigot,32),Transform3D(_duct_basis(exit),base*MeshKit.MM)])
 	# Bent bracket carries the can on the head side, separate from the surge cover.
 	var bracket := PackedVector3Array([WG_GLAND+Vector3.BACK*9,WG_GLAND+Vector3.BACK*24,ACTUATOR_BRACKET])
 	parts.append([MeshKit.sweep(bracket, 3, 13, 4, 16, true, null, Vector3.RIGHT), Transform3D.IDENTITY])
@@ -632,11 +651,15 @@ static func plumbing() -> Dictionary:
 	_piece(hardware,Vector3(172,411,129),Vector3.RIGHT,8.1,13)
 	# The heater branch follows the flywheel end down to the inlet plumbing.
 	var join := PackedVector3Array([Vector3(207,411,129),Vector3(221,411,129)])
-	MeshKit.append_bend(join,Vector3(254,411,129),Vector3(249,389,100),Vector3(249,374,78))
-	join.append(Vector3(249,365,65))
-	hoses.append([MeshKit.tube(join,9,20,false),Transform3D.IDENTITY])
+	# FSM Fig. 22. Short clamped elbow to a formed heater tube. Keep
+	# the straight leg level across the end of the head, outside the plugs.
+	MeshKit.append_bend(join,Vector3(244,411,129),Vector3(244,387,129),Vector3(244,366,129))
+	join.append(Vector3(244,348,129))
+	hoses.append([MeshKit.tube(join,9,24,false),Transform3D.IDENTITY])
 	var heater := PackedVector3Array([join[-2],join[-1]])
-	MeshKit.append_bend(heater,Vector3(249,332,17),Vector3(249,283,-96),Vector3(224,238,-110))
+	MeshKit.append_bend(heater,Vector3(244,320,129),Vector3(244,304,121),Vector3(244,304,96))
+	heater.append(Vector3(244,304,-78))
+	MeshKit.append_bend(heater,Vector3(244,304,-104),Vector3(238,263,-104),Vector3(224,238,-110))
 	MeshKit.append_bend(heater,Vector3(202,198,-122),Vector3(162,202,-119),Vector3(126,193,-119))
 	MeshKit.append_bend(heater,Vector3(54,175,-119),Vector3(-24,176,-110),Vector3(-44,132,-108))
 	MeshKit.append_bend(heater,Vector3(-63,90,-106),Vector3(-86,95,-116),BlockHead.HEATER_JUNCTION)
@@ -662,7 +685,7 @@ static func plumbing() -> Dictionary:
 		var r := 12.1 if path == hose else 9.0
 		for end in [0,-1]:
 			var axis: Vector3 = (path[1 if end == 0 else -2]-path[end]).normalized()
-			hardware.append([BlockHead._hose_clamp(path[end]+axis*6,axis,r,Vector3.UP),Transform3D.IDENTITY])
+			hardware.append([BlockHead._hose_clamp(path[end]+axis*6,axis,r,Vector3.RIGHT if absf(axis.y)>.9 else Vector3.UP),Transform3D.IDENTITY])
 	return {"TurboOilSupply":MeshKit.merge(feed),"TurboDrainTube":MeshKit.merge(drain),
 		"TurboWaterSupply":MeshKit.merge(supply),"TurboWaterReturn":MeshKit.merge(ret),
 		"TurboUnions":MeshKit.merge(unions),"TurboLineFittings":MeshKit.merge(hardware),

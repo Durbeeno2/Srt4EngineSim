@@ -29,7 +29,17 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 
 - **Windows** — Close the wallpaper first. Keep the entire extracted folder in a writable location. The helper stages the update, replaces the program files and restarts the simulator.
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
-- **Coming from v0.1** — Download v0.2 manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
+- **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
+
+## Inside the TD04LR
+
+Move **Exploded view** to the end of its travel and orbit to the transmission side. The compressor cover slides away from the wheel. The split ring sits between the cover and the cartridge, with the oil and coolant lines still attached to the center housing.
+
+| Assembled compressor and wastegate actuator | Cover, snap ring and center assembly |
+| --- | --- |
+| ![Cold side with brass fittings and the actuator beside the inlet](docs/images/compressor.png) | ![Separated compressor cover, circlip, wheel and connected lines](docs/images/cartridge.png) |
+
+[See the v0.3 geometry changes and fit checks](docs/MODEL.md#checking-the-manifold-and-turbo)
 
 ## A tour in three moves
 

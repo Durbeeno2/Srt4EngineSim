@@ -7,20 +7,7 @@ const SHELL := preload("res://assets/turbofold.res")
 
 static func build() -> ArrayMesh:
 	var mesh := SHELL.duplicate() as ArrayMesh
-	var parts := []
-	for c in 4:
-		# The bolt ears reverse at the centre of the manifold.
-		var side := 1 if c >= 2 else -1
-		var ear := Vector2(30*side,25)
-		var outline := Geometry2D.convex_hull(MeshKit.rounded_rect(58,43,10)
-			+ MeshKit.circle(10,ear) + MeshKit.circle(10,-ear))
-		outline.remove_at(outline.size()-1)
-		var port := PackedVector2Array()
-		for i in BlockHead.PORT_SECTIONS:
-			port.append(BlockHead._port_offset(TAU*i/BlockHead.PORT_SECTIONS,Vector2(20,15)))
-		var pad := BlockHead._drilled(outline,[port,MeshKit.circle(5.5,ear),MeshKit.circle(5.5,-ear)],11)
-		var centre := Vector3(RotatingParts.cyl_x(c),TurboParts.PORT_Y,TurboParts.FLANGE_Z+5.5)
-		parts.append([pad,Transform3D(Basis(),centre*MeshKit.MM)])
+	var parts := BlockHead.manifold_pads(false,false)
 	# Stepped cartridge pilot. The heat shield registers on the outer shoulder.
 	var pilot := PackedVector2Array([Vector2(26.1,6),Vector2(39,6),Vector2(39,9),
 		Vector2(42,10),Vector2(42,11),Vector2(31,11),Vector2(31,9),

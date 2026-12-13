@@ -14,7 +14,7 @@ const FEED_Y := 290.0 + RAIL_HEIGHT * AXIS.y
 const FEED_Z := -146.0 + RAIL_HEIGHT * AXIS.z
 const FLAT := Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
 const SOCKET_ANGLE := -56.0
-const MAP_PLUG_AXIS := Vector3(0,0.34202014,0.93969262)
+const MAP_PLUG_AXIS := Vector3.UP
 
 
 static func tip(c: int) -> Vector3:
@@ -201,7 +201,7 @@ static func map_parts() -> Dictionary:
 		screws.append(turn([[0,-10],[2.18,-10],[2.18,6.8],[4.83,6.8],[4.83,8],[0,8]],c))
 		screws.append(turn([[0,8],[4.1,8],[4.1,11],[3.6,11.5],[0,11.5]],c,Basis.IDENTITY,6))
 		body.append(plate(1.4,6.2,0.5,11,Vector3(11.5*s,11.9,6.8),FLAT))
-	var base := Vector3(0,13,12)
+	var base := Vector3(0,20.3,0)
 	var b := aim(MAP_PLUG_AXIS)
 	socket(body,pins,base,b,3)
 	var result := plug(base,b,3)
@@ -241,7 +241,7 @@ static func rail() -> ArrayMesh:
 	for x in [-110.0,110.0]:
 		var p:Vector3 = beam+Vector3.RIGHT*x
 		parts.append(plate(19,4.4,2.0,17,p+Vector3(0,7.1,6)))
-		parts.append(turn([[0,9],[5,9],[5,9.65],[3.5,9.65],[3.5,24],[2.75,25],[0,25]],p))
+		parts.append(turn([[0,9],[5,9],[5,9.65],[3.5,9.65],[3.5,13],[2.75,14],[0,14]],p))
 	return K.merge(parts)
 
 

@@ -22,7 +22,8 @@ const HEAD_HALF_WIDTH := (BLOCK_W + 30.0) * 0.5
 const ROCKER_WELL_Y := S.DECK_HEIGHT + 59.0
 const ROOF_RIDGE_Y := Valvetrain.SEAT_Y + 7.2
 const PLUG_TIP_Y := ROOF_RIDGE_Y
-const PORT_SECTIONS := 32
+const PORT_SECTIONS := 40
+const EXHAUST_HALF := Vector2(24,12.5)
 
 
 const FLAT := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
@@ -611,7 +612,6 @@ static func _cam_box(parts: Array, st: SurfaceTool, side: float) -> void:
 		section[i].x *= -side
 	parts.append([MeshKit.extrude(section,426),Transform3D(RotatingParts.yz_plane(),Vector3.ZERO)])
 	var front: bool = side < 0
-	var z := InductionParts.HEAD_FACE_Z if front else TurboParts.FLANGE_Z
 	var y := InductionParts.PORT_Y if front else TurboParts.PORT_Y
 	if front:
 		for incline in [-1.0,1.0]:
@@ -632,14 +632,19 @@ static func _cam_box(parts: Array, st: SurfaceTool, side: float) -> void:
 			MeshKit.sweep(PackedVector3Array([Vector3(cx+dx,246,side*89),Vector3(cx+dx,254,side*90),
 				Vector3(cx+dx,y-15,side*97)]),PackedFloat32Array([1,2.5,4]),
 				PackedFloat32Array([2,5,13]),3,12,true,st,Vector3.BACK)
+	# Machine the last 10 mm from the same template as the removable
+	# part. Blind holes end against the casting behind this land.
+	parts.append_array(manifold_pads(front,true))
+	# Support the bolt ears back to the casting and close the bottom
+	# of each threaded recess instead of leaving daylight behind it.
+	var bore_z := InductionParts.HEAD_FACE_Z if front else TurboParts.FLANGE_Z
+	for pt in mount_pattern(front):
+		var center := Vector3(pt.x,y+pt.y,bore_z-side*10)
+		var boss := PackedVector2Array([Vector2(0,-17),Vector2(4,-17),Vector2(4,0),
+			Vector2(8.4,0),Vector2(9,-3),Vector2(9.6,-20),Vector2(0,-23)])
+		parts.append([MeshKit.lathe(boss,28),Transform3D(Basis(Vector3.RIGHT,side*PI/2),center*MeshKit.MM)])
 	for j in 3:
 		var x := (j-1)*S.BORE_SPACING
-		var s := -1 if j == 1 else 1
-		if not front: s = -s
-		var depth := absf(z)-PORT_WALL
-		var cut := _at(MeshKit.rounded_rect(22,28,3),Vector2(0,4*s))
-		var pad := _drilled(MeshKit.rounded_rect(45,46,3),[cut, MeshKit.circle(3.3,Vector2(0,-16*s),16)],depth)
-		parts.append([pad,Transform3D(Basis(), Vector3(x,y,z-side*depth*0.5)*MeshKit.MM)])
 		MeshKit.sweep(PackedVector3Array([Vector3(x,245,side*88),Vector3(x,254,side*94),Vector3(x,y-18,side*100)]),
 			8,9,3,12,true,st,Vector3.BACK)
 	for x in [-172,0,172]:
@@ -867,18 +872,18 @@ static func oil_cap_badge() -> ArrayMesh:
 ## Owner's bare factory cover photos: compact, extended lettering on the flat front deck.
 static func cam_cover_text(line: int) -> Dictionary:
 	var mesh := TextMesh.new()
-	mesh.font = preload("res://assets/fonts/ChakraPetch-Bold.ttf")
+	mesh.font = preload("res://assets/fonts/Michroma-Regular.ttf")
 	mesh.text = "2.4L TURBO" if line == 0 else "16 VALVE TWIN CAM"
 	mesh.font_size = 128
 	mesh.pixel_size = MeshKit.MM
-	mesh.depth = 0.0014
+	mesh.depth = 0.0025
 	mesh.curve_step = 2.0
 	var box := mesh.get_aabb()
 	var center := box.get_center()
-	var height := (17.5 if line == 0 else 10.0) * MeshKit.MM
-	var width := (254.0 if line == 0 else 236.0) * MeshKit.MM
+	var height := (15.8 if line == 0 else 9.6) * MeshKit.MM
+	var width := (237.0 if line == 0 else 218.0) * MeshKit.MM
 	var basis := Basis(Vector3.RIGHT * (width / box.size.x), Vector3.BACK * (height / box.size.y), Vector3.UP)
-	var anchor := Vector3(4.0, HEAD_TOP + COVER_FRONT + 0.4, -56.0 if line == 0 else -75.5)
+	var anchor := Vector3(-7.0, HEAD_TOP + COVER_FRONT + 0.9, -55.5 if line == 0 else -72.2)
 	return {"mesh": mesh, "xf": Transform3D(basis, anchor * MeshKit.MM - basis * Vector3(center.x, center.y, 0))}
 
 
@@ -1349,13 +1354,70 @@ static func _port_offset(angle: float, half_size: Vector2) -> Vector2:
 	return Vector2(signf(p.x) * sqrt(absf(p.x)), signf(p.y) * sqrt(absf(p.y))) * half_size
 
 
-## Walls of one recessed duct. Its two branches share the same divider edge
-## at the fork and end at the throats of the two angled valve seats.
+## Modern Performance Neon SRT-4 gasket comparison and bare 49377-00240
+## manifold. XY offsets are scaled from the 96 mm pitch, not drill templates.
+## One five-hole intake rail and four individually machined exhaust pads.
+static func mount_pattern(intake: bool) -> Array:
+	if intake:
+		return [Vector2(-182,30),Vector2(-96,-17),Vector2(0,21),Vector2(96,-17),Vector2(182,30)]
+	return [Vector2(-178,28),Vector2(-110,28),Vector2(-178,-22),
+		Vector2(-14,28),Vector2(-81,-22),Vector2(14,28),Vector2(81,-22),
+		Vector2(110,28),Vector2(178,28),Vector2(178,-22)]
+
+
+static func port_section(intake: bool, angle: float) -> Vector2:
+	if not intake: return _port_offset(angle,EXHAUST_HALF)
+	var v := Vector2.from_angle(angle)
+	var p := Vector2(signf(v.x)*pow(absf(v.x),0.8)*22,signf(v.y)*pow(absf(v.y),0.8)*17)
+	if p.y>0: p.y += 2.6*(1.0-smoothstep(0,6,absf(p.x)))
+	return p
+
+
+static func manifold_pads(intake: bool, head: bool) -> Array:
+	var side := -1.0 if intake else 1.0
+	var z := InductionParts.HEAD_FACE_Z if intake else TurboParts.FLANGE_Z
+	var y := InductionParts.PORT_Y if intake else TurboParts.PORT_Y
+	var thick := 10.0 if head else (12.0 if intake else 11.0)
+	var xf := Transform3D(Basis(),Vector3(0,y,z+(-side if head else side)*thick*.5)*MeshKit.MM)
+	var parts := []
+	var holes := []
+	for c in 4:
+		var cx := RotatingParts.cyl_x(c)
+		var port := PackedVector2Array()
+		for i in PORT_SECTIONS:
+			port.append(Vector2(cx,0)+port_section(intake,PI*.5-TAU*i/PORT_SECTIONS))
+		holes.append(port)
+		if intake: continue
+		var outline := _at(MeshKit.rounded_rect(68,40,9),Vector2(cx,0))
+		for pt in mount_pattern(false):
+			if absf(pt.x-cx)>42: continue
+			# A short drafted neck under each ear preserves the scallops.
+			var neck := Vector2(pt.x+signf(cx-pt.x)*4,signf(pt.y)*9)
+			var ear := Geometry2D.convex_hull(MeshKit.circle(10.4,pt)+MeshKit.circle(12,neck))
+			ear.resize(ear.size()-1)
+			outline = Geometry2D.merge_polygons(outline,ear)[0]
+			holes.append(MeshKit.circle(4 if head else 5.2,pt))
+		parts.append([_drilled(outline,holes,thick),xf])
+		holes=[]
+	if intake:
+		var edge := PackedVector2Array([Vector2(-154,-26),Vector2(154,-26),
+			Vector2(164,-24),Vector2(171,-18),Vector2(174,-9),Vector2(175,9),
+			Vector2(178,16),Vector2(189,25),Vector2(191,31),Vector2(189,36),
+			Vector2(183,39),Vector2(177,38),Vector2(165,30),Vector2(153,28),
+			Vector2(-153,28),Vector2(-165,30),Vector2(-177,38),Vector2(-183,39),
+			Vector2(-189,36),Vector2(-191,31),Vector2(-189,25),Vector2(-178,16),
+			Vector2(-175,9),Vector2(-174,-9),Vector2(-171,-18),Vector2(-164,-24)])
+		for pt in mount_pattern(true): holes.append(MeshKit.circle(3.8 if head else 4.6,pt))
+		parts.append([_drilled(edge,holes,thick),xf])
+	return parts
+
+
+## Walls of one recessed duct, behind the common machined port land.
 static func _head_port(st: SurfaceTool, c: int, cx: float, intake: bool) -> void:
 	var sz := -1.0 if intake else 1.0
 	var face_y := InductionParts.PORT_Y if intake else TurboParts.PORT_Y
-	var face_z := InductionParts.HEAD_FACE_Z if intake else TurboParts.FLANGE_Z
-	var half_size := Vector2(22.0, 17.0) if intake else Vector2(20.0, 15.0)
+	var face_z := (InductionParts.HEAD_FACE_Z if intake else TurboParts.FLANGE_Z) - sz*10
+	var half_size := Vector2(22.0, 17.0) if intake else EXHAUST_HALF
 	var side_z := sz * PORT_WALL
 	var edge_y := 316.0
 	var first_x := -BLOCK_LEN * 0.5 - cx if c == 0 else -S.BORE_SPACING * 0.5
@@ -1381,19 +1443,13 @@ static func _head_port(st: SurfaceTool, c: int, cx: float, intake: bool) -> void
 	var fork_y := S.DECK_HEIGHT + 39.0
 	for i in PORT_SECTIONS:
 		var a := PI * 0.5 - TAU * i / PORT_SECTIONS
-		var p := _port_offset(a, half_size)
-		if intake:
-			var v := Vector2.from_angle(a)
-			p = Vector2(signf(v.x)*pow(absf(v.x),0.8),signf(v.y)*pow(absf(v.y),0.8))*half_size
-			if p.y > 0:
-				p.y += 2.6 * (1.0-smoothstep(0,6,absf(p.x)))
+		var p := port_section(intake,a)
 		var outside := _port_offset(a, half_size + Vector2(10.0, 6.0))
 		face.append(Vector3(cx + p.x, face_y + p.y, face_z))
 		pad.append(Vector3(cx + outside.x, face_y + outside.y, face_z))
 		pad_root.append(Vector3(cx + outside.x, face_y + outside.y, side_z))
 		fork.append(Vector3(cx + p.x * 0.86, fork_y + p.y * 0.78, sz * 60.0))
 	_strip(st, pad, pad_root)
-	_strip(st, face, pad)
 	st.set_smooth_group(0)
 	_strip(st, fork, face)
 	var axis := Valvetrain.valve_dir(intake)
@@ -1700,31 +1756,44 @@ static func _hose_clamp(center: Vector3, axis: Vector3, radius: float, clock: Ve
 		[screw, Transform3D(Basis(Quaternion(Vector3.UP, cross)), (center + radial * (radius + 4.2) + cross * 2.5) * MeshKit.MM)]])
 
 
-## Black plastic "SRT-4" cover over the fuel rail and runner necks (factory dress-up cover):
-## a long shallow shell with a sloped front and a raised top panel for the badge.
-## Shallow folded shield from refs/00-engine-bay/01.jpg, with a rounded
-## leading lip and open underside above the fuel rail.
+## Stock Neon shield, loose cover and installed engine views. The raised
+## strip follows a shallow rake. A scallop clears the oil indicator below.
 static func rail_cover() -> ArrayMesh:
-	var sec := PackedVector2Array([Vector2(-207,-9.6), Vector2(-211,-6.5),
-		Vector2(-209,0), Vector2(-200,12), Vector2(-184,21),
-		Vector2(-150,28), Vector2(-136,27), Vector2(-132,19),
-		Vector2(-135,18), Vector2(-139,24), Vector2(-150,24),
-		Vector2(-183,17), Vector2(-198,9), Vector2(-205,-1),
-		Vector2(-207,-7.5), Vector2(-204,-9.6)])
-	var along_x := Basis(Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0))
-	var shield := MeshKit.merge([[MeshKit.extrude(sec, 342.0),
-		Transform3D(along_x, Vector3(-2, HEAD_TOP - 53, 0) * MeshKit.MM)]])
-	var holes := []
-	for x in [-110,110]:
-		holes.append([Vector3(x,350,InductionParts.Fuel.FEED_Z),Vector3.UP,4.95,-12.0,22.0])
-	return InductionParts.Fuel.port_shell(shield,holes)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var prev := PackedVector3Array()
+	var stations := PackedFloat32Array([-174,-173,-171,-166,-32])
+	for i in 25: stations.append(-27*cos(PI*i/24))
+	stations.append_array(PackedFloat32Array([32,166,171,173,174]))
+	for x in stations:
+		var cut := 19*sqrt(maxf(0,1-(x/27)**2))
+		var roll := 3*smoothstep(170,174,absf(x))
+		var yz := PackedVector2Array([
+			Vector2(-132,352),Vector2(-132,361),Vector2(-133,364),Vector2(-137,366),
+			Vector2(-141,366),Vector2(-143,368),Vector2(-145,369),Vector2(-184,363),
+			Vector2(-186,362),Vector2(-187,359),Vector2(-195,356),Vector2(-201,352),
+			Vector2(-205,347),Vector2(-208,340),Vector2(-209,331+cut*.42),
+			Vector2(-209,316+cut),Vector2(-208,314+cut),Vector2(-205,314+cut),
+			Vector2(-205,331+cut*.42),Vector2(-204,340),Vector2(-201,346),Vector2(-194,352),
+			Vector2(-183,356),Vector2(-181,359),Vector2(-146,365),Vector2(-140,362),
+			Vector2(-136,360),Vector2(-136,352)])
+		var sec := PackedVector3Array()
+		for q in yz: sec.append(Vector3(x,q.y-roll,q.x))
+		st.set_smooth_group(0)
+		if not prev.is_empty(): _strip(st,prev,sec)
+		if absf(x)==174:
+			st.set_smooth_group(-1)
+			var ids := Geometry2D.triangulate_polygon(yz)
+			if x<0: ids.reverse()
+			for id in ids: st.add_vertex(sec[id]*MeshKit.MM)
+		prev=sec
+	return MeshKit._finish(st)
 
 
-## Badge follows the sloped face of the factory cover.
 static func rail_cover_text_xf() -> Transform3D:
-	var phi := atan2(7.0, 34.0)
+	var phi := atan2(6,39)
 	var b := Basis(Vector3.RIGHT, Vector3(0,sin(phi),cos(phi)), Vector3(0,cos(phi),-sin(phi)))
-	return Transform3D(b, Vector3(-6, HEAD_TOP - 27, -169))
+	return Transform3D(b, Vector3(0,366.6,-164.5))
 
 
 const DIPSTICK_TOP := Vector3(0.0, HEAD_TOP - 104.0, -196.0)

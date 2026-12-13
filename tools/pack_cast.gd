@@ -3,7 +3,7 @@ extends SceneTree
 func _initialize():
 	var args := OS.get_cmdline_user_args()
 	var item := args[0] if not args.is_empty() else "cast"
-	assert(item in ["cast", "waterbox", "filler", "jackets", "throttle", "skirt", "beam"])
+	assert(item in ["cast", "waterbox", "filler", "jackets", "throttle", "skirt", "beam", "compressor"])
 	var target := "turbofold" if item == "cast" else item
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

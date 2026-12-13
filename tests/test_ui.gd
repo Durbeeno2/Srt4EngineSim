@@ -704,6 +704,98 @@ func _check_flywheel_clearance(model: EngineModel) -> void:
 	_ok("flywheel_charge_clearance", clearance > 0.008, "minimum radial gap near the rotating assembly: %.1f mm" % (clearance / MeshKit.MM))
 
 
+func _check_manifold_registers(model: EngineModel) -> void:
+	var head := (model.find_child("Head",true,false) as MeshInstance3D).mesh.get_faces()
+	for intake in [true,false]:
+		var label := "Intake" if intake else "Exhaust"
+		var mesh := (model.find_child(label+"Manifold",true,false) as MeshInstance3D).mesh
+		var cast := mesh.get_faces()
+		var normal := Vector3.FORWARD if intake else Vector3.BACK
+		var y := InductionParts.PORT_Y if intake else TurboParts.PORT_Y
+		var z := InductionParts.HEAD_FACE_Z if intake else TurboParts.FLANGE_Z
+		var passed := 0
+		for pt in BlockHead.mount_pattern(intake):
+			var p := Vector3(pt.x,y+pt.y,z)
+			if _mesh_blocks(head,p+normal,p-normal*9): continue
+			if _mesh_blocks(cast,p-normal,p+normal*14): continue
+			var material := p-Vector3.UP*6
+			if not _mesh_blocks(head,material+normal,material-normal*3): continue
+			if not _mesh_blocks(cast,material-normal,material+normal*3): continue
+			passed+=1
+		_ok(label+"_mounts",passed==(5 if intake else 10),"%d mounting holes with metal on both sides"%passed)
+		var open := 0
+		for c in 4:
+			for dx in [-16,0,16]:
+				var p := Vector3(RotatingParts.cyl_x(c)+dx,y,z)
+				if _mesh_blocks(head,p+normal,p-normal*12): continue
+				if not _mesh_blocks(cast,p-normal,p+normal*17): open+=1
+		_ok(label+"_mouths",open==12,"%d of 12 probes through the assembled joint"%open)
+
+
+func _check_cold_side(model: EngineModel) -> void:
+	var rail := model.find_child("FuelRail",true,false) as MeshInstance3D
+	var shield := model.find_child("RailCover",true,false) as MeshInstance3D
+	var closed := true
+	for x in [-110,110]:
+		var p := Vector3(x,359,InductionParts.Fuel.FEED_Z)
+		closed = closed and _mesh_blocks(shield.mesh.get_faces(),p,p+Vector3.UP*20)
+		closed = closed and not _mesh_blocks(rail.mesh.get_faces(),p,p+Vector3.UP*20)
+	_ok("shield_surface",closed,"no protruding studs at the old mounting holes")
+	var duct := InductionParts.inlet_pipe_path()
+	var gap := INF
+	var hose := InductionParts.breather_path()
+	for j in range(1,hose.size()):
+		for i in range(1,duct.size()):
+			var near := Geometry3D.get_closest_points_between_segments(hose[j-1],hose[j],duct[i-1],duct[i])
+			gap = minf(gap,near[0].distance_to(near[1])-38.5-9.9)
+	print("Breather clearance to inlet envelope (mm) = %.3f"%gap)
+	_ok("breather_clearance",gap>0,"%.2f mm to the conservative duct envelope"%gap)
+	var nipple := InductionParts.BREATHER_NIPPLE
+	var box := model.find_child("Airbox",true,false) as MeshInstance3D
+	_ok("breather_takeoff",not _mesh_blocks(box.mesh.get_faces(),nipple+Vector3.BACK,nipple+Vector3.FORWARD*35),
+		"hollow hose tail opens through the airbox neck")
+	var scroll := model.find_child("CompressorHousing",true,false) as MeshInstance3D
+	var centre := TurboParts.compressor_center()
+	var faces := scroll.mesh.get_faces()
+	var exit := TurboParts.COMPRESSOR_OUTLET_LIP
+	var axis := TurboParts.COMPRESSOR_OUTLET_AXIS
+	var clear := not _mesh_blocks(faces,exit+axis,exit-axis*51)
+	for off in [Vector3.ZERO,Vector3.UP*21,Vector3.DOWN*21,Vector3.BACK*21,Vector3.FORWARD*21]:
+		var a:Vector3 = centre+off
+		clear = clear and not _mesh_blocks(faces,a+Vector3.RIGHT*64,a-Vector3.RIGHT*27)
+	_ok("compressor_passages",clear,"open discharge and unobstructed wheel bore")
+	var ring := model.find_child("CompressorSnapRing",true,false) as MeshInstance3D
+	var core := model.find_child("CHRA",true,false) as MeshInstance3D
+	var rod := model.find_child("WastegateRod",true,false) as Node3D
+	var rel := rod.position-scroll.position
+	var rigid := true
+	var stack := true
+	var state := EngineState.new()
+	for step in [0,.2,.4,.55,.7,.9,1,.6,0]:
+		model.set_exploded(step)
+		rigid = rigid and (rod.position-scroll.position).is_equal_approx(rel)
+		model.apply_state(state)
+		rel = rod.position-scroll.position
+		for key in ["SurgeValve","BoostFittings","CompressorPlate","WastegateActuator"]:
+			var part := model.find_child(key,true,false) as Node3D
+			rigid = rigid and part.position.is_equal_approx(scroll.position)
+		for key in ["TurboWaterReturn","TurboWaterSupply","TurboOilSupply","TurboDrainTube","TurboLineHoses"]:
+			var line := model.find_child(key,true,false) as Node3D
+			rigid = rigid and line.global_position.is_equal_approx(core.global_position)
+		if step==1:
+			var a := core.get_aabb().end.x
+			var b := ring.get_aabb().position.x+ring.position.x
+			var c := scroll.get_aabb().position.x+scroll.position.x
+			stack = b-a>.05 and c-b>.08
+			var sensor := model.find_child("MAPSensor",true,false) as Node3D
+			var plug := model.find_child("MAPPlug",true,false) as Node3D
+			_ok("map_up", (plug.position-sensor.position).normalized().dot(Vector3.UP)>.999,
+				"plug withdraws upward from the plenum")
+	_ok("cold_side_stack",stack and ring.position.is_zero_approx() and scroll.position.is_zero_approx(),
+		"separate cartridge, circlip and housing then restore the assembly")
+	_ok("cold_side_groups",rigid,"plumbing follows the cartridge and actuator follows the cold cover")
+
+
 func _check_turbo_joints(model: EngineModel) -> void:
 	var scroll := model.find_child("CompressorHousing", true, false) as MeshInstance3D
 	var hot_cuff := model.find_child("Couplers", true, false) as MeshInstance3D
@@ -1038,6 +1130,8 @@ func _run() -> bool:
 	_check_separation(model)
 	_check_flywheel_clearance(model)
 	_check_turbo_joints(model)
+	_check_cold_side(model)
+	_check_manifold_registers(model)
 
 	var root_ctrl: Control = hud.get_node_or_null("HudRoot") as Control
 	_ok("hud_root_control", root_ctrl != null and root_ctrl.get_class() == "Control",
