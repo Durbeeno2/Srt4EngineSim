@@ -16,9 +16,6 @@ static func newer(tag: String, installed: String) -> bool:
 			if parts[i].length() > 8 or not parts[i].is_valid_int() or str(int(parts[i])) != parts[i] or int(parts[i]) < 0:
 				return false
 			nums[i] = int(parts[i])
-		# The two historical 0.5-series tags omitted the patch separator.
-		if value in ["0.52","0.53"]:
-			nums = [0,5,nums[1]-50]
 		versions.append(nums)
 	for i in 3:
 		if versions[0][i] != versions[1][i]:

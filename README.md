@@ -31,7 +31,7 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
-## New in v0.6
+## New in v0.60
 
 - Operate the clutch and select all five gears, neutral or reverse. Inspect the gearsets, shift forks, synchronizers and Quaife differential.
 - Explore the starter, flywheel cover, engine and transmission mounts, fork inspection window and revised axle housing.
@@ -39,7 +39,7 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - Separate assemblies in 93 inspection views. Tap a part to zoom in.
 - The **Check for updates** button now sits farther from the bottom and right edges.
 
-**Upgrading from v0.52 or v0.53?** Download v0.6 manually once. Those builds read the old version numbers as newer than 0.6.
+Use **Check for updates** on the ignition screen to upgrade in place from v0.52 or v0.53.
 
 The new plumbing and stationary radiator fans show the physical layout. Hose bends and casting contours are estimates.
 
