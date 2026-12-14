@@ -37,6 +37,9 @@ const ACTUATOR := WG_GLAND + Vector3.RIGHT*22
 const ACTUATOR_BRACKET := CENTER + Vector3(COMPRESSOR_OFFSET - 7, 4, -62)
 const SURGE_SEAT := CENTER + Vector3(COMPRESSOR_OFFSET + 7, -53, -41)
 const SURGE_NORMAL := Vector3(0.0, -0.60, -0.80)
+const WG_TAP := ACTUATOR+Vector3(19.65,16,-8)
+const WG_TAP_AXIS := Vector3(.59,.78,-.21)
+const PRESSURE_TAPS := [Vector3(30,4,52),Vector3(30,-49,42)]
 const COMPRESSOR_OUTLET_LIP := CENTER + Vector3(COMPRESSOR_OFFSET, -77.0, 52.0)
 const COMPRESSOR_OUTLET_AXIS := Vector3(0.0, -0.939693, 0.342020)
 const COMPRESSOR_OUTLET_BEAD_R := 27.5
@@ -171,7 +174,7 @@ static func compressor_fittings() -> ArrayMesh:
 		Vector2(3.15,6),Vector2(3.15,12),Vector2(3.85,12.5),Vector2(3.85,13.3),
 		Vector2(3.15,15),Vector2(1.65,15),Vector2(1.65,-3)])
 	var nut := BlockHead._drilled(MeshKit.circle(6.4,Vector2.ZERO,6),[MeshKit.circle(2.1)],5.3)
-	for point in [Vector3(30,4,52),Vector3(30,-49,42)]:
+	for point in PRESSURE_TAPS:
 		var start:Vector3 = compressor_center()+point
 		parts.append([nut,Transform3D(InductionParts._basis_along(Vector3.RIGHT),(start+Vector3.RIGHT*2.5)*MeshKit.MM)])
 		parts.append([MeshKit.lathe(profile,32),Transform3D(axis_basis(0),start*MeshKit.MM)])
@@ -228,8 +231,8 @@ static func surge_valve() -> ArrayMesh:
 		Vector2(23.8, 4.8), Vector2(22.6, 8.8), Vector2(20.4, 11.3),
 		Vector2(16.4, 11.9), Vector2(15.3, 12.8), Vector2(14.6, 16.5), Vector2(12.3, 17.8),
 		Vector2(0, 17.8)])
-	var nipple_axis := (SURGE_NORMAL * 0.34 - flange_basis.y * 0.93).normalized()
-	var nipple_base := SURGE_SEAT + SURGE_NORMAL * 14.0 + flange_basis.x * 5.0 - flange_basis.y * 12.0
+	var nipple_axis := surge_tap_axis()
+	var nipple_base := surge_tap()
 	var nipple_basis := _duct_basis(nipple_axis)
 	var nipple := PackedVector2Array([Vector2(4.0, -2.0), Vector2(4.0, 3.0), Vector2(2.3, 4.0),
 		Vector2(2.3, 13.0), Vector2(2.9, 14.0), Vector2(2.3, 15.0), Vector2(1.1, 15.0)])
@@ -238,6 +241,15 @@ static func surge_valve() -> ArrayMesh:
 		[MeshKit.lathe(profile, 48), Transform3D(basis, SURGE_SEAT * MeshKit.MM)],
 		[MeshKit.lathe(nipple, 16), Transform3D(nipple_basis, nipple_base * MeshKit.MM)],
 	])
+
+
+static func surge_tap() -> Vector3:
+	var face := InductionParts._basis_along(SURGE_NORMAL)
+	return SURGE_SEAT+SURGE_NORMAL*14+face.x*5-face.y*12
+
+
+static func surge_tap_axis() -> Vector3:
+	return (SURGE_NORMAL*.34-InductionParts._basis_along(SURGE_NORMAL).y*.93).normalized()
 
 
 static func surge_valve_bolts() -> ArrayMesh:
@@ -354,8 +366,8 @@ static func wastegate_actuator() -> ArrayMesh:
 	var hem := MeshKit.circle(.72,Vector2(34.84,-1.4),10)
 	hem.append(hem[0])
 	parts.append([MeshKit.lathe(hem,96),xf])
-	var base := ACTUATOR+Vector3(19.65,16,-8)
-	var exit := Vector3(.59,.78,-.21).normalized()
+	var base := WG_TAP
+	var exit := WG_TAP_AXIS.normalized()
 	var spigot := PackedVector2Array([Vector2(1.5,-3),Vector2(4.9,-3),Vector2(4.7,2),
 		Vector2(3.8,3.5),Vector2(2.95,5),Vector2(2.95,20),Vector2(3.55,20.6),
 		Vector2(3.55,21.5),Vector2(2.9,23),Vector2(1.5,23),Vector2(1.5,-3)])

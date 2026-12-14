@@ -26,7 +26,7 @@ const BELT_THICKNESS := 5.0
 static func pulleys() -> Array:
 	return [
 		{"name": "acc_crank", "c": Vector2(0, 0), "r": DAMPER_R, "plane": PLANE_X},
-		{"name": "ac", "c": Vector2(-66, -204), "r": 53.0, "plane": PLANE_X},
+		{"name": "ac", "c": Vector2(-66, -204), "r": 63.5, "plane": PLANE_X},
 		{"name": "ps_pump", "c": Vector2(156, -206), "r": 60.0, "plane": PLANE_X},
 		{"name": "acc_tensioner", "c": Vector2(19, -139), "r": 32.0, "back": true, "plane": PLANE_X},
 	]
@@ -122,7 +122,8 @@ static func groove_section(r: float, width: float, start := 0.0) -> PackedVector
 static func ribbed_pulley(r: float, width := 24.0, smooth := false) -> ArrayMesh:
 	if smooth:
 		return tensioner_roller(r,width)
-	var bore := 8.5 if width==16 else 18.0
+	if width==24: return _clutch_pulley(r)
+	var bore := 8.5
 	var p := PackedVector2Array([Vector2(bore,-2),Vector2(bore+5,-2),Vector2(r-5,0)])
 	p.append_array(groove_section(r,width))
 	p.append_array(PackedVector2Array([Vector2(r-4,width),Vector2(r-7,width-2),
@@ -145,18 +146,48 @@ static func tensioner_roller(r: float, width: float) -> ArrayMesh:
 	return MeshKit.merge(parts)
 
 
+## R&Y GG387, 9360 and 9361 (2004 SRT-4 2.4L). The 130 mm lip
+## surrounds the four grooves. The pulley runs around the fixed field coil.
+static func _clutch_pulley(r: float) -> ArrayMesh:
+	var p := PackedVector2Array([Vector2(18,0),Vector2(25,0),Vector2(26,9),Vector2(49,10),
+		Vector2(49,-20),Vector2(51,-20),Vector2(51,-1),Vector2(58,2),Vector2(64.4,2),
+		Vector2(65,2.6),Vector2(65,3.7)])
+	p.append_array(groove_section(r,16,4))
+	p.append_array(PackedVector2Array([Vector2(65,20.3),Vector2(65,21.4),Vector2(64.4,22),
+		Vector2(61,22),Vector2(60,19),Vector2(57,19),Vector2(57,21),Vector2(18,21),Vector2(18,0)]))
+	return MeshKit.lathe(p,96)
+
+
+## Driven armature, stepped damper ring and three ears. Local +Y is outboard.
 static func clutch_plate() -> ArrayMesh:
-	# Driven hub, raised annular face and the three spring-plate fasteners.
 	var parts := []
-	var p := PackedVector2Array([Vector2(0,16),Vector2(24,16),Vector2(39,20),
-		Vector2(43,23),Vector2(43,26),Vector2(39,27),Vector2(37,25),Vector2(32,25),
-		Vector2(31,28),Vector2(28,28),Vector2(27,24),Vector2(12,24),Vector2(10,28),Vector2(0,28)])
-	parts.append([MeshKit.lathe(p,88),Transform3D.IDENTITY])
+	var p := PackedVector2Array([Vector2(8,15),Vector2(17.8,15),Vector2(17.8,21.6),
+		Vector2(56,21.6),Vector2(57,22.4),Vector2(57,25.5),Vector2(56,26.5),
+		Vector2(40,26.5),Vector2(40,30),Vector2(44,30),Vector2(44,32),Vector2(42,33),
+		Vector2(36,33),Vector2(36,37),Vector2(35,38),Vector2(32,38),Vector2(31,37),
+		Vector2(31,30),Vector2(13,30),Vector2(11,29),Vector2(11,28),Vector2(8,28),Vector2(8,15)])
+	parts.append([MeshKit.lathe(p,96),Transform3D.IDENTITY])
+	var plate := MeshKit.circle(46,Vector2.ZERO,84)
+	for i in 3:
+		plate.append_array(MeshKit.circle(5.7,Vector2.from_angle(TAU*i/3)*49,18))
+	plate = Geometry2D.convex_hull(plate)
+	plate.resize(plate.size()-1)
+	var rim := BlockHead._drilled(plate,[MeshKit.circle(39,Vector2.ZERO,80)],2.6)
+	parts.append([rim,Transform3D(Basis(Vector3.RIGHT,PI/2),Vector3.UP*.0277)])
+	return MeshKit.merge(parts)
+
+
+static func clutch_hardware() -> ArrayMesh:
+	var parts := []
+	var rivet := MeshKit.lathe(PackedVector2Array([Vector2(0,0),Vector2(4,0),
+		Vector2(4,1.1),Vector2(3.5,1.7),Vector2(0,2)]),20)
 	for i in 3:
 		var a := i*TAU/3
-		parts.append([MeshKit.lathe(RotatingParts._cyl_profile(4,4),18),
-			Transform3D(Basis(),Vector3(20*cos(a),25.5,20*sin(a))*MeshKit.MM)])
-	parts.append([MeshKit.lathe(RotatingParts._cyl_profile(7,6),6,false),Transform3D(Basis(),Vector3.UP*31*MeshKit.MM)])
+		parts.append([rivet,Transform3D(Basis(),Vector3(49*cos(a),29,49*sin(a))*MeshKit.MM)])
+		a += 0.53
+		parts.append([rivet,Transform3D(Basis(),Vector3(21*cos(a),30,21*sin(a))*MeshKit.MM)])
+	parts.append([MeshKit.lathe(RotatingParts._cyl_profile(10,1.6),24),Transform3D(Basis(),Vector3.UP*.0288)])
+	parts.append([MeshKit.lathe(RotatingParts._cyl_profile(7,6),6,false),Transform3D(Basis(),Vector3.UP*.0326)])
 	return MeshKit.merge(parts)
 
 
@@ -403,42 +434,206 @@ static func _generator_mount(gen: Vector3, alu: Array, steel: Array) -> ArrayMes
 	return MeshKit.merge(cast)
 
 
-## Static bodies: generator (with heat shield, pivot bracket and adjuster strap), A/C compressor,
-## power-steering pump with reservoir, belt tensioner, and their brackets to the block / head.
-## FSM 8F, Drive Belt Figs. 1/7, refs/19-timing-belt/02 and loose Denso / RY unit photos.
-## The generator mount is kept separate for inspection.
+## Molded receptacle with an open keyed shroud and recessed blade pair.
+## Local +Z is the mating direction. Keep the engine harness unplugged.
+static func _connector(dark: Array, steel: Array, base: Vector3, axes: Basis, w: float, h: float, depth: float) -> void:
+	var outer := MeshKit.rounded_rect(w,h,4,4)
+	var inner := MeshKit.rounded_rect(w-3.6,h-3.6,2.2,4)
+	dark.append(MeshKit.plate(MeshKit.rounded_rect(w+3,h+3,4,4),5,Transform3D(axes,base+axes.z*2)))
+	dark.append([MeshKit.frame_plate(outer,inner,depth),Transform3D(axes,(base+axes.z*(4+depth/2))*MeshKit.MM)])
+	dark.append([MeshKit.frame_plate(MeshKit.rounded_rect(w+1,h+1,4.5,4),inner,1.5),
+		Transform3D(axes,(base+axes.z*(depth+3.4))*MeshKit.MM)])
+	var catch := PackedVector2Array([Vector2(-3,0),Vector2(-3,2.8),Vector2(0,2.8),Vector2(4,0)])
+	dark.append(MeshKit.plate(catch,6,Transform3D(Basis(axes.z,axes.y,-axes.x),base+axes.z*(depth*.5+4)+axes.y*(h/2-.2))))
+	for side in [-1,1]:
+		var pin: Vector3 = base+axes.x*side*3.2
+		steel.append(MeshKit.plate(MeshKit.rounded_rect(2.5,.95,.35,2),depth-3,Transform3D(axes,pin+axes.z*(depth*.5+2.5))))
+		dark.append(MeshKit.plate(MeshKit.rounded_rect(4.1,2,.4,2),2,Transform3D(axes,pin+axes.z*5)))
+
+
+## Local +X is inboard. This stamped fan and the pulley nut rotate with the
+## spindle, behind and ahead of the fixed front bearing support respectively.
+static func generator_rotor() -> ArrayMesh:
+	var parts := []
+	Valvetrain.station(parts,Vector3.ZERO,14,-10,-7)
+	Valvetrain.station(parts,Vector3.ZERO,12,-18,-10,6)
+	Valvetrain.station(parts,Vector3.ZERO,42,26.3,27)
+	var blade := PackedVector2Array([Vector2(20,-3),Vector2(40,3),Vector2(42,5),Vector2(23,0)])
+	for k in 12:
+		var b := Basis(Vector3.RIGHT,k*TAU/12)*RotatingParts.yz_plane()
+		parts.append(MeshKit.plate(blade,5,Transform3D(b,Vector3.RIGHT*24)))
+	return MeshKit.merge(parts)
+
+
+## PL/SRT-4 8F-23/24 Figs. 8,13,14. Denso 56029701AB (11040)
+## front end, open rear bridge, ventilated black rectifier shield, separate
+## B+ stud and field receptacle. Profiles scaled to the existing mounting ears.
+static func _generator(gen: Vector3, alu: Array, steel: Array, dark: Array, copper: Array, locks: Array) -> void:
+	var axis := RotatingParts.y_to_x()
+	var yz := RotatingParts.yz_plane()
+	Valvetrain.station(steel,gen,8.5,-19,24)
+	Valvetrain.station(steel,gen,13,2,7)
+	Valvetrain.station(alu,gen,20,7,26)
+	Valvetrain.station(alu,gen,32,27,106)
+	Valvetrain.station(dark,gen,48,27,103)
+	Valvetrain.station(dark,gen,62.6,49,78)
+	for ring in [[43,54,16,21],[59,63,23,26],[53,64,44,50],[53,64,77,82],[45,61,100,106]]:
+		alu.append([Valvetrain._annulus(ring[0],ring[1],ring[3]-ring[2]),
+			Transform3D(axis,(gen+Vector3.RIGHT*((ring[2]+ring[3])*.5))*MeshKit.MM)])
+	# End turns visible through the cooling slots on both sides of the stator.
+	var coil := MeshKit.tube(PackedVector3Array([Vector3(51,-12,-4),Vector3(53,-4,-4),
+		Vector3(54,0,-2),Vector3(54,1,1),Vector3(53,-2,4),Vector3(51,-12,4)]),2.3,7,false)
+	for k in 30:
+		var a := TAU*k/30
+		var b := Basis(Vector3.RIGHT,a)*Basis(Vector3.UP,Vector3.RIGHT,Vector3.FORWARD)
+		copper.append([coil,Transform3D(b*Basis(Vector3.RIGHT,PI),(gen+Vector3.RIGHT*33)*MeshKit.MM)])
+		copper.append([coil,Transform3D(b,(gen+Vector3.RIGHT*92)*MeshKit.MM)])
+	# The wide radial bridges support the front bearing, finer ribs form the vents.
+	var spoke := PackedVector2Array([Vector2(16,8),Vector2(37,10),Vector2(55,17),
+		Vector2(53,21),Vector2(16,20)])
+	var rib := PackedVector2Array([Vector2(48,16),Vector2(58,18),Vector2(63,25),
+		Vector2(64,45),Vector2(57,45),Vector2(56,28),Vector2(46,21)])
+	var back := PackedVector2Array([Vector2(58,81),Vector2(64,81),Vector2(63,97),
+		Vector2(60,102),Vector2(52,102),Vector2(57,95)])
+	for k in 28:
+		var a := TAU*k/28+.15
+		var b := Basis(Vector3.RIGHT,a)*Basis(Vector3.UP,Vector3.RIGHT,Vector3.FORWARD)
+		alu.append(MeshKit.plate(rib,10 if k%7==0 else 6.3,Transform3D(b,gen)))
+		alu.append(MeshKit.plate(back,5.8,Transform3D(b,gen)))
+		if k%7==0:
+			alu.append(MeshKit.plate(spoke,13,Transform3D(b,gen)))
+			var dowel := gen+b.x*65
+			Valvetrain.station(alu,dowel,5.6,15,45)
+			Valvetrain.station(alu,dowel,5.6,82,102)
+			Valvetrain.station(steel,dowel,2.3,12,104)
+			Valvetrain.station(steel,dowel,4.5,10,15,6)
+			Valvetrain.station(steel,dowel,4.4,102,105,6)
+	# The back shield is a shell with real arcuate openings over the rectifier.
+	var vents := []
+	for radius in [31.0,39.0,47.0]:
+		for k in 9:
+			if k in [4,7] or (k==6 and radius>39): continue
+			var a := TAU*k/9
+			var slot := MeshKit.circle(radius+1.6,Vector2.ZERO,6,a+.086,a+.57)
+			slot.append_array(MeshKit.circle(radius-1.6,Vector2.ZERO,6,a+.57,a+.086))
+			vents.append(slot)
+	Valvetrain.station(steel,gen,52,104,111)
+	dark.append([Valvetrain._annulus(53,56,17),Transform3D(axis,(gen+Vector3.RIGHT*113.5)*MeshKit.MM)])
+	dark.append([BlockHead._drilled(MeshKit.circle(56,Vector2.ZERO,80),vents,2.8),
+		Transform3D(yz,(gen+Vector3.RIGHT*123)*MeshKit.MM)])
+	var bridge := MeshKit.circle(15)
+	for i in 3:
+		var p := Vector2.from_angle(TAU*i/3+0.48)*25
+		bridge.append_array(MeshKit.circle(7,p,14))
+		var seat := gen+yz.x*p.x+yz.y*p.y
+		Valvetrain.station(dark,seat,8.2,124,129)
+		Valvetrain.station(steel,seat,5.8,129,130)
+		Valvetrain.station(steel,seat,4,130,133,6)
+	bridge = Geometry2D.convex_hull(bridge)
+	bridge.resize(bridge.size()-1)
+	dark.append(MeshKit.plate(bridge,4,Transform3D(yz,gen+Vector3.RIGHT*126)))
+	# Copper B+ post is electrically isolated from the end frame by its boot.
+	var stud := gen+Vector3(0,1,47)
+	Valvetrain.station(dark,stud,13.5,106,128)
+	Valvetrain.station(locks,stud,11.7,128,131)
+	Valvetrain.station(steel,stud,9.7,131,133)
+	Valvetrain.station(steel,stud,8,133,139,6)
+	Valvetrain.station(copper,stud,3.7,139,148)
+	for i in 7:
+		Valvetrain.station(copper,stud,4.1,139.5+i*1.1,140.05+i*1.1,16)
+	_connector(dark,steel,gen+Vector3(124,41,14),Basis(Vector3.RIGHT,.32)*yz,21,15,16)
+
+
+## PL/SRT-4 24-42 to 44 Figs. 4–6. R&Y GG387 images 9360–9362
+## locate the coil retainer, two separate ports and back-cover switch.
+## Port angles, lug thickness and connector dimensions scaled from photos.
+static func _compressor(ac: Vector3, alu: Array, steel: Array, dark: Array) -> void:
+	var axis := RotatingParts.y_to_x()
+	# Hub, stationary field coil inside the belt rotor, and the two head seams.
+	Valvetrain.station(steel,ac,18,-15,4)
+	Valvetrain.station(steel,ac,8,-28,-15)
+	Valvetrain.station(alu,ac,24,3,37)
+	dark.append([Valvetrain._annulus(27,47.7,29),Transform3D(axis,(ac+Vector3.RIGHT*18.5)*MeshKit.MM)])
+	Valvetrain.station(steel,ac,47.7,33,35)
+	var barrel := PackedVector2Array([Vector2(0,34),Vector2(48,34),Vector2(55,37),
+		Vector2(58,42),Vector2(59,48),Vector2(58,59),Vector2(55,61),Vector2(55,78),
+		Vector2(58,80),Vector2(59,82),Vector2(59,86),Vector2(56,88),Vector2(55,93),
+		Vector2(55,140),Vector2(58,143),Vector2(58,151),Vector2(54,160),Vector2(51,163),
+		Vector2(48,165),Vector2(41,165),Vector2(39,168),Vector2(0,168)])
+	alu.append([MeshKit.lathe(barrel,64),Transform3D(axis,ac*MeshKit.MM)])
+	for x in [50,84,146]:
+		Valvetrain.station(dark,ac,59.3 if x<90 else 58.3,x,x+1.1,64)
+	# Longitudinal head bosses and the rear bolt caps.
+	for i in 5:
+		var a := TAU*i/5+.24
+		var lug := ac+Vector3(0,cos(a)*49,sin(a)*49)
+		Valvetrain.station(alu,lug,8.2,42,163,24)
+		Valvetrain.station(steel,lug,6.3,163,164.6,20)
+		Valvetrain.station(steel,lug,5.6,164.6,169,6)
+	# Raised suction and discharge lands, each drilled from its own normal.
+	for i in 2:
+		var a := -.29 if i==0 else -.92
+		var pos := ac + Vector3.RIGHT*(109 if i==0 else 118)
+		var b := Basis(Vector3.RIGHT,a)
+		var port := b.y
+		var radius := 9 if i==0 else 7
+		var lip := PackedVector2Array([Vector2(radius,48),Vector2(radius+6,48),
+			Vector2(radius+6,63),Vector2(radius+4,65),Vector2(radius+.8,65),
+			Vector2(radius,64),Vector2(radius,48)])
+		alu.append([MeshKit.lathe(lip,32),Transform3D(b,pos*MeshKit.MM)])
+		# Recessed seat for the open port; companion line stud and clamp boss.
+		dark.append([MeshKit.lathe(RotatingParts._cyl_profile(radius-.1,1),24),Transform3D(b,(pos+port*56)*MeshKit.MM)])
+		var stud := pos+Vector3.RIGHT*(-18 if i==0 else 18)
+		alu.append([MeshKit.lathe(RotatingParts._cyl_profile(7.4,14),20),Transform3D(b,(stud+port*57)*MeshKit.MM)])
+		steel.append([MeshKit.lathe(RotatingParts._cyl_profile(3.7,21),18),Transform3D(b,(stud+port*71.5)*MeshKit.MM)])
+	# High pressure cut-out switch is on the back cover, independent of
+	# the clutch lead. Its electrical end points parallel to the compressor.
+	var sw := ac+Vector3(0,12,-24)
+	Valvetrain.station(alu,sw,15,165,173)
+	Valvetrain.station(steel,sw,11.6,173,180,6)
+	Valvetrain.station(dark,sw,9.8,180,185)
+	_connector(dark,steel,sw+Vector3.RIGHT*185,RotatingParts.yz_plane(),17,13,13)
+	var relief := ac+Vector3(0,-36,14)
+	Valvetrain.station(alu,relief,11,164,171)
+	Valvetrain.station(steel,relief,8,171,178,6)
+	Valvetrain.station(dark,relief,3,178,178.4)
+	# Clutch pigtail loops across the front casting, under a screw-down
+	# retaining clip, and terminates in a keyed plug above the coil.
+	var clip := ac+Vector3(50,45,-44)
+	var path := PackedVector3Array([ac+Vector3(26,32,-30),ac+Vector3(29,41,-37),
+		clip,ac+Vector3(66,35,-51),ac+Vector3(77,38,-51),
+		ac+Vector3(95,50,-47),ac+Vector3(95,61,-47)])
+	dark.append([MeshKit.tube(MeshKit.spline(path,4),3,10),Transform3D.IDENTITY])
+	var tilt := Basis(Vector3.RIGHT,-.78)
+	alu.append(MeshKit.plate(MeshKit.rounded_rect(22,22,3),9,Transform3D(tilt*BlockHead.FLAT,clip-tilt.y*6)))
+	steel.append(MeshKit.plate(MeshKit.rounded_rect(8,21,2),2,Transform3D(tilt*BlockHead.FLAT,clip+tilt.y*3.4)))
+	steel.append([MeshKit.lathe(RotatingParts._cyl_profile(4,3),6,false),
+		Transform3D(tilt,(clip+tilt.y*5.7+tilt.z*7)*MeshKit.MM)])
+	var end := path[-1]
+	var up := Basis(Vector3.RIGHT,-PI/2)
+	dark.append(MeshKit.plate(MeshKit.rounded_rect(15,12,4),8,Transform3D(up,end)))
+	_connector(dark,steel,end+Vector3.UP*3,up,18,13,16)
+
+
+## Batch by finish within each unit, so the inspection camera can show
+## a single assembly without other accessories or loose hardware.
+static func _batch(alu:Array, dark:Array, steel:Array) -> Dictionary:
+	var result := {"Housing":MeshKit.merge(alu),"Detail":MeshKit.merge(dark),"Bolts":MeshKit.merge(steel)}
+	alu.clear()
+	dark.clear()
+	steel.clear()
+	return result
+
+
+
 static func bodies() -> Dictionary:
 	var alu := []
 	var dark := []
 	var steel := []
-	var inward := Basis(Vector3(0, 0, 1), -PI / 2)  # lathe local +Y -> +X (into the engine bay)
-	# generator (Denso-type): fan behind the pulley, slotted two-piece case, rear cover
+	var copper := []
+	var locks := []
 	var gen := pulley_center("alternator")
-	# Rotor spindle and retaining nut pass through the recessed pulley web.
-	Valvetrain.station(steel,gen,8.5,-19,24)
-	Valvetrain.station(steel,gen,14,-10,-7)
-	Valvetrain.station(steel,gen,12,-18,-10,6)
-	Valvetrain.station(steel,gen,13,2,7)
-	Valvetrain.station(alu,gen,17,7,24)
-	Valvetrain.station(dark,gen,51,20,50)
-	alu.append([Valvetrain._annulus(46,54,7),Transform3D(inward,(gen+Vector3.RIGHT*21)*MeshKit.MM)])
-	alu.append([Valvetrain._annulus(57,63,5),Transform3D(inward,(gen+Vector3.RIGHT*48)*MeshKit.MM)])
-	# Open vanes terminate in the cast front bearing boss.
-	for i in 12:
-		var a := TAU*i/12
-		var vane := PackedVector2Array([Vector2(15,-2),Vector2(47,4),Vector2(50,8),Vector2(16,1)])
-		alu.append(MeshKit.plate(vane,12,Transform3D(Basis(Vector3.RIGHT,a)*RotatingParts.yz_plane(),gen+Vector3.RIGHT*14)))
-	# Open frame between the two end rings. Leave the recess behind each slot.
-	for k in 18:
-		var a := TAU*k/18
-		var rib := PackedVector2Array([Vector2(51,19),Vector2(61,30),Vector2(63,48),
-			Vector2(55,48),Vector2(53,32),Vector2(47,24)])
-		alu.append(MeshKit.plate(rib,8,Transform3D(Basis(Vector3.RIGHT,a)*Basis(Vector3.UP,Vector3.RIGHT,Vector3.FORWARD),gen)))
-	var housing := PackedVector2Array([Vector2(0,49),Vector2(61,49),Vector2(64,53),
-		Vector2(64,70),Vector2(62,104),Vector2(56,116),Vector2(40,124),Vector2(0,124)])
-	alu.append([MeshKit.lathe(housing,56),Transform3D(inward,gen*MeshKit.MM)])
-	# B+ stud and field connector on the rear cover
-	dark.append([MeshKit.box(Vector3(14.0, 20.0, 26.0), gen + Vector3(126.0, 26.0, -10.0)), Transform3D.IDENTITY])
+	_generator(gen,alu,steel,dark,copper,locks)
 	var bracket := _generator_mount(gen, alu, steel)
 	# stamped heat shield over the generator's top and rear (it faces the exhaust side)
 	var hs := PackedVector2Array()
@@ -460,28 +655,14 @@ static func bodies() -> Dictionary:
 	var shield_seat := gen+Vector3(98,0,0)
 	alu.append([MeshKit.lathe(RotatingParts._cyl_profile(7,12),20),Transform3D(Basis(),(shield_seat+Vector3.UP*67)*MeshKit.MM)])
 	steel.append([MeshKit.lathe(RotatingParts._cyl_profile(6,4),6,false),Transform3D(Basis(),(shield_seat+Vector3.UP*75)*MeshKit.MM)])
-	# A/C compressor: long cylinder with the clutch coil behind its pulley, refrigerant manifold
 	var ac := pulley_center("ac")
-	Valvetrain.station(dark,ac,48,10,34)
-	Valvetrain.station(alu,ac,24,3,10)
-	Valvetrain.station(steel,ac,18,-15,4)
-	Valvetrain.station(steel,ac,12,-17,-15)
-	var barrel := PackedVector2Array([Vector2(0,34),Vector2(48,34),Vector2(57,41),
-		Vector2(58,54),Vector2(58,64),Vector2(54,68),Vector2(54,135),
-		Vector2(57,137),Vector2(57,151),Vector2(52,161),Vector2(42,166),Vector2(0,166)])
-	alu.append([MeshKit.lathe(barrel,56),Transform3D(inward,ac*MeshKit.MM)])
-	for i in 5:
-		var a := TAU*i/5+0.28
-		var lug := ac+Vector3(0,cos(a)*54,sin(a)*54)
-		Valvetrain.station(alu,lug,5,51,153)
-		Valvetrain.station(steel,lug,5.4,151,158,6)
-	var pad := ac+Vector3(121,60,-6)
-	alu.append(MeshKit.plate(MeshKit.rounded_rect(48,37,8),23,Transform3D(BlockHead.FLAT,pad)))
+	var generator := _batch(alu,dark,steel)
+	_compressor(ac,alu,steel,dark)
 	var feet := []
 	# Cast lugs on both compressor heads and webbed feet against the block.
 	for ex in [70.0,140.0]:
 		var center:Vector3 = ac+Vector3.RIGHT*ex
-		var web := PackedVector2Array([Vector2(-42,18),Vector2(-48,56),
+		var web := PackedVector2Array([Vector2(-59,18),Vector2(-59,56),
 			Vector2(-65,63),Vector2(-111,48),Vector2(-111,12),Vector2(-94,10),
 			Vector2(-79,24),Vector2(-60,14)])
 		if ex>100:
@@ -490,9 +671,24 @@ static func bodies() -> Dictionary:
 			web[4].x = -89
 			web[5].x = -88
 		feet.append(MeshKit.plate(web,12,Transform3D(RotatingParts.yz_plane(),center)))
-		var lug := center+Vector3(0,44,50)
-		Valvetrain.station(alu,lug,13,-14,14)
-		Valvetrain.station(steel,lug,8,-21,-14,6)
+		# A pair of lugs on each head. All four fasteners run from
+		# the radiator side toward the lower front support.
+		var section := PackedVector2Array([Vector2(-67,69),Vector2(-96,36),
+			Vector2(-84,-40),Vector2(-71,-70),Vector2(-59,-70),Vector2(-59,70)])
+		if ex>100: section[1].x = -84
+		feet.append(MeshKit.plate(section,12,Transform3D(RotatingParts.yz_plane(),center)))
+		for side in [-1,1]:
+			var lug := center+Vector3(0,side*63,0)
+			alu.append(MeshKit.plate(MeshKit.rounded_rect(19,25,5),93,Transform3D(Basis(),lug+Vector3(0,-side*9,0))))
+			var boss := PackedVector2Array([Vector2(4.6,32),Vector2(12,32),
+				Vector2(12,59),Vector2(4.6,59),Vector2(4.6,32)])
+			var along_z := Basis(Vector3.RIGHT,PI/2)
+			alu.append([MeshKit.lathe(boss,24),Transform3D(along_z,lug*MeshKit.MM)])
+			feet.append([MeshKit.lathe(RotatingParts._cyl_profile(11,16),24),Transform3D(along_z,(lug+Vector3.BACK*67)*MeshKit.MM)])
+			steel.append([MeshKit.lathe(RotatingParts._cyl_profile(4,127),16),Transform3D(along_z,(lug+Vector3.BACK*9.5)*MeshKit.MM)])
+			alu.append([MeshKit.lathe(RotatingParts._cyl_profile(11,22),24),Transform3D(along_z,(lug+Vector3.FORWARD*42)*MeshKit.MM)])
+			steel.append([MeshKit.lathe(RotatingParts._cyl_profile(10,2),24),Transform3D(along_z,(lug+Vector3.FORWARD*54)*MeshKit.MM)])
+			steel.append([MeshKit.lathe(RotatingParts._cyl_profile(7.5,7),6,false),Transform3D(along_z,(lug+Vector3.FORWARD*58.5)*MeshKit.MM)])
 		if ex<100:
 			feet.append([MeshKit.box(Vector3(27,40,14),center+Vector3(0,30,103)),Transform3D.IDENTITY])
 		else:
@@ -500,6 +696,7 @@ static func bodies() -> Dictionary:
 			for y in [-16,-20,-24,-32,-40,-48,-54,-56]:
 				foot.append(Vector2(-204+BlockHead.bedplate_outer(center.x-13.5,y)+.25,y+66))
 			feet.append(MeshKit.plate(foot,27,Transform3D(RotatingParts.yz_plane(),center)))
+	var compressor := _batch(alu,dark,steel)
 	var tn := pulley_center("acc_tensioner")
 	# Litens 4668509AE. The hub, stop and spring can stay put as the
 	# polymer roller turns. Pivot offset scaled from factory Fig. 1.
@@ -530,4 +727,5 @@ static func bodies() -> Dictionary:
 	alu.append(MeshKit.plate(foot,12,Transform3D(yz,can+Vector3.RIGHT*55)))
 	Valvetrain.station(alu,can+Vector3(0,-18,60),12,55,91)
 	Valvetrain.station(steel,can+Vector3(0,-18,60),8,43,49,6)
-	return {"bracket": bracket, "feet": MeshKit.merge(feet), "alu": MeshKit.merge(alu), "dark": MeshKit.merge(dark), "steel": MeshKit.merge(steel)}
+	return {"Generator":generator,"AC":compressor,"locks":MeshKit.merge(locks),"copper":MeshKit.merge(copper),
+		"bracket": bracket, "feet": MeshKit.merge(feet), "alu": MeshKit.merge(alu), "dark": MeshKit.merge(dark), "steel": MeshKit.merge(steel)}

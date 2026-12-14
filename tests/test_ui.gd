@@ -12,7 +12,7 @@ const EngineModel := preload("res://scripts/engine_model.gd")
 const EngineAudio := preload("res://scripts/audio/engine_audio.gd")
 
 const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating",
-	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler"]
+	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids"]
 
 ## Collects engine errors instead of only printing them (headless still prints, but we
 ## need a programmatic check). Audio driver messages are noise in a headless run.
@@ -304,6 +304,98 @@ func _check_head_and_linkage(model: EngineModel) -> void:
 		var stud: Vector3 = port+Vector3.BACK*end
 		clear = clear and not _mesh_blocks(drain,stud+Vector3.UP,stud-Vector3.UP*7)
 	_ok("turbo_return_flange",clear,"through bore, pipe wall and two fastener openings")
+
+
+func _check_boost_harness(model: EngineModel) -> void:
+	var B = EngineModel.BoostControl
+	var paths:Dictionary = B.routes()
+	var face := InductionParts._basis_along(InductionParts.TB_DIR)
+	var center := TurboParts.compressor_center()
+	# Test the physical order from the plug down, independently of the
+	# diagnostics circuit's symbolic A/B/C drawing.
+	var taps := {
+		"WastegateSupply":center+Vector3(37,4,52),
+		"WastegateSignal":TurboParts.WG_TAP+TurboParts.WG_TAP_AXIS.normalized()*15,
+		"WastegateVent":B.VENT_T,
+		"SurgeReference":InductionParts.TB_FACE+face*(InductionParts.TB_TAP+Vector3.UP*18.5),
+		"SurgeSignal":TurboParts.surge_tap()+TurboParts.surge_tap_axis()*7,
+		"SurgeSupply":center+Vector3(37,-49,42),
+		"TIPSupply":InductionParts.cold_tap()+InductionParts._basis_along(InductionParts.COLD_INSERT_AXIS).x*5,
+		"TIPSignal":B.TIP_PORT+Vector3.UP*6,
+		"TIPVent":B.VENT_T,
+		"FilteredVent":InductionParts.vent_tap()+Vector3.RIGHT*9}
+	var joined := paths.size()==taps.size()
+	var station := 0
+	for key in taps:
+		var points:PackedVector3Array = paths[key]
+		var start:Vector3 = B.VENT_T if station==9 else B.port(station/3,station%3)+Vector3.RIGHT*10
+		joined = joined and points[0].distance_to(start)<.02 and points[-1].distance_to(taps[key])<.02
+		joined = joined and model.has_node("Factory/solenoids/"+key)
+		station += 1
+	_ok("vacuum_connections",joined,"nine valve ports, eight external connections and shared vent tee")
+	var clearance := INF
+	var keys := paths.keys()
+	for a in keys.size():
+		var first:PackedVector3Array = paths[keys[a]]
+		for b in a:
+			var second:PackedVector3Array = paths[keys[b]]
+			for j in range(1,first.size()):
+				if first[j].distance_to(B.VENT_T)<17: continue
+				for k in range(1,second.size()):
+					if second[k].distance_to(B.VENT_T)<17: continue
+					var pair := Geometry3D.get_closest_points_between_segments(first[j-1],first[j],second[k-1],second[k])
+					clearance = minf(clearance,pair[0].distance_to(pair[1]))
+	_ok("vacuum_line_spacing",clearance>=4.1,"minimum centre spacing %.2f mm outside vent junction"%clearance)
+	var tip := model.get_node("Factory/solenoids/TIPSensor") as MeshInstance3D
+	var air := model.get_node("Factory/airbox/Airbox") as MeshInstance3D
+	_ok("tip_fender",tip.get_aabb().position.x>air.get_aabb().end.x,"separate transducer outboard of the air cleaner")
+	var lid := model.get_node("Factory/airbox/AirboxLid") as MeshInstance3D
+	var panel := model.get_node("Factory/airbox/AirFilter") as MeshInstance3D
+	var mouth := InductionParts.AIRBOX+Vector3(89,66,-4)
+	_ok("airbox_port",not _mesh_blocks(lid.mesh.get_faces(),mouth-Vector3.UP*5,mouth+Vector3.UP*5)
+		and _mesh_blocks(panel.mesh.get_faces(),mouth,mouth-Vector3.UP*40),"fresh-air opening leads to filter")
+	var plug := model.get_node("Factory/solenoids/TIPPlug") as MeshInstance3D
+	var bracket := model.get_node("Factory/solenoids/SolenoidBracket") as MeshInstance3D
+	var home := plug.global_transform
+	model.set_exploded(1)
+	_ok("airbox_exploded",panel.global_position.y>air.global_position.y and lid.global_position.y>panel.global_position.y
+		and bracket.global_position.y>lid.global_position.y and plug.global_position.x>tip.global_position.x,
+		"separate filter, lid, pack and TIP plug")
+	model.set_exploded(0)
+	_ok("tip_reseat",home.is_equal_approx(plug.global_transform),"restored TIP connector")
+
+
+func _check_accessory_connections(model:EngineModel) -> void:
+	var gen := Accessories.pulley_center("alternator")
+	var ac := Accessories.pulley_center("ac")
+	for row in [["generator","Generator",gen+Vector3(124,41,14),Basis(Vector3.RIGHT,.32)*RotatingParts.yz_plane()],
+			["pressure_switch","AC",ac+Vector3(185,12,-24),RotatingParts.yz_plane()],
+			["clutch_coil","AC",ac+Vector3(95,64,-47),Basis(Vector3.RIGHT,-PI/2)]]:
+		var socket := model.get_node("Factory/belt/"+row[1]+"Detail") as MeshInstance3D
+		var pins := model.get_node("Factory/belt/"+row[1]+"Bolts") as MeshInstance3D
+		var housing := socket.mesh.get_faces()
+		var metal := pins.mesh.get_faces()
+		var base:Vector3 = row[2]
+		var b:Basis = row[3]
+		var ok := not _mesh_blocks(housing,base+b.z*23,base+b.z*6)
+		for side in [-1,1]:
+			var p:Vector3 = base+b.x*side*3.2
+			ok = ok and _mesh_blocks(metal,p+b.z*23,p+b.z*6)
+			ok = ok and _mesh_blocks(housing,base+b.z*7,base+b.z*7+b.x*side*14)
+		_ok("plug_"+row[0],ok,"two recessed blades between open socket walls")
+	var state := EngineState.new()
+	var fixed := model.get_node("Factory/belt/ACDetail") as MeshInstance3D
+	var old := fixed.global_transform
+	var follows := true
+	for angle in [0,117,390,719,0]:
+		state.crank_deg = angle
+		model.apply_state(state)
+		for pair in [["GeneratorFanAndNut","alternator",76.,31.],["ClutchHardware","ac",78.,63.5]]:
+			var pivot := model.find_child(pair[0],true,false).get_parent() as Node3D
+			var expected := Basis(Vector3.RIGHT,deg_to_rad(fposmod(angle*pair[2]/pair[3],360.)))
+			follows = follows and pivot.name==pair[1] and pivot.basis.is_equal_approx(expected)
+		follows = follows and fixed.global_transform.is_equal_approx(old)
+	_ok("clutch_fan_motion",follows,"engaged clutch and fan follow belt while coil and connectors remain fixed")
 
 
 func _check_airbox_joint(model: EngineModel) -> void:
@@ -1082,6 +1174,7 @@ func _check_drive_contacts(model:EngineModel) -> void:
 	# follows each hub from the rotating web back to its fixed support.
 	var data := {}
 	for name in ["TimingMounts","TimingSpindles","CamSeals","WaterPump","WaterPumpShaft","Accessories",
+			"GeneratorHousing","GeneratorBolts","ACHousing","ACDetail","ACBolts",
 			"AccessoryBolts","AccessoryDetail","PowerSteeringHardware","PowerSteeringPump",
 			"IntakeCam","ExhaustCam","Crankshaft","CrankDamper","TimingBackplate"]:
 		var piece := model.find_child(name,true,false)
@@ -1098,9 +1191,9 @@ func _check_drive_contacts(model:EngineModel) -> void:
 		"tensioner":[["TimingSpindles",0],["TimingSpindles",13],["TimingMounts",19],["TimingMounts",26]],
 		"water_pump":[["WaterPumpShaft",0],["WaterPump",17],["WaterPump",25]],
 		"crank":[["Crankshaft",0],["Crankshaft",-21],["CrankDamper",-21],["Crankshaft",-55],["CrankDamper",-55]],
-		"alternator":[["AccessoryBolts",-4],["AccessoryBolts",4],["Accessories",10],["Accessories",19],["Accessories",28]],
+		"alternator":[["GeneratorBolts",-4],["GeneratorBolts",4],["GeneratorHousing",10],["GeneratorHousing",19],["GeneratorHousing",28]],
 		"ps_pump":[["PowerSteeringHardware",-7],["PowerSteeringHardware",3],["PowerSteeringPump",8]],
-		"ac":[["AccessoryBolts",-7],["AccessoryBolts",2],["Accessories",7],["AccessoryDetail",15],["Accessories",39]],
+		"ac":[["ACBolts",-7],["ACBolts",2],["ACHousing",7],["ACDetail",15],["ACHousing",39]],
 		"acc_tensioner":[["AccessoryBolts",-12],["AccessoryBolts",0],["Accessories",7]]
 	}
 	for key in samples:
@@ -1718,7 +1811,9 @@ func _check_inspection(cam: OrbitCamera, hud: Hud, model: EngineModel) -> void:
 		if light.layers & OrbitCamera.DETAIL_LAYER: lit += 1
 	_ok("inspect_lights",lit>=2,"both studio lights survive detail isolation")
 	for pair in [["OilCap",&"covers"],["PowerSteeringCap",&"belt"],["WaterPump",&"belt"],
-			["OilPump",&"block","OilPumpCover"]]:
+			["OilPump",&"block","OilPumpCover"],["Alternator",&"belt","GeneratorHousing"],
+			["ACCompressor",&"belt","ACHousing"],["Airbox",&"airbox"],["Solenoids",&"solenoids","SolenoidBracket"],
+			["VacuumLines",&"solenoids","TIPSignal"],["TIPSensor",&"solenoids"]]:
 		var group := model.get_node("Factory/"+String(pair[1])) as Node3D
 		var group_button := hud._group_buttons[pair[1]] as Button
 		var original := group_button.button_pressed
@@ -1818,6 +1913,8 @@ func _run() -> bool:
 	_check_detail_fit(model)
 	_check_cover_openings(model)
 	_check_airbox_joint(model)
+	_check_boost_harness(model)
+	_check_accessory_connections(model)
 	_check_charge_joints(model)
 	_check_water_face(model)
 	_check_cooling(model)
@@ -1899,6 +1996,21 @@ func _run() -> bool:
 		else:
 			toggles[g] = b
 	_ok("group_toggles_exist", toggles.size() == GROUPS.size(), "%d of %d group toggles" % [toggles.size(), GROUPS.size()])
+	var box_button:Button = toggles[&"airbox"]
+	var pack_button:Button = toggles[&"solenoids"]
+	var independent := true
+	for show_box in [false,true]:
+		for show_pack in [false,true]:
+			box_button.button_pressed = show_box
+			box_button.pressed.emit()
+			pack_button.button_pressed = show_pack
+			pack_button.pressed.emit()
+			for key in ["Airbox","AirboxLid","AirFilter","InletHose","InletClamp"]:
+				independent = independent and model.find_child(key,true,false).is_visible_in_tree()==show_box
+			for key in ["TIPSensor","WastegateSolenoid","SurgeSignal","FilteredVent"]:
+				independent = independent and model.find_child(key,true,false).is_visible_in_tree()==show_pack
+			independent = independent and model.get_node("Factory/intake/IntakeManifold").is_visible_in_tree()
+	_ok("airbox_independent",independent,"all four toggles leave the intake in place")
 	var covers_btn: Button = toggles.get(&"covers") as Button
 	_ok("covers_toggle_off", covers_btn != null and not covers_btn.button_pressed, "covers starts OFF")
 	if covers_btn != null:

@@ -11,7 +11,7 @@ const GaugeScript := preload("res://scripts/ui/gauge.gd")
 
 ## View groups of the 3D model (scripts/engine_model.gd GROUPS), in display order.
 const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating",
-	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler"]
+	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids"]
 ## Groups the HUD starts with switched off (covers: internals on show by default).
 const GROUPS_OFF := [&"covers"]
 
@@ -172,10 +172,12 @@ func set_model(m: Node) -> void:
 		cam.inspection_changed.connect(_inspection_changed)
 
 
-const TEMPORARY_DETAILS := OrbitCamera.WATER_DETAILS+["OilPump","OilRotors","OilRelief","OilChamber","OilCap","PowerSteeringCap","DipstickHandle","DipstickTube",
+const TEMPORARY_DETAILS := OrbitCamera.WATER_DETAILS+OrbitCamera.AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCap","PowerSteeringCap","DipstickHandle","DipstickTube",
 	"DipstickRange","CoverPCV","OilCoolerCore","OilFilter"]
 const INSPECT_SECONDARY := {"PistonSet":&"block","CrankSensor":&"rotating","CamSensor":&"cams"}
-const INSPECT_GROUP := {"WaterPump":&"belt","WaterSpindle":&"belt","WaterImpeller":&"belt",
+const INSPECT_GROUP := {"Alternator":&"belt","ACCompressor":&"belt",
+	"Airbox":&"airbox","Solenoids":&"solenoids","VacuumLines":&"solenoids","TIPSensor":&"solenoids",
+	"WaterPump":&"belt","WaterSpindle":&"belt","WaterImpeller":&"belt",
 	"WaterFlange":&"belt","OilChamber":&"block",
 	"OilPump":&"block","OilRotors":&"block","OilRelief":&"block","OilCap":&"covers","PowerSteeringCap":&"belt","CoverPCV":&"covers",
 	"DipstickHandle":&"block","DipstickTube":&"block","DipstickRange":&"block",
@@ -625,9 +627,12 @@ func _build_right_panel() -> void:
 			[["OilCoolerCore","Oil cooler"],["OilFilter","Oil filter"]],
 			[["DipstickHandle","Dipstick"],["DipstickTube","Guide tube"]],
 			[["DipstickRange","MIN / MAX"],["CoverPCV","PCV valve"]],
-			[["GeneratorBracket","Alternator"],["Intercooler","Intercooler"]],
+			[["Alternator","Alternator"],["ACCompressor","A/C clutch"]],
+			[["GeneratorBracket","Alt. mount"],["Intercooler","Intercooler"]],
 			[["PistonSet","Piston + rod"],["BeltDrive","Pulleys"]],
 			[["FuelRail","Injectors"],["MAPSensor","MAP sensor"]],
+			[["Airbox","Airbox"],["Solenoids","Solenoids"]],
+			[["TIPSensor","TIP sensor"],["VacuumLines","Vacuum lines"]],
 			[["CrankSensor","Crank sensor"],["CamSensor","Cam sensor"]],
 			[["Starter","Starter only"],["ThrottleBody","Throttle body"]],
 			[["OilCap","Oil cap"],["PowerSteeringCap","Steering cap"]],

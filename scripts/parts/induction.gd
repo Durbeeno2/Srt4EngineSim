@@ -746,7 +746,8 @@ static func cold_pipe_path() -> PackedVector3Array:
 ## clean-air elbow ends in an upright spigot beside the case, near the lid seam.
 static func airbox_outlet_path() -> PackedVector3Array:
 	var cuff := INLET_CUFF_START
-	return MeshKit.spline(PackedVector3Array([AIRBOX + Vector3(-90.0, -21.0, 47.0),
+	return MeshKit.spline(PackedVector3Array([AIRBOX + Vector3(-82,-31,14),
+		AIRBOX + Vector3(-86,-31,31), AIRBOX + Vector3(-106,-29,45),
 		AIRBOX + Vector3(-133.0, -17.0, 47.0), AIRBOX + Vector3(-164.0, 2.0, 47.0),
 		cuff - Vector3.UP * 12.0, cuff + Vector3.UP * 23.0]), 8)
 
@@ -777,6 +778,10 @@ static func charge_pipes(hot: bool) -> ArrayMesh:
 	])
 
 
+static func cold_tap() -> Vector3:
+	return COLD_INSERT_START+COLD_INSERT_AXIS.normalized()*20+_basis_along(COLD_INSERT_AXIS).x*31
+
+
 ## The moulded IAT/TIP insert sits between the lower hose and upper boot
 ## (owner's stock hose reference set, refs/30-charge-pipes/08 and FSM Fig. 15).
 static func _cold_sensor_insert() -> ArrayMesh:
@@ -788,7 +793,7 @@ static func _cold_sensor_insert() -> ArrayMesh:
 		Vector2(31.0, COLD_INSERT_LENGTH)])
 	var side := bore.x
 	var iat := COLD_INSERT_START + axis * 37.0 + side * 31.0
-	var tip := COLD_INSERT_START + axis * 20.0 + side * 31.0
+	var tip := cold_tap()
 	return MeshKit.merge([
 		[MeshKit.lathe(profile, 32), Transform3D(bore, COLD_INSERT_START * MeshKit.MM)],
 		[MeshKit.tube(PackedVector3Array([iat - side * 2.0, iat + side * 9.0]), 7.0, 16, true), Transform3D.IDENTITY],
@@ -838,10 +843,19 @@ static func inlet_hose() -> ArrayMesh:
 		var turbo_cuff := 1.0 - smoothstep(17.0, 29.0, from_turbo)
 		var turbo_r := TurboParts.COMPRESSOR_INLET_BEAD_R + 3.0
 		radii.append(lerpf(lerpf(36.0, INLET_CUFF_R, cuff), turbo_r, turbo_cuff) + rib)
-	var body := MeshKit.tube(path, radii, 32, false)
+	var tap := vent_tap()
+	var body := Fuel.port_shell(MeshKit.tube(path,radii,32,false),[[tap,Vector3.RIGHT,2,-7,6]])
 	var lip := MeshKit.lathe(PackedVector2Array([Vector2(34.0, 0.0), Vector2(INLET_CUFF_R, 0.0)]), 32)
 	var cuff_xf := Transform3D(Basis(), INLET_CUFF_START * MeshKit.MM)
-	return MeshKit.merge([[body, Transform3D.IDENTITY], [lip, cuff_xf]])
+	var nipple := Fuel.turn([[2,-5],[5,-5],[5,4],[3.4,6],[3.4,15],[4,16],[3.2,18],[2,18],[2,-5]],
+		tap,Basis(Vector3.BACK,-PI/2),20)
+	return MeshKit.merge([[body, Transform3D.IDENTITY], [lip, cuff_xf],nipple])
+
+
+## Clean-air vent line on the outboard side of the turbo inlet, K&N 57-1535 step 11.
+static func vent_tap() -> Vector3:
+	var path := inlet_pipe_path()
+	return path[25]+Vector3.RIGHT*36
 
 
 ## Steel clamp band and adjuster on the seated airbox cuff, refs/31-airbox/10.
@@ -890,53 +904,6 @@ static func couplers(clamps := false) -> ArrayMesh:
 	return MeshKit.merge(parts)
 
 
-## Mopar air cleaner body/cover and refs/31-airbox/03, 04, 08 and 10: shallow
-## lid, inset rear edge, tapered lower case and two distinct ducts.
-static func airbox() -> ArrayMesh:
-	var outline := PackedVector2Array([Vector2(-125,-112), Vector2(-112,-122),
-		Vector2(43,-122), Vector2(114,-72), Vector2(126,-49), Vector2(126,48),
-		Vector2(110,64), Vector2(18,64), Vector2(-2,101), Vector2(-18,110),
-		Vector2(-78,110), Vector2(-88,86), Vector2(-116,86), Vector2(-125,75)])
-	var seam := AIRBOX_SEAM_Y - AIRBOX.y
-	var parts := [[_airbox_shell(outline, [Vector2(-91.0, 0.53), Vector2(-80.0, 0.61),
-		Vector2(-35.0, 0.79), Vector2(19.0, 0.95), Vector2(seam - 4.0, 1.0)]), Transform3D.IDENTITY],
-		[_airbox_shell(outline, [Vector2(seam - 4.0, 1.025), Vector2(seam + 1.0, 1.025),
-			Vector2(seam + 2.0, 0.99), Vector2(seam + 15.0, 0.98), Vector2(seam + 21.0, 0.94)]), Transform3D.IDENTITY]]
-	var outlet := airbox_outlet_path()
-	var neck := Fuel.port_shell(MeshKit.tube(outlet,34.5,40,false),
-		[[BREATHER_NIPPLE,Vector3.BACK,5.5,-39,0]])
-	parts.append([neck,Transform3D.IDENTITY])
-	parts.append(Fuel.turn([[5.5,-34],[8,-34],[9,-27],[9,-15],[7,-14],[7,-4],
-		[7.7,-3],[7,0],[5.5,0],[5.5,-34]],BREATHER_NIPPLE,Fuel.aim(Vector3.BACK)))
-	# The outside intake snorkel turns down toward the fender, away from the clean-air hose.
-	var snorkel := MeshKit.spline(PackedVector3Array([AIRBOX + Vector3(103.0, 25.0, 3.0),
-		AIRBOX + Vector3(137.0, 22.0, 3.0), AIRBOX + Vector3(157.0, -1.0, 0.0),
-		AIRBOX + Vector3(162.0, -48.0, -8.0)]), 8)
-	parts.append([MeshKit.sweep(snorkel, 34.0, 27.0, 2.6, 28, false), Transform3D.IDENTITY])
-	return MeshKit.merge(parts)
-
-
-static func _airbox_shell(outline: PackedVector2Array, sections: Array) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var flat := Basis(Vector3.RIGHT, PI / 2)
-	var previous := PackedVector3Array()
-	for i in sections.size():
-		var section: Vector2 = sections[i]
-		var profile := PackedVector2Array()
-		var ring := PackedVector3Array()
-		for p in outline:
-			var point := p * section.y
-			profile.append(point)
-			ring.append(AIRBOX + Vector3(point.x, section.x, point.y))
-		if i == 0 or i == sections.size() - 1:
-			MeshKit.extrude(profile, 0.8, st, Transform3D(flat, (AIRBOX + Vector3.UP * section.x) * MeshKit.MM))
-		for j in previous.size():
-			var next := (j + 1) % ring.size()
-			for p in [previous[j], ring[j], ring[next], previous[j], ring[next], previous[next]]:
-				st.add_vertex(p * MeshKit.MM)
-		previous = ring
-	return MeshKit._finish(st)
 
 
 ## Airflow paths (metres): filter → compressor → intercooler → throttle → plenum → runner c.

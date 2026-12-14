@@ -25,6 +25,20 @@ The nominal dimensions draw on published engine specifications and the 2005 PL/S
 
 Port transitions, hidden passage shapes, clearances and small casting details include estimates. A passing interference test checks the software geometry only. No metrology or dynamometer validation is implied.
 
+## Airbox and accessories
+
+![Airbox, solenoids, TIP, vacuum harness, turbo fittings, alternator and compressor](images/air-and-accessories.jpg)
+
+From firewall to radiator, the pack follows the [installed photo in step 3](https://m.media-amazon.com/images/I/81rKRnEXNlS.pdf#page=1). The outer labels differ from service figure 33.
+
+| Valve | Connections |
+| --- | --- |
+| 2 · Wastegate | Upper compressor port, actuator and filtered vent |
+| 3 · Surge | Throttle vacuum tee, bypass diaphragm and lower compressor port |
+| 1 · TIP | Cold pipe, fender-mounted pressure sensor and filtered vent |
+
+The [factory harness drawing](https://blog.modernperformance.com/factory-vacuum-line-diagram-for-2003-2005-dodge-srt-4) identifies the hose ends. Bends, clips, connector positions and casting profiles are photo-based estimates. The harness lifts as one piece. The vehicle loom and remaining EVAP plumbing are omitted. The TIP sensor is visual and the A/C clutch is shown engaged.
+
 ## Graphics support
 
 Rendering options last for one session. Changing drivers restarts the simulation and resets the camera.

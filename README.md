@@ -31,7 +31,13 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
-## New in v0.52
+## New in v0.53
+
+Open **Controls → View groups** and switch off **Airbox** while leaving **Solenoids** on to trace the vacuum lines from the numbered valves to the turbo and intake. **Inspect** adds close-ups of the airbox, solenoids, TIP sensor, vacuum lines, alternator and A/C clutch.
+
+[See the eight inspection views](docs/MODEL.md#airbox-and-accessories)
+
+## Graphics controls in v0.52
 
 Open **Controls → Rendering** to try FSR 1, ray-traced shadows and ambient occlusion, or switch between Filmic and AgX. Windows can restart in Direct3D 12 to check for HDR display support. [Graphics support and limitations](docs/MODEL.md#graphics-support).
 

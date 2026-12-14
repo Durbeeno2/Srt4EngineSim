@@ -20,7 +20,8 @@ const PAN_MAX := Vector3(0.75, 1.20, 0.97)
 # filtering remain in effect. Clear the bit whenever the selection changes.
 const DETAIL_LAYER := 1 << 2
 const WATER_DETAILS := ["WaterPump","WaterSpindle","WaterImpeller","WaterFlange"]
-const DETAILS := WATER_DETAILS+["OilPump","OilRotors","OilRelief","OilChamber","OilCoolerCore","OilFilter","DipstickHandle","DipstickTube","DipstickRange","CoverPCV",
+const AIR_DETAILS := ["Airbox","Solenoids","TIPSensor","VacuumLines"]
+const DETAILS := WATER_DETAILS+AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCoolerCore","OilFilter","DipstickHandle","DipstickTube","DipstickRange","CoverPCV",
 	"OilCap","PowerSteeringCap","FuelRail","MAPSensor","PistonSet","BeltDrive","CrankSensor","CamSensor","Starter","ThrottleBody",
 	"IntakeManifold","ExhaustManifold"]
 var _water_model: EngineModel
@@ -115,6 +116,20 @@ func inspect(model: EngineModel, part: String) -> void:
 				"IdleAirMotor","IdleAirConnector"]
 			yaw_deg = -76
 			pitch_deg = -13
+		"Airbox":
+			names = ["Airbox","AirboxLid","AirboxMounts","AirboxHardware","AirFilter","AirFilterSeal","AirboxScrews"]
+			yaw_deg = 151
+			pitch_deg = 31
+		"TIPSensor":
+			names = ["TIPSensor","TIPBracket","TIPPlug","TIPPlugLock","TIPContacts","TIPClips","TIPBoots"]
+			yaw_deg = 130
+			pitch_deg = 36
+		"Solenoids","VacuumLines":
+			names.clear()
+			for node in model.get_node("Factory/solenoids").get_children():
+				if part=="VacuumLines" or "Solenoid" in String(node.name): names.append(node.name)
+			yaw_deg = 128 if part=="Solenoids" else 106
+			pitch_deg = 41 if part=="Solenoids" else 44
 		"MAPSensor":
 			names = ["MAPSensor","MAPBolts","MAPPlug","MAPMount"]
 			yaw_deg = 154
@@ -138,6 +153,16 @@ func inspect(model: EngineModel, part: String) -> void:
 			_piston_x = RotatingParts.cyl_x(index-1)*MeshKit.MM
 			yaw_deg = -112
 			pitch_deg = 12
+		"Alternator","ACCompressor":
+			var generator := part=="Alternator"
+			if generator:
+				names = ["GeneratorHousing","GeneratorDetail","GeneratorBolts","GeneratorBracket",
+					"AccessoryWindings","AccessoryLocks","alternator"]
+			else:
+				names = ["ACHousing","ACDetail","ACBolts","CompressorFeet","ac"]
+			_moving_group = model.get_node("Factory/belt")
+			yaw_deg = -58 if generator else 127
+			pitch_deg = 20 if generator else 24
 		"BeltDrive":
 			names = ["belt"]
 			_moving_group = model.get_node("Factory/belt")
@@ -257,12 +282,18 @@ func _bounds() -> AABB:
 		var sweep := AABB(Vector3(_piston_x-.045,-.09,-.085),Vector3(.09,.33,.17))
 		var nozzle := _anchors.back() as MeshInstance3D
 		return (_moving_group.global_transform*sweep).merge(nozzle.global_transform*nozzle.get_aabb())
+	if inspection in ["Alternator","ACCompressor"]:
+		var generator := inspection=="Alternator"
+		var seat := Accessories.pulley_center("alternator" if generator else "ac")*MeshKit.MM
+		var size := Vector3(.18,.17,.17) if generator else Vector3(.25,.17,.17)
+		var start := Vector3(-.023,-.085,-.085) if generator else Vector3(-.041,-.085,-.085)
+		return _moving_group.global_transform*AABB(seat+start,size)
 	if inspection == "BeltDrive":
 		return _moving_group.global_transform*AABB(Vector3(-.36,-.142,-.274),Vector3(.166,.584,.52))
 	var box := AABB()
 	for mi in _anchors:
 		# Frame the selected end of the indicator while still drawing the blade.
-		if mi.name=="DipstickBlade": continue
+		if mi.name in ["DipstickBlade","SolenoidLoom"]: continue
 		var local := mi.get_aabb()
 		var frame := mi.global_transform
 		if mi.name in ["OilPumpInner","OilPumpOuter"]:
