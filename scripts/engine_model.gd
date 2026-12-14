@@ -9,6 +9,10 @@ const M = preload("res://scripts/parts/engine_material.gd")
 const MM := 0.001
 const Fuel = preload("res://scripts/parts/fuel_system.gd")
 const Cap = preload("res://scripts/parts/pressure_cap.gd")
+const PumpDrive = preload("res://scripts/parts/pump_drive.gd")
+const OilStack = preload("res://scripts/parts/oil_stack.gd")
+const Indicator = preload("res://scripts/parts/oil_indicator.gd")
+const FluidCaps = preload("res://scripts/parts/fluid_caps.gd")
 const Heater = preload("res://scripts/parts/heater_tubes.gd")
 const Sensors = preload("res://scripts/parts/position_sensors.gd")
 const Starter = preload("res://scripts/parts/starter.gd")
@@ -67,6 +71,9 @@ var _xray := false
 var _cutaway := false
 var _exploded := 0.0
 var _isolated_view := false
+var _indicator := Indicator.new()
+var _pumps := PumpDrive.new()
+var _water_detail := false
 var _wheel_angle := 0.0
 var _last_us := 0
 
@@ -100,7 +107,7 @@ func _ready() -> void:
 # Limit the directional shadow pass to the larger external shapes.
 const CASTERS := ["Block","Bedplate","OilPan","Head","CamCover","TimingCover",
 	"OilCap","CoilPack","PlugWires","PlugBoots","ThermostatHousing","ThermostatNeck","UpperHose",
-	"RailCover","TimingBelt","Accessories","GeneratorBracket","PowerSteeringPump","PowerSteeringReservoir",
+	"RailCover","TimingBelt","Accessories","GeneratorBracket","PowerSteeringPump","PowerSteeringReservoir","PowerSteeringCap",
 	"ExhaustManifold","CompressorHousing","Downpipe","O2Housing","WastegateActuator",
 	"IntakeManifold","MAPMount","ThrottleSocket","ThrottleSpacer","ThrottleBody","Airbox","FuelRail","Intercooler","ChargePipes","InletHose"]
 
@@ -117,6 +124,16 @@ func _add(group: StringName, mesh: Mesh, mat: Material, xf := Transform3D.IDENTI
 	mi.set_meta("opaque_mat", mat)
 	_groups[group].add_child(mi)
 	return mi
+
+
+# Both pieces travel together, on top of the parent group's own motion.
+func _add_filler_cap(group: StringName, key: String, parts: Dictionary, xf: Transform3D, travel: float) -> void:
+	var resin := M.make(Color("#1b1c20"),.02,.53,true,.19)
+	var finish := M.make(Color("#303035"),.02,.39,true,.12)
+	if key == "OilCap":
+		finish = M.make(Color("#ffdf38"),0,.61,true,.05)
+	_add(group,parts["body"],resin,xf,key).set_meta("explode",Vector3.UP*travel)
+	_add(group,parts["badge"],finish,xf,key+"Badge").set_meta("explode",Vector3.UP*travel)
 
 
 func _pivot(group: StringName, xf: Transform3D, part_name: String) -> Node3D:
@@ -143,7 +160,8 @@ func _build_static() -> void:
 	var crankcase_iron := M.make(Color("#24282b"), 0.29, 0.73)
 	_add(&"block", BlockHead.block(), crankcase_iron, Transform3D.IDENTITY, "Block")
 	_add(&"block", BlockHead.block_core_plugs(), M.make(Color("#a68d54"), 0.64, 0.45), Transform3D.IDENTITY, "BlockCorePlugs")
-	_add(&"block", BlockHead.oil_pump_cover(), M.make(M.CAST_ALU, 0.65, 0.45), Transform3D.IDENTITY, "OilPumpCover")
+	_pumps.install_oil(self)
+	_add(&"block",PumpDrive.Oil.pickup_seat(),M.make(PumpDrive.Oil.CAST,.59,.49),Transform3D.IDENTITY,"PumpPickupSeat").set_meta("explode",Vector3.DOWN*.24)
 	_add(&"block", BlockHead.bedplate(), crankcase_iron, Transform3D.IDENTITY, "Bedplate").set_meta("explode", Vector3(0, -0.24, 0))
 	_build_balance()
 	var pickup := BlockHead.oil_pickup()
@@ -178,9 +196,11 @@ func _build_static() -> void:
 		_add(&"head", plug["ceramic"], M.make(Color(0.92, 0.92, 0.9), 0.0, 0.3, false), xf, "PlugCeramic%d" % (c + 1))
 	var cover_mat := M.make(M.CAST_ALU, 0.65, 0.45)
 	_add(&"covers", BlockHead.cam_cover(), cover_mat, Transform3D.IDENTITY, "CamCover")
-	_add(&"covers", BlockHead.oil_cap_badge(), M.make(Color(0.95, 0.78, 0.1), 0.0, 0.5), Transform3D.IDENTITY, "OilCapBadge")
-	_add(&"covers", BlockHead.oil_cap(), M.make(M.BLACK_PLASTIC, 0.1, 0.5), Transform3D.IDENTITY, "OilCap")
-	_add(&"covers", BlockHead.cover_pcv_valve(), M.make(M.BLACK_PLASTIC, 0.08, 0.53), Transform3D.IDENTITY, "CoverPCV")
+	var oil_xf := Transform3D(Basis(Vector3.UP,PI/2),BlockHead.OIL_LIP*MM)
+	_add_filler_cap(&"covers","OilCap",FluidCaps.oil(),oil_xf,.065)
+	var pcv := BlockHead.cover_pcv_valve()
+	_add(&"covers",pcv.body,M.make(Color("#202127"),.04,.43),Transform3D.IDENTITY,"CoverPCV").set_meta("explode",Vector3.UP*.052)
+	_add(&"covers",pcv.seal,M.make(Color("#513979"),.02,.54),Transform3D.IDENTITY,"CoverPCVSeal").set_meta("explode",Vector3.UP*.052)
 	for line in 2:
 		var text := BlockHead.cam_cover_text(line)
 		_add(&"covers", text["mesh"], cover_mat, text["xf"], "CoverText%d" % (line + 1))
@@ -253,23 +273,28 @@ func _build_static() -> void:
 	bxf.origin -= bxf.basis * bounds.get_center() / MM
 	_add(&"covers", badge, M.make(Color(0.57, 0.047, 0.035), 0.3, 0.4), Transform3D(bxf.basis, bxf.origin * MM), "RailCoverBadge")
 	var dip := BlockHead.dipstick()
-	_add(&"block", dip.blade, M.make(M.VALVE_STEEL,0.72,0.36,false), Transform3D.IDENTITY, "DipstickBlade")
-	_add(&"block", dip.seal, seal, Transform3D.IDENTITY, "DipstickSeal")
-	_add(&"block", dip["tube"], M.make(M.MACHINED_STEEL, 0.8, 0.4), Transform3D.IDENTITY, "DipstickTube")
-	_add(&"block", dip["handle"], M.make(Color(0.95, 0.78, 0.1), 0.0, 0.5), Transform3D.IDENTITY, "DipstickHandle")
-	var dip_label := TextMesh.new()
-	dip_label.text = "ENGINE OIL"
-	dip_label.font_size = 48
-	dip_label.pixel_size = 0.00013
-	dip_label.depth = 0.0004
-	_add(&"block", dip_label, M.make(M.BLACK_PLASTIC, 0.0, 0.62), BlockHead.dipstick_text_xf(), "DipstickLabel")
+	_add(&"block",dip.seal,seal,Transform3D.IDENTITY,"DipstickSeal")
+	_add(&"block",dip.tube,M.make(Color("#343632"),.52,.44),Transform3D.IDENTITY,"DipstickTube")
+	_indicator.install(self,M.make(M.VALVE_STEEL,.72,.33,false),M.make(Color("#ffcc18"),.01,.45),
+		M.make(M.BLACK_PLASTIC,0,.53))
 	var oil := BlockHead.oil_filter()
 	_add(&"block", oil["gasket"], seal, Transform3D.IDENTITY, "OilAdapterGasket").set_meta("explode", Vector3(0, -0.62, 0.058))
 	_add(&"block", oil["adapter"], M.make(M.CAST_ALU, 0.62, 0.5), Transform3D.IDENTITY, "OilFilterAdapter").set_meta("explode", Vector3(0, -0.62, 0.12))
-	_add(&"block", oil["bolts"], steel, Transform3D.IDENTITY, "OilAdapterBolts").set_meta("explode", Vector3(0, -0.62, 0.16))
-	_add(&"block", oil["seal"], seal, Transform3D.IDENTITY, "OilCoolerSeal").set_meta("explode", Vector3(0.036, -0.62, 0.12))
-	_add(&"block", oil["cooler"], M.make(M.CAST_ALU, 0.7, 0.4), Transform3D.IDENTITY, "OilCooler").set_meta("explode", Vector3(0.075, -0.62, 0.12))
-	_add(&"block", oil["filter"], M.make(Color(0.06, 0.06, 0.07), 0.3, 0.45), Transform3D.IDENTITY, "OilFilter").set_meta("explode", Vector3(0.15, -0.62, 0.12))
+	_add(&"block", oil["bolts"], steel, Transform3D.IDENTITY, "OilAdapterBolts").set_meta("explode", Vector3(0, -0.62, 0.137))
+	var cooler := OilStack.cooler()
+	var machined := M.make(Color("#c2c2bd"),.8,.29)
+	var stack_pull := Vector3(.075,-.62,.12)
+	_add(&"block",cooler.seal,seal,Transform3D.IDENTITY,"OilCoolerSeal").set_meta("explode",Vector3(.036,-.62,.12))
+	_add(&"block",cooler.cooler,M.make(M.CAST_ALU,.69,.38),Transform3D.IDENTITY,"OilCooler").set_meta("explode",stack_pull)
+	_add(&"block",cooler.land,machined,Transform3D.IDENTITY,"OilCoolerLand").set_meta("explode",stack_pull)
+	_add(&"block",cooler.fins,M.make(Color("#424140"),.47,.48),Transform3D.IDENTITY,"OilCoolerFins").set_meta("explode",stack_pull)
+	_add(&"block",cooler.bolt,steel,Transform3D.IDENTITY,"OilCoolerBolt").set_meta("explode",Vector3(.164,-.62,.12))
+	var spin := OilStack.filter()
+	stack_pull.x = .246
+	_add(&"block",spin.can,M.make(Color("#121316"),.22,.27),Transform3D.IDENTITY,"OilFilter").set_meta("explode",stack_pull)
+	_add(&"block",spin.base,machined,Transform3D.IDENTITY,"OilFilterBase").set_meta("explode",stack_pull)
+	_add(&"block",spin.rubber,seal,Transform3D.IDENTITY,"OilFilterGasket").set_meta("explode",stack_pull)
+	_add(&"block",spin.print,M.make(Color("#ecebe6"),.1,.38),Transform3D.IDENTITY,"OilFilterPrint").set_meta("explode",stack_pull)
 	_add(&"covers", BlockHead.timing_cover(), M.make(M.BLACK_PLASTIC, 0.1, 0.6), Transform3D.IDENTITY, "TimingCover").set_meta("explode", Vector3(-0.3, -0.5, 0))
 	_groups[&"covers"].visible = false      # internals on show by default; the UI can put the covers back
 	# combustion glow and spark, one per chamber, just under the pent roof
@@ -463,7 +488,6 @@ func _build_belt() -> void:
 	var belt_mat := M.make(M.BELT_RUBBER, 0.0, 0.8, false)
 	_add(&"belt", Valvetrain.timing_belt(), belt_mat, Transform3D.IDENTITY, "TimingBelt")
 	_add(&"belt", BlockHead.timing_backplate(), M.make(Color(0.1, 0.1, 0.11), 0.05, 0.6), Transform3D.IDENTITY, "TimingBackplate")
-	_add(&"belt", BlockHead.water_pump(), M.make(M.CAST_ALU, 0.6, 0.5), Transform3D.IDENTITY, "WaterPump")
 	var steel := M.make(M.MACHINED_STEEL, 0.9, 0.3, false)
 	var seats := Valvetrain.timing_mounts()
 	_add(&"belt",seats.cast,M.make(M.CAST_ALU,0.65,0.47),Transform3D.IDENTITY,"TimingMounts")
@@ -486,7 +510,10 @@ func _build_belt() -> void:
 			_:
 				mesh = Valvetrain.smooth_pulley(p["r"])
 				mat = pulley
-		_child(piv, mesh, mat)
+		var wheel := _child(piv, mesh, mat)
+		if p.name=="water_pump":
+			wheel.name = "WaterPumpSprocket"
+			_pumps.install_water(self,piv)
 		if p.name=="crank":
 			var seat := Transform3D(Basis(),Vector3.RIGHT*(Accessories.DAMPER_X-Valvetrain.BELT_X)*MM)
 			_child(piv,BlockHead.crank_damper(),pulley,seat).name = "CrankDamper"
@@ -505,6 +532,7 @@ func _build_belt() -> void:
 	var ps := Accessories.power_steering()
 	_add(&"belt", ps["body"], M.make(Color("#35373b"), 0.63, 0.53), Transform3D.IDENTITY, "PowerSteeringPump")
 	_add(&"belt", ps["tank"], M.make(Color("#24262a"), 0.05, 0.52), Transform3D.IDENTITY, "PowerSteeringReservoir")
+	_add_filler_cap(&"belt","PowerSteeringCap",FluidCaps.steering(),Transform3D(Basis(),ps["lip"]*MM),.095)
 	_add(&"belt", ps["hardware"], steel, Transform3D.IDENTITY, "PowerSteeringHardware")
 	_add(&"belt", ps["support"], M.make(Color("#999a9b"), 0.58, 0.49), Transform3D.IDENTITY, "PowerSteeringSupport")
 	var out := Basis(Vector3(0, 0, 1), PI / 2)
@@ -727,6 +755,7 @@ func apply_state(s: EngineState) -> void:
 func _pose_crank(crank: float) -> void:
 	var r := S.CRANK_THROW
 	_crank.transform.basis = Basis(Vector3.RIGHT, deg_to_rad(crank))
+	_pumps.rotate(crank,_posed_cycles)
 	for c in 4:
 		var th := deg_to_rad(crank + S.THROW_ANGLE_DEG[c])
 		var pin := Vector3(RotatingParts.cyl_x(c), r * cos(th), r * sin(th))
@@ -828,6 +857,12 @@ func set_cutaway(on: bool) -> void:
 	M.set_cut(on, 0.0)
 
 
+func set_water_detail(on: bool) -> void:
+	if _water_detail==on: return
+	_water_detail = on
+	_pumps.separate(_exploded,on)
+
+
 func set_exploded(t: float) -> void:
 	var assembled := _exploded == 0.0
 	_exploded = clampf(t, 0.0, 1.0)
@@ -849,6 +884,10 @@ func set_exploded(t: float) -> void:
 	_cold_offset = COLD_TRAVEL*draw
 	for g in GROUPS:
 		_groups[g].position = EXPLODE[g] * _exploded
+		if g==&"belt":
+			# The crank sprocket recess must leave the projecting lip
+			# before the crank and pump start to drop.
+			_groups[g].position.x -= .004*(smoothstep(0,.002,_exploded)-_exploded)
 		if g == &"intake":
 			# Release the cold hose down the throttle axis before lifting the
 			# manifold over the installed oil indicator. The hot pipe and clutch
@@ -942,6 +981,8 @@ func set_exploded(t: float) -> void:
 				if g == &"block" and child.name.begins_with("Oil"):
 					shift.y -= 0.09 * (smoothstep(0.0, 0.035, _exploded) - _exploded)
 				child.position = Vector3(child.get_meta("home")) + shift
+	_indicator.withdraw(_exploded)
+	_pumps.separate(_exploded,_water_detail)
 	exploded_changed.emit()
 
 

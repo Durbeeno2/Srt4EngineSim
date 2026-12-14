@@ -39,8 +39,14 @@ static func crankshaft() -> ArrayMesh:
 			var inner := Geometry2D.offset_polygon(poly, -3.0)
 			if not inner.is_empty():
 				parts.append([MeshKit.extrude(inner[0], web_t), Transform3D(yz_plane(), Vector3(wx, 0, 0) * MeshKit.MM)])
-	var nose_x := -2.0 * S.BORE_SPACING - 20.0
-	parts.append([MeshKit.lathe(PackedVector2Array([Vector2(0, 0), Vector2(22, 0), Vector2(22, 19), Vector2(14, 19), Vector2(14, 99), Vector2(0, 99)]), 24), Transform3D(Basis(Vector3(0, 0, 1), PI / 2), Vector3(nose_x, 0, 0) * MeshKit.MM)])
+	# PL 9-151 Fig. 112, refs/10-crankshaft/03. Drive flats ahead of the
+	# first main, then the 32 mm front seal journal and sprocket nose.
+	var gear := preload("res://scripts/parts/gerotor.gd")
+	parts.append(MeshKit.plate(gear.drive(0),16.46,
+		Transform3D(yz_plane(),Vector3(-220.23,0,0))))
+	var nose := PackedVector2Array([Vector2(0,-228.46),Vector2(16,-228.46),
+		Vector2(16,-234.56),Vector2(14,-234.56),Vector2(14,-311),Vector2(0,-311)])
+	parts.append([MeshKit.lathe(nose,48),Transform3D(y_to_x(),Vector3.ZERO)])
 	var flange_x := 2.0 * S.BORE_SPACING + 20.0
 	parts.append([MeshKit.lathe(PackedVector2Array([Vector2(0, 0), Vector2(38, 0), Vector2(46, 4), Vector2(46, 14), Vector2(0, 14)]), 32), Transform3D(y_to_x(), Vector3(flange_x, 0, 0) * MeshKit.MM)])
 	for k in 6:

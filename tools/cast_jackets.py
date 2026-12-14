@@ -66,7 +66,13 @@ for front in (True,False):
         # accessory lands. The 155 mm station receives the stamped retainer.
         bosses = [(-183,199,103),(-159,79,span(79)+20),(-155,158,111),
                   (-123,204,106),(-2,195,106),(0,96,105),(173,209,108),
-                  (190,157,108),(-89,89,106),(180,46,119)]
+                  (190,157,108),(-89,89,106),(179,42,119)]
+        # PL 14-30/31 Figs 14,17,19. A through socket below the starter,
+        # on the axis of the eighth counterweight, with a blind lug above.
+        ckp = np.hypot(X-179,Y-19)
+        land = np.hypot(X-179,np.maximum(0,np.maximum(19-Y,Y-42)))
+        join(metal,np.maximum(land-13.0+(D-119)*.14,abs(D-112)-7),2.5)
+        core[:] = np.minimum(core,ckp-9.87-np.maximum(D-117.8,0)*.46)
         # Offset gallery running behind the pump inlet socket.
         join(metal,np.maximum(abs(X+194)-15,np.hypot(Y-125,D-106)-22),6)
         # Relief under the inserted pump ferrule and the open return tube.
@@ -75,6 +81,15 @@ for front in (True,False):
         core[:]=np.minimum(core,np.maximum(socket-15.35,abs(X+183)-9))
         join(metal,np.maximum(np.abs(D-base-8)-7,np.maximum(
             abs(X-183-(Y-75)*.22)-6,abs(Y-80)-55)),5)
+        # Group 7 Figs. 24-25. Impeller pocket behind the four-bolt face.
+        # The return tube enters the offset gallery above the impeller.
+        cavity = np.hypot(Y-92,D-90)
+        join(metal,np.maximum(abs(X+206)-10,cavity-42.5),2)
+        for depth,y in [(133,102),(129,74),(87,49)]:
+            boss = np.hypot(Y-y,D-depth)
+            join(metal,np.maximum(abs(X+207)-9,boss-8.2),3)
+            core[:]=np.minimum(core,np.maximum(boss-4.2,X+198))
+        core[:]=np.minimum(core,np.maximum(cavity-31.7,X+199.8))
         # Diagonal guide bed. Its centreline is continuous down into the
         # crankcase. The bottom of the guide is above the crank parting line.
         slope=.42
@@ -107,6 +122,9 @@ for front in (True,False):
                            max(back+2,depth-18)-D+.44*r)
         core[:] = np.minimum(core,drill)
     metal[:] = np.maximum(metal,np.maximum(abs(X)-215,np.maximum(-Y,Y-224.15)))
+    if front:
+        # Mill the two joined lands after blending the reinforcing ribs.
+        metal[:] = np.maximum(metal,np.minimum(D-119,14-land))
     metal[:] = np.maximum(metal,base-D)
     key = 'intake_wall' if front else 'exhaust_wall'
     write_mesh('export/'+key+'.raw',metal,core,np.maximum(metal,-core),origin,pitch,.78,.84)

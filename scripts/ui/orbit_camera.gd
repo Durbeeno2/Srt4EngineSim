@@ -19,8 +19,11 @@ const PAN_MAX := Vector3(0.75, 1.20, 0.97)
 # Shared temporary inspection layer. Original group visibility and cylinder
 # filtering remain in effect. Clear the bit whenever the selection changes.
 const DETAIL_LAYER := 1 << 2
-const DETAILS := ["FuelRail","MAPSensor","PistonSet","BeltDrive","CrankSensor","CamSensor","Starter","ThrottleBody",
+const WATER_DETAILS := ["WaterPump","WaterSpindle","WaterImpeller","WaterFlange"]
+const DETAILS := WATER_DETAILS+["OilPump","OilRotors","OilRelief","OilChamber","OilCoolerCore","OilFilter","DipstickHandle","DipstickTube","DipstickRange","CoverPCV",
+	"OilCap","PowerSteeringCap","FuelRail","MAPSensor","PistonSet","BeltDrive","CrankSensor","CamSensor","Starter","ThrottleBody",
 	"IntakeManifold","ExhaustManifold"]
+var _water_model: EngineModel
 var _moving_group: Node3D
 var _standalone: Node3D
 var _piston_x := 0.0
@@ -56,6 +59,9 @@ func _ready() -> void:
 
 
 func _clear_anchors() -> void:
+	if is_instance_valid(_water_model):
+		_water_model.set_water_detail(false)
+	_water_model = null
 	if inspection in DETAILS:
 		for m in _anchors:
 			if is_instance_valid(m): m.layers &= ~DETAIL_LAYER
@@ -86,6 +92,10 @@ func inspect(model: EngineModel, part: String) -> void:
 			names = ["CrankSensor","CrankSensorBolt","CrankSensorSeal","CrankSensorPins","CrankTarget"]
 			yaw_deg = 123
 			pitch_deg = 14
+		"OilCap", "PowerSteeringCap":
+			names = [part,part+"Badge"]
+			yaw_deg = 90 if part == "OilCap" else 165
+			pitch_deg = 63 if part == "OilCap" else 74
 		"CamSensor":
 			names = ["CamSensor","CamSensorBolts","CamSensorPins","CamSensorGasket",
 				"CamTarget","CamTargetScrew"]
@@ -133,8 +143,64 @@ func inspect(model: EngineModel, part: String) -> void:
 			_moving_group = model.get_node("Factory/belt")
 			yaw_deg = 99
 			pitch_deg = 7
+		"OilPump":
+			names = ["OilPumpCover","OilPumpBolts","OilPumpPlate","OilPumpScrews",
+				"OilPumpSockets","OilPumpSeal","OilPumpORing","OilPumpInner","OilPumpOuter",
+				"OilPumpPlunger","OilPumpSpring","OilPumpPlug","OilPumpClip"]
+			yaw_deg = -43
+			pitch_deg = 16
+		"OilChamber":
+			# Open back view, leaving the eccentric seat visible behind the moving gears.
+			names = ["OilPumpCover","OilPumpSeal","OilPumpORing","OilPumpInner","OilPumpOuter"]
+			yaw_deg = -68
+			pitch_deg = 9
+		"OilRotors":
+			names = ["OilPumpInner","OilPumpOuter"]
+			yaw_deg = -73
+			pitch_deg = 8
+		"OilRelief":
+			names = ["OilPumpPlunger","OilPumpSpring","OilPumpPlug","OilPumpClip"]
+			yaw_deg = 35
+			pitch_deg = -14
+		"WaterPump","WaterSpindle","WaterImpeller","WaterFlange":
+			_water_model = model
+			model.set_water_detail(true)
+			names = ["WaterPumpShaft","WaterPumpImpeller","WaterPumpSprocket",
+				"WaterPumpBearing","WaterPumpPacking","WaterPumpSeat"]
+			if part=="WaterPump":
+				names.append_array(["WaterPump","WaterPumpBolts","WaterPumpGasket"])
+			elif part=="WaterImpeller":
+				names = ["WaterPumpImpeller"]
+			elif part=="WaterFlange":
+				names = ["WaterPump","WaterPumpGasket"]
+			yaw_deg = -29 if part=="WaterSpindle" else -61
+			pitch_deg = 15
+		"DipstickHandle":
+			names = [part,"DipstickLabel","DipstickBlade"]
+			yaw_deg = 165
+			pitch_deg = 38
+		"DipstickTube":
+			names = [part,"DipstickSeal"]
+			yaw_deg = -122
+			pitch_deg = 13
+		"DipstickRange":
+			names = [part,"DipstickBlade"]
+			yaw_deg = 178
+			pitch_deg = 0
+		"CoverPCV":
+			names = [part,"CoverPCVSeal"]
+			yaw_deg = 148
+			pitch_deg = 23
+		"OilCoolerCore":
+			names = ["OilCooler","OilCoolerLand","OilCoolerFins"]
+			yaw_deg = -67
+			pitch_deg = 13
+		"OilFilter":
+			names = [part,"OilFilterBase","OilFilterGasket","OilFilterPrint"]
+			yaw_deg = 37
+			pitch_deg = -15
 		"OilCooler":
-			names = ["OilCooler","OilFilterAdapter","OilFilter"]
+			names = ["OilCooler","OilFilterAdapter","OilFilter","OilCoolerBolt","OilCoolerSeal"]
 			yaw_deg = 24
 			pitch_deg = -14
 		"OilPan":
@@ -195,9 +261,16 @@ func _bounds() -> AABB:
 		return _moving_group.global_transform*AABB(Vector3(-.36,-.142,-.274),Vector3(.166,.584,.52))
 	var box := AABB()
 	for mi in _anchors:
+		# Frame the selected end of the indicator while still drawing the blade.
+		if mi.name=="DipstickBlade": continue
 		var local := mi.get_aabb()
 		var frame := mi.global_transform
-		if inspection == "Shafts" or mi.name in ["CrankTarget","CamTarget","CamTargetScrew"]:
+		if mi.name in ["OilPumpInner","OilPumpOuter"]:
+			var r := .043 if mi.name=="OilPumpOuter" else .0344
+			local = AABB(Vector3(-.0054,-r,-r),Vector3(.0108,2*r,2*r))
+			frame.basis = Basis.FLIP_X
+		elif inspection == "Shafts" or mi.name in ["CrankTarget","CamTarget","CamTargetScrew",
+				"WaterPumpImpeller","WaterPumpSprocket","WaterPumpShaft"]:
 			# Use the rotation envelope instead of a constantly rotating AABB.
 			# This keeps the camera still as the crank turns during a drag.
 			var r := maxf(local.size.y,local.size.z)*0.5

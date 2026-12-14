@@ -54,27 +54,9 @@ static func _lever() -> ArrayMesh:
 	return MeshKit.sweep(path,w,h,7,24)
 
 
-## Wrap the actual glyph contours onto two concentric arcs. Text faces
-## the mirrored factory camera. Positive radius is the upper line.
 static func _print_line(words: String, width: float, height: float, z: float,
 		radius := 0.0, y := 5.32, x := 0.0, raised := false) -> ArrayMesh:
-	var letters := TextMesh.new()
-	letters.font=preload("res://assets/fonts/ChakraPetch-Bold.ttf")
-	letters.font_size=96
-	letters.depth=0.04 if raised else 0.0
-	letters.text=words
-	var box := letters.get_aabb()
-	var faces := letters.get_faces()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for pt in faces:
-		var u: float = (pt.x-box.get_center().x)*width/box.size.x
-		var v: float = (pt.y-box.get_center().y)*height/box.size.y
-		var a := u/radius if radius!=0 else 0.0
-		var px := (radius+v)*sin(a) if radius!=0 else u
-		var relief := (pt.z-box.end.z)*0.34/box.size.z if raised else 0.0
-		st.add_vertex(Vector3(x+px,y+relief,z+(radius+v)*cos(a))*MM)
-	return MeshKit._finish(st)
+	return MeshKit.arc_text(words,width,height,z,radius,y,x,raised)
 
 
 static func build() -> Dictionary:

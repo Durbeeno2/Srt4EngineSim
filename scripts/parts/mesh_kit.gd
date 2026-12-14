@@ -131,7 +131,8 @@ static func circle(r: float, c := Vector2.ZERO, seg := 24, a0 := 0.0, a1 := TAU)
 
 
 ## Sweep a circle (or ellipse) along a polyline (mm). radii per point (or one value). Uses
-## parallel-transport frames so tubes do not twist. caps closes both ends.
+## parallel-transport frames so tubes do not twist. caps closes both ends. A final bore
+## leaves the centre of the last face open for a filler neck.
 static func tube(path: PackedVector3Array, radii, sides := 16, caps := true, st: SurfaceTool = null, squash := 1.0) -> ArrayMesh:
 	var own := st == null
 	if own:
@@ -190,8 +191,10 @@ static func tube(path: PackedVector3Array, radii, sides := 16, caps := true, st:
 ## half_w / half_h are a float or one value per point; expo 2 = ellipse, 4..6 = rounded rectangle.
 ## The section's width axis starts perpendicular to the path and to `up` (so `up` sets which way
 ## the flat faces point) and is carried along by parallel transport. Size and
-## exponent take either a shared scalar or a value per ring. caps closes both ends.
-static func sweep(path: PackedVector3Array, half_w, half_h, expo: Variant = 4.0, sides := 24, caps := true, st: SurfaceTool = null, up := Vector3.UP) -> ArrayMesh:
+## exponent take either a shared scalar or a value per ring. caps closes both ends. A final bore
+## leaves the centre of the last face open for a filler neck.
+static func sweep(path: PackedVector3Array, half_w, half_h, expo: Variant = 4.0, sides := 24, caps := true,
+		st: SurfaceTool = null, up := Vector3.UP, end_bore := 0.0) -> ArrayMesh:
 	var own := st == null
 	if own:
 		st = SurfaceTool.new()
@@ -241,6 +244,11 @@ static func sweep(path: PackedVector3Array, half_w, half_h, expo: Variant = 4.0,
 				var s1 := (s + 1) % sides
 				if e == 0:
 					st.add_vertex(c); st.add_vertex(r[s1]); st.add_vertex(r[s])
+				elif end_bore > 0.0:
+					var u := c + (r[s]-c).normalized() * end_bore * MM
+					var v := c + (r[s1]-c).normalized() * end_bore * MM
+					st.add_vertex(u); st.add_vertex(r[s]); st.add_vertex(r[s1])
+					st.add_vertex(u); st.add_vertex(r[s1]); st.add_vertex(v)
 				else:
 					st.add_vertex(c); st.add_vertex(r[s]); st.add_vertex(r[s1])
 	if own:
@@ -271,6 +279,29 @@ static func frame_plate(outer: PackedVector2Array, inner: PackedVector2Array, th
 			var a2 := Vector3(p.x, p.y, h) * MM; var b2 := Vector3(q.x, q.y, h) * MM
 			var c2 := Vector3(q.x, q.y, -h) * MM; var d2 := Vector3(p.x, p.y, -h) * MM
 			st.add_vertex(a2); st.add_vertex(c2); st.add_vertex(b2); st.add_vertex(a2); st.add_vertex(d2); st.add_vertex(c2)
+	return _finish(st)
+
+
+## Wrap the actual glyph contours onto two concentric arcs. Text faces
+## the mirrored factory camera. Positive radius is the upper line.
+static func arc_text(words: String, width: float, height: float, z: float,
+		radius := 0.0, y := 0.0, x := 0.0, raised := false) -> ArrayMesh:
+	var letters := TextMesh.new()
+	letters.font=preload("res://assets/fonts/ChakraPetch-Bold.ttf")
+	letters.font_size=96
+	letters.depth=0.04 if raised else 0.0
+	letters.text=words
+	var box := letters.get_aabb()
+	var faces := letters.get_faces()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for pt in faces:
+		var u: float = (pt.x-box.get_center().x)*width/box.size.x
+		var v: float = (pt.y-box.get_center().y)*height/box.size.y
+		var a := u/radius if radius!=0 else 0.0
+		var px := (radius+v)*sin(a) if radius!=0 else u
+		var relief := (pt.z-box.end.z)*0.34/box.size.z if raised else 0.0
+		st.add_vertex(Vector3(x+px,y+relief,z+(radius+v)*cos(a))*MM)
 	return _finish(st)
 
 

@@ -25,6 +25,24 @@ The nominal dimensions draw on published engine specifications and the 2005 PL/S
 
 Port transitions, hidden passage shapes, clearances and small casting details include estimates. A passing interference test checks the software geometry only. No metrology or dynamometer validation is implied.
 
+## Oil and water pumps
+
+| Oil pump with the cover removed | Water pump viewed from the block |
+| --- | --- |
+| ![Eight-lobe rotor inside the offset nine-pocket ring](images/pump-rotors.png) | ![Six folded vanes inside the curved perimeter seal](images/pump-impeller.png) |
+
+Open **Controls → Inspect → Rotor seat** and pause the engine. Step the crank one degree at a time and watch the spaces between the rotors grow on one side and shrink on the other. **Oil rotors** hides the housing. The crank drives the inner rotor through two flats. The outer ring turns in the same direction at eight ninths of crank speed.
+
+Choose **Oil pump** and drag **Exploded view** to separate the iron cover, rotors, front seal and discharge O-ring. **Relief valve** shows the plunger, spring, plug and retaining clip. The spring illustrates the assembly without simulating oil pressure.
+
+The **Water pump** view starts on the impeller side. Rotate the pump to see the timing sprocket. **Pump shaft** shows the drive, bearing cartridge, face seal and impeller on a common axis. **Pump seal** shows how the formed seal follows the recess in the casting. The isolated assembly spreads farther apart than it can in the full engine.
+
+The oil pump layout follows the 2005 PL service manual, Group 9, figures 107–112, and photographs of the stock 4390 pump. The water pump follows Group 7, figures 24–25, and the EDV parts catalog. The rotor profiles, eccentricity, vane angles and hidden passages are reconstructions. The model checks clearance between the meshes. It does not calculate pump output. The heater hose and clamp can overlap the inlet briefly as the rigid pieces separate.
+
+## Oil service parts
+
+Use **Filter stack** to separate the adapter, cooler, seals and spin-on filter. **Oil cooler** and **Oil filter** let you examine both mating faces. **Dipstick**, **Guide tube** and **MIN / MAX** follow the handle, tube and marked end of the blade. The cap indicators and dipstick markings illustrate the parts without measuring fluid level. **PCV valve** shows the later quarter-turn design.
+
 ## Manifold gaskets and sensors
 
 | Intake side | Exhaust side |

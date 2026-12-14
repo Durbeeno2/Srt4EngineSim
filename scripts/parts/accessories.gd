@@ -318,19 +318,14 @@ static func power_steering() -> Dictionary:
 		base, base + Vector3.UP * 4, base + Vector3(-1, 11, -1), base + Vector3(-3, 33, -4),
 		neck + Vector3.DOWN * 8, neck])
 	tank.append([MeshKit.sweep(tank_path, PackedFloat32Array([24,32,47,48,44,40,34,30]),
-		PackedFloat32Array([22,28,39,39,35,33,29,25]), 3.6, 36, true, null, Vector3.FORWARD), Transform3D.IDENTITY])
-	var neck_profile := PackedVector2Array([Vector2(0, -2), Vector2(14,-2), Vector2(14,9),
-		Vector2(17,9), Vector2(17,12), Vector2(0,12)])
+		PackedFloat32Array([22,28,39,39,35,33,29,25]), 3.6, 36, true, null, Vector3.FORWARD, 12.4), Transform3D.IDENTITY])
+	# The cap-mounted level indicator passes through the collar into the reservoir.
+	var neck_profile := PackedVector2Array([Vector2(12.4,0), Vector2(15,0), Vector2(15,8),
+		Vector2(17,9), Vector2(17,11.5), Vector2(16.5,12), Vector2(12.4,12), Vector2(12.4,0)])
 	tank.append([MeshKit.lathe(neck_profile, 36), Transform3D(Basis(), neck * MeshKit.MM)])
-	var cap_outline := PackedVector2Array()
-	for i in 72:
-		var a := TAU * i / 72.0
-		cap_outline.append(Vector2.from_angle(a) * (18.0 + 1.35 * cos(a * 6.0)))
-	tank.append([MeshKit.extrude(cap_outline, 8), Transform3D(Basis(Vector3.RIGHT, -PI / 2),
-		(neck + Vector3.UP * 13) * MeshKit.MM)])
 	var return_port := base + Vector3(27, -2, -24)
 	tank.append([BlockHead._coolant_barb(return_port, Vector3(0,-1,-0.08).normalized(), 28.0, 5.5), Transform3D.IDENTITY])
-	return {"body": MeshKit.merge(body), "tank": MeshKit.merge(tank), "hardware": MeshKit.merge(hardware), "support": support}
+	return {"lip": neck + Vector3.UP * 12, "body": MeshKit.merge(body), "tank": MeshKit.merge(tank), "hardware": MeshKit.merge(hardware), "support": support}
 
 
 # Group 8F Figs 9, 16-17 and Mopar generator exploded view. Dimensions

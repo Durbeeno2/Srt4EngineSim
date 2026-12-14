@@ -56,6 +56,8 @@ void sky() {
 	add_child(we)
 	var key := DirectionalLight3D.new()
 	key.name = "Key"
+	# Keep the studio lights in the camera mask when Inspect isolates a part.
+	key.layers |= OrbitCamera.DETAIL_LAYER
 	key.shadow_enabled = true
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.directional_shadow_max_distance = 4.0
@@ -68,6 +70,7 @@ void sky() {
 	key.light_color = Color(1.0,0.925,0.82)
 	add_child(key)
 	var rim := DirectionalLight3D.new()
+	rim.layers |= OrbitCamera.DETAIL_LAYER
 	rim.rotation_degrees = Vector3(-23, 138, 0)
 	rim.light_energy = 1.30
 	rim.light_color = Color(0.58, 0.79, 1.0)

@@ -257,18 +257,22 @@ static func sprocket(radius: float, teeth: int, width := 26.0, spokes := 0) -> A
 		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(0, -width * 0.5), Vector2(20.0, -width * 0.5), Vector2(20.0, 4.0), Vector2(18.0, 10.0), Vector2(0, 10.0)]), 28), Transform3D(Basis(Vector3(0, 0, 1), PI / 2), Vector3.ZERO)])
 	else:
 		var pump := teeth == PUMP_TEETH
-		var bore := 9.0 if pump else 14.0
+		var bore := 9.0 if pump else 24.15
 		parts.append([BlockHead._drilled(outer,[MeshKit.circle(bore)],width),Transform3D(RotatingParts.yz_plane(),Vector3.ZERO)])
 		if not pump:
+			# Back recess clears the projecting front seal boss.
+			parts.append([_annulus(14,24.15,24.34),Transform3D(RotatingParts.y_to_x(),Vector3.LEFT*.83*MeshKit.MM)])
 			for side in [-1,1]:
-				parts.append([_annulus(14,radius+1.5,1.3),Transform3D(RotatingParts.y_to_x(),Vector3.RIGHT*side*(width*0.5+0.65)*MeshKit.MM)])
+				parts.append([_annulus(24.15 if side>0 else 14.0,radius+1.5,1.3),Transform3D(RotatingParts.y_to_x(),Vector3.RIGHT*side*(width*0.5+0.65)*MeshKit.MM)])
 		else:
 			# SRT-4 belt kit refs/09-timing-cover/05, refs/19-timing-belt/01.
 			# Only the timing engagement band is toothed. Smooth circular
 			# outboard guide and recessed pressed hub on the shaft.
 			var face := PackedVector2Array([Vector2(9,13),Vector2(radius+0.4,13),
-				Vector2(radius+0.4,14.2),Vector2(radius-0.4,14.9),Vector2(23,14.9),
-				Vector2(21.8,14.1),Vector2(14,14.1),Vector2(12,16),Vector2(9,16),Vector2(9,13)])
+				Vector2(radius+0.4,14.15),Vector2(radius-.14,14.75),Vector2(26.95,14.75),
+				Vector2(26.4,14.5),Vector2(25.95,14.25),Vector2(22.45,14.25),
+				Vector2(21.8,13.5),Vector2(15.3,13.5),Vector2(13.3,15.6),Vector2(12,16),
+				Vector2(9.4,16),Vector2(9,15.55),Vector2(9,13)])
 			parts.append([MeshKit.lathe(face,80),Transform3D(Basis(Vector3.BACK,PI/2),Vector3.ZERO)])
 	return MeshKit.merge(parts)
 

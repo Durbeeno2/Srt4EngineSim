@@ -65,6 +65,7 @@ var _explode_slider: HSlider
 var _camera_buttons := {}
 var _pan_button: Button
 var _focus_buttons: Array[Button] = []
+var _temporary_group := &""
 var _group_buttons := {}                  # StringName -> Button
 var _slowmo_buttons: Array[Button] = []
 
@@ -171,8 +172,15 @@ func set_model(m: Node) -> void:
 		cam.inspection_changed.connect(_inspection_changed)
 
 
+const TEMPORARY_DETAILS := OrbitCamera.WATER_DETAILS+["OilPump","OilRotors","OilRelief","OilChamber","OilCap","PowerSteeringCap","DipstickHandle","DipstickTube",
+	"DipstickRange","CoverPCV","OilCoolerCore","OilFilter"]
 const INSPECT_SECONDARY := {"PistonSet":&"block","CrankSensor":&"rotating","CamSensor":&"cams"}
-const INSPECT_GROUP := {"CrankSensor":&"block","CamSensor":&"head",
+const INSPECT_GROUP := {"WaterPump":&"belt","WaterSpindle":&"belt","WaterImpeller":&"belt",
+	"WaterFlange":&"belt","OilChamber":&"block",
+	"OilPump":&"block","OilRotors":&"block","OilRelief":&"block","OilCap":&"covers","PowerSteeringCap":&"belt","CoverPCV":&"covers",
+	"DipstickHandle":&"block","DipstickTube":&"block","DipstickRange":&"block",
+	"OilCoolerCore":&"block","OilFilter":&"block",
+	"CrankSensor":&"block","CamSensor":&"head",
 	"Shafts": &"block", "OilPan": &"block", "OilCooler": &"block",
 	"GeneratorBracket": &"belt", "Intercooler": &"intercooler",
 	"IntakeManifold": &"intake", "ExhaustManifold": &"exhaust",
@@ -180,6 +188,14 @@ const INSPECT_GROUP := {"CrankSensor":&"block","CamSensor":&"head",
 
 
 func _inspection_changed(part: String) -> void:
+	# Restore the parent group when leaving a close-up.
+	# The camera's reset gesture also comes through this signal.
+	if _temporary_group != &"":
+		model.set_group_visible(_temporary_group,_group_buttons[_temporary_group].button_pressed)
+		_temporary_group = &""
+	if part in TEMPORARY_DETAILS:
+		_temporary_group = INSPECT_GROUP[part]
+		model.set_group_visible(_temporary_group,true)
 	var isolated := part == "Shafts" or part in OrbitCamera.DETAILS
 	model.set_isolated_view(isolated)
 	_legend.visible = _stroke_btn.button_pressed and not isolated
@@ -204,7 +220,7 @@ func _inspect(part: String) -> void:
 		var secondary: StringName = INSPECT_SECONDARY[part]
 		if not _group_buttons[secondary].button_pressed:
 			_group_buttons[secondary].button_pressed = true
-	if INSPECT_GROUP.has(part):
+	if INSPECT_GROUP.has(part) and part not in TEMPORARY_DETAILS:
 		var group: StringName = INSPECT_GROUP[part]
 		if not _group_buttons[group].button_pressed:
 			_group_buttons[group].button_pressed = true
@@ -549,7 +565,8 @@ func _build_right_panel() -> void:
 	_cut_btn.toggle_mode = true
 	_cut_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cut_btn.toggled.connect(func(on: bool) -> void:
-		if on and _camera_buttons["Intercooler"].button_pressed:
+		# The entire seal and flange lie forward of the cut plane.
+		if on and (_camera_buttons["Intercooler"].button_pressed or _camera_buttons["WaterFlange"].button_pressed):
 			_inspect("")
 		if model != null:
 			model.set_cutaway(on))
@@ -600,12 +617,20 @@ func _build_right_panel() -> void:
 		if cam: cam.pan_mode = on)
 	v.add_child(_pan_button)
 	for pair in [[["Shafts","Shafts only"],["","Reset view"]],
-			[["OilPan","Oil pan"],["OilCooler","Oil cooler"]],
+			[["OilPump","Oil pump"],["WaterPump","Water pump"]],
+			[["OilRotors","Oil rotors"],["WaterImpeller","Impeller"]],
+			[["OilRelief","Relief valve"],["WaterSpindle","Pump shaft"]],
+			[["OilChamber","Rotor seat"],["WaterFlange","Pump seal"]],
+			[["OilPan","Oil pan"],["OilCooler","Filter stack"]],
+			[["OilCoolerCore","Oil cooler"],["OilFilter","Oil filter"]],
+			[["DipstickHandle","Dipstick"],["DipstickTube","Guide tube"]],
+			[["DipstickRange","MIN / MAX"],["CoverPCV","PCV valve"]],
 			[["GeneratorBracket","Alternator"],["Intercooler","Intercooler"]],
 			[["PistonSet","Piston + rod"],["BeltDrive","Pulleys"]],
 			[["FuelRail","Injectors"],["MAPSensor","MAP sensor"]],
 			[["CrankSensor","Crank sensor"],["CamSensor","Cam sensor"]],
 			[["Starter","Starter only"],["ThrottleBody","Throttle body"]],
+			[["OilCap","Oil cap"],["PowerSteeringCap","Steering cap"]],
 			[["IntakeManifold","Intake manifold"],["ExhaustManifold","Exh. manifold"]]]:
 		var row := HBoxContainer.new()
 		for item in pair:

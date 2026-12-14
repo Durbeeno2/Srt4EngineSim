@@ -396,6 +396,47 @@ func _check_water_face(model: EngineModel) -> void:
 		"the lower bowl and upper radiator branch both have continuous channels")
 
 
+func _check_filler_caps(model: EngineModel) -> void:
+	model.set_exploded(0)
+	var reservoir := _part_tree(model,"PowerSteeringReservoir")
+	var lip := Accessories.pulley_center("ps_pump")+Vector3(46,119,-22)
+	var clear := true
+	for i in 12:
+		var side := Vector3.RIGHT.rotated(Vector3.UP,TAU*i/12)
+		var bore := lip + side*11.7
+		var seat := lip + side*14
+		clear = clear and not reservoir.intersect_segment(bore+Vector3.UP,bore-Vector3.UP*24)
+		clear = clear and reservoir.intersect_segment(seat+Vector3.UP,seat-Vector3.UP)
+	clear = clear and not reservoir.intersect_segment(lip,lip-Vector3.UP*68)
+	_ok("cap_dipstick_clearance",clear,"open tank and collar with a continuous seal land")
+	for key in ["OilCap","PowerSteeringCap"]:
+		var oil: bool = key=="OilCap"
+		var cap := model.find_child(key,true,false) as MeshInstance3D
+		var badge := model.find_child(key+"Badge",true,false) as MeshInstance3D
+		var seat := BlockHead.OIL_LIP if oil else lip
+		var radius := 33.7 if oil else 25.0
+		var shape := _part_tree(model,key)
+		var six := true
+		for i in 12:
+			var p := Vector3.UP*5 + Vector3.RIGHT.rotated(Vector3.UP,TAU*i/12)*(radius-1)
+			var hit := shape.intersect_segment(p,p+Vector3.UP*11)
+			six = six and (not hit.is_empty())==(i%2==0)
+		_ok("cap_shape_"+key,six and absf(cap.get_aabb().size.x/MeshKit.MM-2*radius)<.02,
+			"six finger pockets and full grip diameter")
+		var height := (badge.get_aabb().end.y-cap.get_aabb().end.y)/MeshKit.MM
+		var registered := height>0 and height<.8 and badge.get_aabb().size.z>.03
+		for t in [0.0,.25,.5,1.0,0.0]:
+			model.set_exploded(t)
+			var delta := cap.position/MeshKit.MM-seat
+			registered = registered and cap.transform.is_equal_approx(badge.transform)
+			registered = registered and Vector2(delta.x,delta.z).length()<.01
+			if t==1.0:
+				registered = registered and delta.y+cap.get_aabb().position.y/MeshKit.MM>10
+			elif t==0.0:
+				registered = registered and delta.length()<.01
+		_ok("cap_fit_"+key,registered,"seated, markings attached, shank withdrawn and reseated")
+
+
 func _check_cooling(model: EngineModel) -> void:
 	const Cap = preload("res://scripts/parts/pressure_cap.gd")
 	const Heater = preload("res://scripts/parts/heater_tubes.gd")
@@ -603,7 +644,7 @@ func _check_indicator(model: EngineModel) -> void:
 	_ok("indicator_socket",clear and block.intersect_segment(base-d*12,base-d*12+Vector3.RIGHT*12),
 		"guide clears the inclined socket at twelve radial offsets")
 	var path := BlockHead.blade_path()
-	path.insert(0,BlockHead.BLADE_TIP)
+
 	var pan := _part_tree(model,"OilPan")
 	var tip := path[0]
 	_ok("blade_in_sump",tip.y<BlockHead.BEDPLATE_BOTTOM and pan.intersect_segment(tip,tip+Vector3.DOWN*65)
@@ -787,16 +828,188 @@ func _check_oil_filter_fit(model: EngineModel) -> void:
 	var filter_box := filter.mesh.get_aabb()
 	var along_pan := filter_box.size.x > maxf(filter_box.size.y, filter_box.size.z)
 	var outside_wall := filter_box.position.z >= mount.z * MeshKit.MM
-	var faces_cooler := cooler.mesh.get_aabb().has_point(filter_box.get_center() - Vector3.RIGHT * filter_box.size.x * 0.5)
+	var land := model.find_child("OilCoolerLand",true,false) as MeshInstance3D
+	var rubber := model.find_child("OilFilterGasket",true,false) as MeshInstance3D
+	var faces_cooler := is_equal_approx(land.mesh.get_aabb().end.x,rubber.mesh.get_aabb().position.x) \
+		and filter_box.position.x>land.mesh.get_aabb().end.x \
+		and Vector2(filter_box.get_center().y,filter_box.get_center().z).distance_to(
+			Vector2(BlockHead.OIL_SEAT.y,BlockHead.OIL_SEAT.z)*MeshKit.MM)<.0001
 	_ok("oil_filter_parallel_to_pan", along_pan and outside_wall and faces_cooler,
 		"filter runs along the pan beside its rear wall, with its base at the cooler")
+
+
+	var seat := BlockHead.OIL_SEAT
+	var core := _part_tree(model,"OilCooler")
+	var aligned := true
+	for name in ["OilCooler","OilCoolerBolt","OilFilterBase","OilCoolerSeal","OilFilterGasket"]:
+		var tree := _part_tree(model,name)
+		aligned = aligned and not tree.intersect_segment(seat-Vector3.RIGHT*10,seat+Vector3.RIGHT*74)
+	_ok("oil_return_bore",aligned,"the threaded sleeve, seals and check lip leave the return open")
+	var ports := true
+	for side in [-1,1]:
+		var p := seat+Vector3(0,25*side,60)
+		ports = ports and not core.intersect_segment(p+Vector3.RIGHT*29,p+Vector3.RIGHT*75) \
+			and core.intersect_segment(p+Vector3.RIGHT*60,p+Vector3(60,10,0))
+		var q := seat+Vector3(0,0,22*side)
+		ports = ports and not core.intersect_segment(q+Vector3.RIGHT*39,q+Vector3.RIGHT*50)
+	for i in 6:
+		var offset := Vector3.FORWARD.rotated(Vector3.RIGHT,TAU*i/6)*20.6
+		for gap in [false,true]:
+			var p := seat+(offset.rotated(Vector3.RIGHT,PI/6) if gap else offset)
+			var blocked := not core.intersect_segment(p-Vector3.RIGHT,p+Vector3.RIGHT*4).is_empty()
+			ports = ports and blocked==gap
+	_ok("oil_cooler_faces",ports,"two open nipples, two filter windows and six separate adapter windows")
+	var base := _part_tree(model,"OilFilterBase")
+	var feeds := true
+	for i in 8:
+		var p := seat+Vector3.FORWARD.rotated(Vector3.RIGHT,TAU*i/8)*20.5
+		feeds = feeds and not base.intersect_segment(p+Vector3.RIGHT*50,p+Vector3.RIGHT*58)
+	_ok("filter_feed_holes",feeds,"the pressing leaves the inlets open to the check valve")
+
+
+func _check_oil_motion(model: EngineModel) -> void:
+	var valve := _part_tree(model,"CoverPCV")
+	var lip := BlockHead.PCV_LIP
+	var elbow := lip+Vector3.UP*16.4
+	_ok("pcv_socket",not _part_tree(model,"CamCover").intersect_segment(lip+Vector3.UP,lip-Vector3.UP*21)
+		and not valve.intersect_segment(lip-Vector3.UP*15,elbow)
+		and not valve.intersect_segment(elbow,elbow+BlockHead.PCV_DIR*23)
+		and valve.intersect_segment(elbow,elbow+Vector3.UP*9),"open socket and elbow with closed crown")
+	var grip := model.find_child("DipstickHandle",true,false) as MeshInstance3D
+	var marks := model.find_child("DipstickRange",true,false) as MeshInstance3D
+	var blade := model.find_child("DipstickBlade",true,false) as MeshInstance3D
+	var home := marks.mesh.get_aabb()
+	var carried := true
+	for t in [.08,.19,1.0,.3,.11,0.0]:
+		model.set_exploded(t)
+		var ink := marks.mesh.get_aabb()
+		var strip := blade.mesh.get_aabb()
+		carried = carried and ink.size.length()>.039 and ink.size.length()<.047 \
+			and ink.position.y>strip.position.y and ink.position.y<strip.position.y+.006 \
+			and grip.position.distance_to(model.find_child("DipstickLabel",true,false).position)<.00001
+		if t==1.0:
+			carried = carried and strip.position.y>BlockHead.DIPSTICK_TOP.y*MeshKit.MM
+			var ordered := true
+			var last := -INF
+			for key in ["OilFilterAdapter","OilCoolerSeal","OilCooler","OilCoolerBolt","OilFilterGasket","OilFilter"]:
+				var item := model.find_child(key,true,false) as MeshInstance3D
+				var bounds := item.transform*item.mesh.get_aabb()
+				ordered = ordered and bounds.position.x>last
+				if key!="OilFilterGasket": last = bounds.end.x
+			_ok("oil_stack_separation",ordered,"adapter, ring, cooler, hollow stud and filter in axial order")
+	_ok("indicator_withdrawal",carried and home.is_equal_approx(marks.mesh.get_aabb())
+		and grip.position.is_equal_approx(BlockHead.DIPSTICK_TOP*MeshKit.MM),
+		"the marks and handle follow the blade out of the guide and reseat without drift")
+
+
+## Compare the actual profile chords over a complete 45 degree mesh period.
+## Ring vertices are in increasing polar angle from the first pocket flank.
+func _check_gerotor() -> void:
+	const Gear = preload("res://scripts/parts/gerotor.gd")
+	var inside := Gear.inner_outline()
+	var outside := Gear.outer_outline()
+	var first := outside[0].angle()
+	var angles := PackedFloat64Array()
+	for p in outside: angles.append(fposmod(p.angle()-first,TAU))
+	outside.append(outside[0])
+	var clearance := true
+	for step in 91:
+		var a := deg_to_rad(step*.5)
+		var gap := INF
+		for v in inside:
+			var p := (v.rotated(a)-Gear.CENTER).rotated(-a*8/9)
+			var i := angles.bsearch(fposmod(p.angle()-first,TAU),false)
+			var edge := outside[i]-outside[i-1]
+			gap = minf(gap,edge.cross(p-outside[i-1])/edge.length())
+		clearance = clearance and gap>0 and gap<.2
+	_ok("gerotor_mesh",clearance,"positive tip clearance at every sampled angle")
+
+
+func _check_pumps(model: EngineModel) -> void:
+	const Gear = preload("res://scripts/parts/gerotor.gd")
+	const Water = preload("res://scripts/parts/water_pump.gd")
+	var inner := model.find_child("OilPumpInner",true,false) as MeshInstance3D
+	var ring := model.find_child("OilPumpOuter",true,false) as MeshInstance3D
+	var shaft := model.find_child("WaterPumpShaft",true,false) as MeshInstance3D
+	var wheel := model.find_child("WaterPumpImpeller",true,false) as MeshInstance3D
+	var pulley := model.find_child("WaterPumpSprocket",true,false) as MeshInstance3D
+	_ok("pump_axes",inner.position.y==0 and is_equal_approx(ring.position.y,-Gear.OFFSET*.001)
+		and shaft.get_parent()==pulley.get_parent() and wheel.get_parent()==shaft.get_parent()
+		and wheel.position.is_zero_approx(),"eccentric outer ring and coaxial water drive")
+	_ok("pump_width",is_equal_approx(inner.mesh.get_aabb().size.z,.0108)
+		and is_equal_approx(ring.mesh.get_aabb().size.z,.0108),"equal rotor widths in the shared recess")
+	var sample := EngineSim.new()
+	var unwrapped := 0.0
+	var phase := true
+	for step in [38,681,1,1,720,-1440,-2,-719,720]:
+		sample.step_crank(step)
+		model.apply_state(sample.state)
+		unwrapped += step
+		phase = phase and inner.basis.is_equal_approx(Basis(Vector3.RIGHT,deg_to_rad(unwrapped))*RotatingParts.yz_plane())
+		phase = phase and ring.basis.is_equal_approx(Basis(Vector3.RIGHT,deg_to_rad(unwrapped*8/9))*RotatingParts.yz_plane())
+		phase = phase and wheel.global_basis.is_equal_approx(pulley.global_basis)
+	sample.free()
+	_ok("pump_drive_phase",phase,"crank and 8/9 ring retain phase across signed 720 degree wraps")
+	# Probe the assembled seats in mm, including the space behind the block face.
+	var body := _part_tree(model,"OilPumpCover")
+	var block := _part_tree(model,"Block")
+	var flange := _part_tree(model,"WaterPump")
+	var bed := _part_tree(model,"Bedplate")
+	var mounts := true
+	for p in BlockHead.OIL_PUMP_MOUNTS:
+		var start := Vector3(-235,p.y,-p.x)
+		var web := block if p.y>0 else bed
+		mounts = mounts and not body.intersect_segment(start,start+Vector3.RIGHT*20)
+		mounts = mounts and not web.intersect_segment(start,start+Vector3.RIGHT*28)
+	var fasteners := model.find_child("OilPumpBolts",true,false) as MeshInstance3D
+	var tip := fasteners.get_aabb().end.x
+	model.set_exploded(.002)
+	_ok("oil_pump_mounts",mounts and tip>-.21 and tip+fasteners.position.x<-.215,
+		"bolts enter the upper and lower webs and withdraw before the flange separates")
+	model.set_exploded(0)
+	var last_x := 0.0
+	var retracts := true
+	for tick in 101:
+		model.set_exploded(tick*.01)
+		retracts = retracts and fasteners.position.x<=last_x
+		last_x = fasteners.position.x
+	model.set_exploded(0)
+	_ok("pump_bolt_travel",retracts and last_x<-.13,"withdrawn bolts never slide back into the block")
+	var clear_oil := true
+	var clear_water := true
+	for i in 72:
+		var radial := Vector3(0,cos(TAU*i/72),sin(TAU*i/72))
+		var oil := ring.position*1000+radial*42.94
+		clear_oil = clear_oil and not body.intersect_segment(oil-Vector3.RIGHT*5.39,oil+Vector3.RIGHT*5.39)
+		var vane := Water.axis()+radial*27.3
+		clear_water = clear_water and not block.intersect_segment(vane+Vector3.RIGHT*31.67,vane+Vector3.RIGHT*43.65)
+	_ok("oil_rotor_seat",clear_oil and not body.intersect_segment(Vector3(-230,-3,41),Vector3(-223,-3,41)).is_empty()
+		and not body.intersect_segment(Vector3(-223,-3,41),Vector3(-223,-3,46)).is_empty(),"open rotor recess with an outer wall")
+	_ok("water_impeller_seat",clear_water,"block pocket clears the impeller envelope")
+	var bolts := true
+	for p in Water.BOLTS:
+		var point := Water.axis()+Vector3(0,p.y,-p.x)
+		bolts = bolts and not flange.intersect_segment(point+Vector3.RIGHT*22,point+Vector3.RIGHT*32)
+		bolts = bolts and not block.intersect_segment(point+Vector3.RIGHT*31,point+Vector3.RIGHT*45.8)
+	_ok("water_pump_fasteners",bolts and Water.BOLTS.size()==4,"four fastener centres align with the block openings")
+	var origin := wheel.global_position
+	model.set_exploded(1)
+	var installed_gap := wheel.global_position.distance_to(shaft.global_position)
+	model.set_water_detail(true)
+	_ok("pump_exploded",inner.global_position.distance_to(ring.global_position)>.024
+		and installed_gap>.02 and wheel.global_position.distance_to(shaft.global_position)>.09,
+		"rotors split and the isolated impeller clears its shaft")
+	model.set_water_detail(false)
+	model.set_exploded(0)
+	_ok("pump_restored",wheel.global_position.is_equal_approx(origin) and shaft.position.is_zero_approx()
+		and absf(inner.position.x-ring.position.x)<.000001,"both stacks reseat after inspection")
 
 
 func _check_drive_contacts(model:EngineModel) -> void:
 	# Probe radial sections in the part's own build coordinates. The test
 	# follows each hub from the rotating web back to its fixed support.
 	var data := {}
-	for name in ["TimingMounts","TimingSpindles","CamSeals","WaterPump","Accessories",
+	for name in ["TimingMounts","TimingSpindles","CamSeals","WaterPump","WaterPumpShaft","Accessories",
 			"AccessoryBolts","AccessoryDetail","PowerSteeringHardware","PowerSteeringPump",
 			"IntakeCam","ExhaustCam","Crankshaft","CrankDamper","TimingBackplate"]:
 		var piece := model.find_child(name,true,false)
@@ -811,7 +1024,7 @@ func _check_drive_contacts(model:EngineModel) -> void:
 		"exhaust_cam":[["ExhaustCam",11],["CamSeals",16],["TimingMounts",25]],
 		"idler":[["TimingSpindles",0],["TimingSpindles",18],["TimingMounts",25]],
 		"tensioner":[["TimingSpindles",0],["TimingSpindles",13],["TimingMounts",19],["TimingMounts",26]],
-		"water_pump":[["WaterPump",0],["WaterPump",17],["WaterPump",25]],
+		"water_pump":[["WaterPumpShaft",0],["WaterPump",17],["WaterPump",25]],
 		"crank":[["Crankshaft",0],["Crankshaft",-21],["CrankDamper",-21],["Crankshaft",-55],["CrankDamper",-55]],
 		"alternator":[["AccessoryBolts",-4],["AccessoryBolts",4],["Accessories",10],["Accessories",19],["Accessories",28]],
 		"ps_pump":[["PowerSteeringHardware",-7],["PowerSteeringHardware",3],["PowerSteeringPump",8]],
@@ -826,6 +1039,7 @@ func _check_drive_contacts(model:EngineModel) -> void:
 			var point:Vector3 = c + Vector3.RIGHT*s[1]
 			if s[0] in ["IntakeCam","ExhaustCam"]: point = Vector3.RIGHT*point.x
 			if s[0]=="CrankDamper": point.x -= Accessories.DAMPER_X
+			if s[0]=="WaterPumpShaft": point -= c
 			if not _mesh_blocks(data[s[0]],point,point+Vector3(0,72,3.7)):
 				connected=false
 				print("missing seat ",key," ",s)
@@ -1185,7 +1399,7 @@ func _check_oil_and_ignition(model: EngineModel) -> void:
 	var tube := model.find_child("OilPickupTube",true,false) as MeshInstance3D
 	var screen := model.find_child("OilPickupScreen",true,false) as MeshInstance3D
 	var pan := model.find_child("OilPan",true,false) as MeshInstance3D
-	var pump := model.find_child("OilPumpCover",true,false) as MeshInstance3D
+	var pump := model.find_child("PumpPickupSeat",true,false) as MeshInstance3D
 	var seat := BlockHead.PICKUP_SEAT + Vector3.RIGHT * 8
 	var seated := _mesh_blocks(pump.mesh.get_faces(), seat+Vector3.UP, seat-Vector3.UP)
 	seated = seated and _mesh_blocks(tube.mesh.get_faces(),seat+Vector3.UP,seat-Vector3.UP)
@@ -1359,6 +1573,11 @@ func _check_inspection(cam: OrbitCamera, hud: Hud, model: EngineModel) -> void:
 	cut.button_pressed = true
 	hud.find_child("InspectIntercooler",true,false).pressed.emit()
 	_ok("inspect_uncut",not cut.button_pressed and not model._cutaway,"show intercooler outside the section plane")
+	hud.find_child("InspectWaterFlange",true,false).pressed.emit()
+	cut.button_pressed = true
+	_ok("pump_seal_cutaway",cam.inspection=="" and not model._isolated_view and model._cutaway,
+		"leave seal inspection before the section plane hides the entire selection")
+	cut.button_pressed = false
 	cam._reset()
 	var slider := hud.find_child("ExplodedSlider",true,false) as HSlider
 	hud.find_child("InspectShafts",true,false).pressed.emit()
@@ -1409,15 +1628,48 @@ func _check_inspection(cam: OrbitCamera, hud: Hud, model: EngineModel) -> void:
 	cam._drag_touch(drag)
 	_ok("two_finger_zoom",is_equal_approx(cam.dist,0.8) and cam._target.distance_to(OrbitCamera.TARGET)<0.0001,"pinch has no centre drift")
 	cam._touches.clear()
+	var lit := 0
+	for light in model.get_node("../StudioEnv").find_children("*","Light3D",true,false):
+		if light.layers & OrbitCamera.DETAIL_LAYER: lit += 1
+	_ok("inspect_lights",lit>=2,"both studio lights survive detail isolation")
+	for pair in [["OilCap",&"covers"],["PowerSteeringCap",&"belt"],["WaterPump",&"belt"],
+			["OilPump",&"block","OilPumpCover"]]:
+		var group := model.get_node("Factory/"+String(pair[1])) as Node3D
+		var group_button := hud._group_buttons[pair[1]] as Button
+		var original := group_button.button_pressed
+		var button := hud.find_child("Inspect"+pair[0],true,false) as Button
+		var restored := true
+		for on in [false,true]:
+			group_button.button_pressed = on
+			model.set_group_visible(pair[1],on)
+			button.pressed.emit()
+			restored = restored and model.find_child(pair[2] if pair.size()>2 else pair[0],true,false).is_visible_in_tree()
+			cam._reset()
+			restored = restored and group.visible==on and group_button.button_pressed==on
+		group_button.button_pressed = original
+		model.set_group_visible(pair[1],original)
+		_ok("detail_visibility_"+pair[0],restored,"reset preserves the previous parent visibility")
 	for key in OrbitCamera.DETAILS:
 		hud.find_child("Inspect"+key,true,false).pressed.emit()
 		var isolated := cam.cull_mask==OrbitCamera.DETAIL_LAYER and not cam._anchors.is_empty()
 		for mi in model.find_children("*","MeshInstance3D",true,false):
 			isolated = isolated and ((mi.layers & OrbitCamera.DETAIL_LAYER)!=0)==(mi in cam._anchors)
 		_ok("inspect_"+key,isolated and cam.inspection==key and model._isolated_view,"isolated mesh set")
+		if key=="OilChamber":
+			_ok("pump_open_back",model.find_child("OilPumpCover",true,false) in cam._anchors
+				and model.find_child("OilPumpOuter",true,false) in cam._anchors
+				and model.find_child("OilPumpInner",true,false) in cam._anchors
+				and model.find_child("OilPumpPlate",true,false) not in cam._anchors,"open back exposes both working rotors")
+		if key=="WaterFlange":
+			_ok("pump_open_groove",model.find_child("WaterPump",true,false) in cam._anchors
+				and model.find_child("WaterPumpGasket",true,false) in cam._anchors
+				and cam._anchors.size()==2,"seal visible with its machined seat")
 		if key in ["IntakeManifold","ExhaustManifold"]:
 			_ok("inspect_joint_"+key,model.find_child(key,true,false) in cam._anchors
 				and model.find_child(key+"Gasket",true,false) in cam._anchors,"casting and separate seal")
+		if key in ["OilCap","PowerSteeringCap"]:
+			_ok("inspect_cap_"+key,cam._anchors.size()==2 and model.find_child(key,true,false) in cam._anchors
+				and model.find_child(key+"Badge",true,false) in cam._anchors,"cap and markings isolated together")
 		if key in ["CrankSensor","CamSensor","Starter"]:
 			var counts := {"CrankSensor":5,"CamSensor":6,"Starter":7}
 			_ok("inspection_parts_"+key,cam._anchors.size()==counts[key],"includes seals, targets or drive")
@@ -1484,12 +1736,16 @@ func _run() -> bool:
 	_check_charge_joints(model)
 	_check_water_face(model)
 	_check_cooling(model)
+	_check_filler_caps(model)
 	_check_electrical(model)
 	_check_indicator(model)
 	_check_throttle(model)
 	_check_oil_filter_fit(model)
+	_check_oil_motion(model)
 	_check_oil_and_ignition(model)
 	_check_drive_contacts(model)
+	_check_gerotor()
+	_check_pumps(model)
 	_check_separation(model)
 	_check_flywheel_clearance(model)
 	_check_turbo_joints(model)
