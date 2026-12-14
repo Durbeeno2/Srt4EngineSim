@@ -686,6 +686,10 @@ func _build_right_panel() -> void:
 		scale_btn.text = "3D 75%" if on else "3D 100%")
 	quality.add_child(scale_btn)
 	v.add_child(quality)
+	var graphics := preload("res://scripts/graphics/render_options.gd").new()
+	graphics.name = "GraphicsOptions"
+	add_child(graphics)
+	graphics.build(self,v,scale_btn)
 
 
 # ------------------------------------------------------------------ gauges

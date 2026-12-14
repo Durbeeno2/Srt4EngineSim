@@ -32,7 +32,7 @@ void sky() {
 		vec2 offset = (SCREEN_UV - vec2(0.49,0.39)) * vec2(1.25,1.0);
 		float vignette = 1.0 - smoothstep(0.0, 0.74, length(offset));
 		COLOR = mix(vec3(0.002,0.003,0.006),vec3(0.029,0.047,0.075),vignette*vignette);
-		float dither = fract(52.982 * fract(dot(SCREEN_UV * vec2(1920.0,1080.0),vec2(0.06711,0.00584))))-0.5;
+		float dither = fract(52.982 * fract(dot(SCREEN_UV / max(fwidth(SCREEN_UV),vec2(0.00001)),vec2(0.06711,0.00584))))-0.5;
 		COLOR += dither*0.002;
 	}
 }

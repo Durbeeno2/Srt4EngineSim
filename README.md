@@ -31,7 +31,13 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
-## New in v0.5.1
+## New in v0.52
+
+Open **Controls → Rendering** to try FSR 1, ray-traced shadows and ambient occlusion, or switch between Filmic and AgX. Windows can restart in Direct3D 12 to check for HDR display support. [Graphics support and limitations](docs/MODEL.md#graphics-support).
+
+![FSR and ray tracing on the RTX 5080 Laptop GPU](docs/images/graphics-rtx.png)
+
+## Block and water pump fixes in v0.5.1
 
 The bedplate closes the crankcase above the oil pan again. Move **Exploded view** to separate the five main-bearing webs from the crankshaft and see the machined seat behind the water pump.
 
@@ -115,5 +121,7 @@ For a geometry correction, include the model year, component, viewing angle and 
 ## License and attribution
 
 Original project code and model assets are available under the [GNU General Public License v3.0](LICENSE). Godot is [MIT licensed](https://godotengine.org/license/). The [Chakra Petch](assets/fonts/ChakraPetch-OFL.txt) and [Michroma](assets/fonts/Michroma-OFL.txt) fonts retain their SIL Open Font Licenses. [Studio Small 09](https://polyhaven.com/a/studio_small_09) by Sergej Majboroda is a CC0 lighting environment from Poly Haven.
+
+The mobile FSR shaders adapt [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) under the [MIT license](scripts/graphics/fsr_license.gdshaderinc).
 
 Independent project. Dodge, Neon, SRT and related marks belong to their respective owners. Factory manuals, reference photographs and signing material are excluded.

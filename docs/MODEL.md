@@ -25,6 +25,15 @@ The nominal dimensions draw on published engine specifications and the 2005 PL/S
 
 Port transitions, hidden passage shapes, clearances and small casting details include estimates. A passing interference test checks the software geometry only. No metrology or dynamometer validation is implied.
 
+## Graphics support
+
+Rendering options last for one session. Changing drivers restarts the simulation and resets the camera.
+
+- FSR 1 uses edge-adaptive upsampling and contrast-adaptive sharpening on the Mobile renderer and Godot's built-in FSR 1 on Forward+. Turning it off restores the previous 3D scale.
+- Ray tracing requires a Vulkan ray tracing pipeline and buffer device addresses. The app checks the driver at runtime. Tested on a GeForce RTX 5080 Laptop GPU. Snapdragon support depends on the device driver and remains unverified. The Android emulator ran FSR with ray tracing disabled.
+- Windows HDR requires Direct3D 12, a compatible monitor and HDR enabled in Windows. Check the output status after switching. Testing covered SDR fallback on Direct3D 12. HDR panel output remains unverified. Android uses SDR. Tone mapping changes how the lighting is presented in either mode.
+- The standard Godot exports do not ship DLSS. The optional Forward+ control requires a custom engine exposing NVIDIA Streamline and a positive DLSS capability check. That integration has not been tested.
+
 ## Block and bedplate
 
 | Lower crankcase | Water pump seat |

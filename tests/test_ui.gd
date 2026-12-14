@@ -1548,6 +1548,19 @@ func _check_strokes(model: EngineModel, hud: CanvasLayer, sim: EngineSim) -> voi
 	shadows.button_pressed = true
 	scale_btn.button_pressed = false
 	_ok("render_restore",key.shadow_enabled and is_equal_approx(root.scaling_3d_scale,1.0),"render options")
+	var ray := hud.find_child("ToggleRayTracing",true,false) as Button
+	var fsr := hud.find_child("ToggleFSR",true,false) as Button
+	var film := hud.find_child("ToneMap",true,false) as Button
+	var env := (model.get_node("../StudioEnv").get_child(0) as WorldEnvironment).environment
+	var original := env.tonemap_mode
+	_ok("graphics_default",not ray.button_pressed and not fsr.button_pressed and not film.button_pressed,"opt-in effects")
+	_ok("graphics_ray_gate",ray.disabled != preload("res://scripts/graphics/ray_lighting.gd").supported(),"capability check")
+	_ok("graphics_fallback",RenderingServer.get_rendering_device()!=null or (fsr.disabled and ray.disabled),"headless fallback")
+	_ok("graphics_dlss_gate",Engine.has_singleton("Streamline") or not hud.find_child("ToggleDLSS",true,false),"no simulated DLSS")
+	film.button_pressed = true
+	_ok("graphics_tonemap",env.tonemap_mode==Environment.TONE_MAPPER_AGX,"AgX maps scene highlights")
+	film.button_pressed = false
+	_ok("graphics_revert",env.tonemap_mode==original,"restore filmic curve")
 	button.button_pressed = true
 	var view := model._strokes
 	_ok("stroke_enabled",view.visible and view.chambers.size()==4 and sim.slowmo==0.02 and body.material_override != solid,"four chambers and slow motion")
