@@ -11,7 +11,9 @@ const PORT_Y := 290.0
 const PLENUM_Y := 154.0
 const PLENUM_Z := -238.0
 const PLENUM_X0 := -180.0
-const IC_CENTER := Vector3(0, -150.0, -430.0)
+# Fit the front mount below the lower radiator tank and its isolators.
+# The molded charge hoses use the neck datums at the new position.
+const IC_CENTER := Vector3(0, -206.0, -506.0)
 const IC_TUBE_ROWS := 7
 const IC_TUBE_HALF_HEIGHT := 3.25
 const IC_NECK_BEAD_R := 35.0
@@ -182,7 +184,7 @@ static func intake_manifold() -> ArrayMesh:
 		var p := TB_FACE + _basis_along(TB_DIR)*Vector3(ear.x,ear.y,0)
 		cuts.append([p,TB_DIR,4.2,-60.0,TB_SOCKET])
 	var frame := _basis_along(TB_DIR)
-	cuts.append([TB_FACE+frame*TB_TAP,frame.y,3.1,-13.0,12.0])
+	cuts.append([TB_FACE+frame*PCV_ROOT,pcv_axis(),3.1,-26.0,12.0])
 	parts.append([Fuel.port_shell(shell,cuts), Transform3D.IDENTITY])
 	parts.append_array(Fuel.mounts())
 	parts.append_array(BlockHead.manifold_pads(true,false))
@@ -231,7 +233,9 @@ const TB_BOLTS := [Vector2(30.5,-25.5), Vector2(-30.5,25.5)]
 # Axial stations relative to TB_FACE. The hose and spindle retain their datums.
 const TB_SOCKET := -26.0
 const TB_STOP := -42.0
-const TB_TAP := Vector3(4,34,-49)
+const TB_TAP := Vector3(4,35,-17.5)
+const PCV_ROOT := Vector3(3,-46,-46)
+const TAKEOFF_LENGTH := 26.5
 const TB_SOCKET_R := 33.6
 const TB_RING_Z := -35.0
 const TB_GASKET := 7.0
@@ -245,6 +249,14 @@ const TB_TRAVEL := TB_DIR * 0.137
 static func _throttle_piece(mesh: Mesh, pos: Vector3, rot := Basis.IDENTITY) -> Array:
 	var frame := _basis_along(TB_DIR)
 	return [mesh, Transform3D(frame * rot, (TB_FACE + frame * pos) * MeshKit.MM)]
+
+
+static func pcv_axis() -> Vector3:
+	return -_basis_along(TB_DIR).y
+
+
+static func pcv_tap() -> Vector3:
+	return TB_FACE+_basis_along(TB_DIR)*PCV_ROOT+pcv_axis()*TAKEOFF_LENGTH
 
 
 ## Owner s-l1200 and 21/07. The machined socket ends at an annular
@@ -268,14 +280,23 @@ static func throttle_socket() -> ArrayMesh:
 		Vector2(28.7,TB_STOP),Vector2(28.2,TB_STOP-.55),Vector2(28.2,TB_STOP-3),
 		Vector2(34,TB_STOP-4)])
 	parts.append(_throttle_piece(MeshKit.lathe(lip,64),Vector3.ZERO,Basis(Vector3.RIGHT,PI/2)))
-	# The small hollow takeoff sits on the turn just behind the counterbore
-	# (20/04, 20/07 and both loose manifold photographs).
-	var fitting := PackedVector2Array([Vector2(2.85,-5),Vector2(6.2,-5),Vector2(6.2,0),
-		Vector2(10.1,0),Vector2(9.45,2.6),Vector2(7.3,4),
-		Vector2(6.6,5),Vector2(4.1,5),Vector2(4.1,23),Vector2(4.9,24),
-		Vector2(4.9,25.6),Vector2(4.1,26.5),Vector2(2.85,26.5),Vector2(2.85,-5)])
-	parts.append(_throttle_piece(MeshKit.lathe(fitting,32),TB_TAP))
-	return MeshKit.merge(parts)
+	# The rigid PCV tube meets this neck just behind the machined land.
+	# Clocking and projection fitted to 20/04 and the lower hose clearance.
+	var support := MeshKit.merge(parts)
+	var root := TB_FACE+_basis_along(TB_DIR)*PCV_ROOT
+	support = Fuel.port_shell(support,[[root,pcv_axis(),3.1,-26,12]])
+	return MeshKit.merge([[support,Transform3D.IDENTITY],
+		_throttle_piece(_vacuum_tail(true),PCV_ROOT,Basis(Vector3.RIGHT,PI))])
+
+
+## PL 14 Fig. 27, 8107b412 and 21/07. Separate post-blade connections.
+static func _vacuum_tail(lower := false) -> ArrayMesh:
+	var depth := -17.0 if lower else -9.0
+	var fitting := PackedVector2Array([Vector2(2.85,depth),Vector2(5,depth),Vector2(6.2,0),
+		Vector2(7.5,0),Vector2(7.2,2.6),Vector2(6.6,4),Vector2(5,5),
+		Vector2(4.1,5),Vector2(4.1,23),Vector2(4.9,24),Vector2(4.9,25.6),
+		Vector2(4.1,TAKEOFF_LENGTH),Vector2(2.85,TAKEOFF_LENGTH),Vector2(2.85,depth)])
+	return MeshKit.lathe(fitting,32)
 
 
 ## Modern Performance stock 52 mm gasket, photo 2125_7747. One continuous
@@ -322,8 +343,14 @@ static func throttle_adapter() -> ArrayMesh:
 	edge=Geometry2D.convex_hull(edge)
 	edge.resize(edge.size()-1)
 	var step := -9.0
-	pieces.append(_throttle_piece(BlockHead._drilled(edge,bores,step-TB_SOCKET),
-		Vector3.BACK*((step+TB_SOCKET)*.5)))
+	var neck := BlockHead._drilled(edge,bores,step-TB_SOCKET)
+	# 8107b412 shows the purge feed entering the top of the adapter. Drill
+	# through both its outside and inside walls before attaching the tube.
+	var mid := (step+TB_SOCKET)*.5
+	var port := TB_TAP-Vector3.BACK*mid
+	pieces.append(_throttle_piece(Fuel.port_shell(neck,[[port,Vector3.UP,2.96,-14,4]]),
+		Vector3.BACK*mid))
+	pieces.append(_throttle_piece(_vacuum_tail(),TB_TAP))
 	# Close the back of the pocket above the plenum-side circular port.
 	pieces.append(_throttle_face(step,-5,Land.BACK))
 	pieces.append(_throttle_face(-5,TB_GASKET,Land.TRANSFER))
@@ -347,15 +374,12 @@ static func throttle_body() -> ArrayMesh:
 		cast.append(_throttle_piece(MeshKit.lathe(boss,32),Vector3(p.x,p.y,0),Basis(Vector3.RIGHT,PI/2)))
 	# The prebuilt casting contains a transverse through-bore, an idle
 	# passage from the upright nipple through the motor seat to the slot,
-	# and the vacuum takeoff. Keep the spun bead analytic for the hose.
+	# with the spun charge-hose bead added here.
 	var wall := PackedVector2Array([Vector2(r,33),Vector2(31.85,33),
 		Vector2(31,35),Vector2(31,46),Vector2(TB_BEAD_R,49),
 		Vector2(TB_BEAD_R,52),Vector2(33,TB_LENGTH),Vector2(27.5,TB_LENGTH),
 		Vector2(27.4,53),Vector2(r,33)])
 	cast.append(_throttle_piece(MeshKit.lathe(wall,80),Vector3.ZERO,Basis(Vector3.RIGHT,PI/2)))
-	# Vacuum purge connection below the bore, stepped for its hose.
-	cast.append(_throttle_piece(BlockHead._coolant_barb(Vector3.ZERO,Vector3.DOWN,24,4.1),
-		Vector3(3,-34,22)))
 	var body := preload("res://assets/throttle.res").duplicate() as ArrayMesh
 	body.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,MeshKit.merge(cast).surface_get_arrays(0))
 	return body
@@ -690,6 +714,12 @@ static func intercooler_fins() -> ArrayMesh:
 	return st.commit()
 
 
+## Installed underside ref 30/00 places the pipe on the sump side of
+## both collar studs. Reuse the straight run for the welded tabs.
+const HOT_RUN_X := 150.0
+const HOT_RUN_Y := -181.0
+const HOT_RADIUS := 28.0
+
 ## FSM Figs. 11, 15 and 16 and stock pipe 05290252AE (refs/30/02, 06).
 ## The drop stays behind the flywheel, with the fore-aft leg passing under
 ## the clutch envelope. The separate timing-side rubber hose meets the cooler.
@@ -697,15 +727,15 @@ static func _hot_pipe_sections() -> Array[PackedVector3Array]:
 	var mouth := TurboParts.COMPRESSOR_OUTLET_LIP
 	var axis := TurboParts.COMPRESSOR_OUTLET_AXIS
 	var neck := ic_neck(-1.0)
-	var cross_start := Vector3(166.0, -217.0, -242.0)
+	var cross_start := Vector3(77.0, -181.0, -229.0)
 	var join := Vector3(-226.0, -165.0, -294.0)
 	var cross_axis := (join - cross_start).normalized()
 	var tube := PackedVector3Array([mouth + axis * 17.0, mouth + axis * 38.0])
-	var drop := Vector3(240.0, -118.0, 329.0)
-	var drop_axis := Vector3(0.07, -0.86, -0.51).normalized()
+	var drop := Vector3(180.0, -106.0, 332.0)
+	var drop_axis := Vector3(-.36, -.72, -.59).normalized()
 	MeshKit.append_bend(tube, tube[-1] + axis * 126.0, drop - drop_axis * 109.0, drop)
-	var heel := Vector3(249.0, -224.0, 181.0)
-	var under := Vector3(249.0, -224.0, -137.0)
+	var heel := Vector3(HOT_RUN_X, HOT_RUN_Y, 155.0)
+	var under := Vector3(HOT_RUN_X, HOT_RUN_Y, -143.0)
 	MeshKit.append_bend(tube, drop + drop_axis * 72.0, heel + Vector3.BACK * 71.0, heel)
 	tube.append(under)
 	MeshKit.append_bend(tube, under + Vector3.FORWARD * 66.0, cross_start - cross_axis * 66.0, cross_start)
@@ -771,35 +801,19 @@ static func charge_pipes(hot: bool) -> ArrayMesh:
 	if hot:
 		var path := _hot_pipe_sections()[0]
 		path.append(path[-1] + (path[-1] - path[-2]).normalized() * 14.0)
-		return MeshKit.tube(path, 28.0, 32, false)
-	return MeshKit.merge([
-		[_charge_hose(cold_pipe_path(), 31.0, IC_NECK_BEAD_R + 3.0, TB_BEAD_R + 3.0), Transform3D.IDENTITY],
-		[_cold_sensor_insert(), Transform3D.IDENTITY],
-	])
+		return MeshKit.tube(path, HOT_RADIUS, 32, false)
+	var side := _basis_along(COLD_INSERT_AXIS).x
+	var hose := _charge_hose(cold_pipe_path(),31.0,IC_NECK_BEAD_R+3.0,TB_BEAD_R+3.0)
+	return Fuel.port_shell(hose,[[cold_iat(),side,6.75,-7,6],[cold_tap(),side,1.65,-7,6]])
 
 
+## Figs. 15 and 27, 30/08. The pressure port is below the temperature probe.
 static func cold_tap() -> Vector3:
 	return COLD_INSERT_START+COLD_INSERT_AXIS.normalized()*20+_basis_along(COLD_INSERT_AXIS).x*31
 
 
-## The moulded IAT/TIP insert sits between the lower hose and upper boot
-## (owner's stock hose reference set, refs/30-charge-pipes/08 and FSM Fig. 15).
-static func _cold_sensor_insert() -> ArrayMesh:
-	var axis := COLD_INSERT_AXIS.normalized()
-	var bore := _basis_along(axis) * Basis(Vector3.RIGHT, PI / 2)
-	var profile := PackedVector2Array([Vector2(31.0, 0), Vector2(34.0, 2),
-		Vector2(34.0, 8), Vector2(31.8, 12), Vector2(31.8, COLD_INSERT_LENGTH - 12.0),
-		Vector2(34.0, COLD_INSERT_LENGTH - 8.0), Vector2(34.0, COLD_INSERT_LENGTH - 2.0),
-		Vector2(31.0, COLD_INSERT_LENGTH)])
-	var side := bore.x
-	var iat := COLD_INSERT_START + axis * 37.0 + side * 31.0
-	var tip := cold_tap()
-	return MeshKit.merge([
-		[MeshKit.lathe(profile, 32), Transform3D(bore, COLD_INSERT_START * MeshKit.MM)],
-		[MeshKit.tube(PackedVector3Array([iat - side * 2.0, iat + side * 9.0]), 7.0, 16, true), Transform3D.IDENTITY],
-		[MeshKit.box(Vector3(13.0, 11.0, 11.0), iat + side * 13.0), Transform3D.IDENTITY],
-		[MeshKit.tube(PackedVector3Array([tip - side * 2.0, tip + side * 13.0]), 3.0, 12, false), Transform3D.IDENTITY],
-	])
+static func cold_iat() -> Vector3:
+	return COLD_INSERT_START+COLD_INSERT_AXIS.normalized()*41+_basis_along(COLD_INSERT_AXIS).x*31
 
 
 static func _charge_hose(path: PackedVector3Array, radius: float, start_r: float, end_r: float) -> ArrayMesh:

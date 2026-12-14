@@ -3,6 +3,14 @@
 ## the crossing, 11056 the head bracket and 11057 the two harness tabs.
 ## Coordinates and diameters scaled from the pictures, in build-frame mm.
 const MM := MeshKit.MM
+const PULL := Vector3(.058,-.004,.006)
+
+
+## Slide both pipes behind the oil indicator as the head rises. Hoses
+## follow the lateral motion until their sleeves clear the pipe beads.
+static func withdrawal(t:float,travel:=PULL) -> Vector3:
+	return Vector3((travel.x-.05)*minf(t/.028,1)+.05*t,travel.y*t,travel.z*minf(t/.22,1))
+
 const TURBO_ROOT := Vector3(276,277,-34)
 static var TURBO_AXIS := Vector3(.28,.84,-.52).normalized()
 const OIL_ROOT := Vector3(240,232,72)

@@ -1,10 +1,10 @@
 ## PL 14-30/31, Figs 14, 17, 19 and 2003 SRT-4 CMP service Figs 4-6.
-## Built in mm, before the Factory reflection. See docs/MODEL.md for
-## the limits of the photo-based geometry and the sensor animation.
+## Built in mm, before the Factory reflection. See SRT4-Engine-Audit for
+## photo-derived dimensions, index assumptions and clearance measurements.
 extends RefCounted
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
-const CKP := Vector3(179,19,-119) # matches the crank sensor socket in the block casting
+const CKP := Vector3(179,19,-119) # matches the socket in cast_jackets.py
 const CKP_LUG := Vector3(0,23,0)
 const CMP_X := BlockHead.CMP_X
 const CMP_SPAN := BlockHead.CMP_SPAN

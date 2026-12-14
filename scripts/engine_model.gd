@@ -15,21 +15,30 @@ const Indicator = preload("res://scripts/parts/oil_indicator.gd")
 const FluidCaps = preload("res://scripts/parts/fluid_caps.gd")
 const Heater = preload("res://scripts/parts/heater_tubes.gd")
 const Sensors = preload("res://scripts/parts/position_sensors.gd")
+const PCV = preload("res://scripts/parts/pcv_hose.gd")
+const ChargeInsert = preload("res://scripts/parts/charge_insert.gd")
 const BoostControl = preload("res://scripts/parts/boost_control.gd")
 const AirCleaner = preload("res://scripts/parts/air_cleaner.gd")
 const Starter = preload("res://scripts/parts/starter.gd")
+const EngineSeparation = preload("res://scripts/parts/engine_separation.gd")
+const AirSeparation = preload("res://scripts/parts/air_separation.gd")
+const Steering = preload("res://scripts/parts/steering_lines.gd")
 const SHAFT_LAYER := 1 << 1
 signal exploded_changed
 
-const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating", &"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids"]
+const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating", &"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids", &"transmission", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator"]
 
 ## How far each group moves (metres) at full exploded view.
 const EXPLODE := {
 	&"block": Vector3(0, 0, 0), &"head": Vector3(0, 0.22, 0), &"covers": Vector3(0, 0.5, 0), &"cams": Vector3(0, 0.36, 0),
-	&"valvetrain": Vector3(0, 0.16, 0), &"rotating": Vector3(0, -0.16, 0), &"belt": Vector3(-0.16, 0, 0),
+	&"valvetrain": Vector3(0, 0.04, 0), &"rotating": Vector3(0, -0.26, 0), &"belt": Vector3(-0.16, 0, 0),
 	&"intake": Vector3(0, 0.1, -0.22), &"exhaust": Vector3(0, 0.06, 0.2), &"turbo": Vector3(0.125, -0.165, 0.34),
 	&"intercooler": Vector3(0.225, -0.16, -0.22),
 	&"airbox": Vector3(.145,.10,-.22), &"solenoids": Vector3(.145,.31,-.22),
+	&"transmission": Vector3(.47,0,0),
+	&"engine_mount": Vector3(-.26,.03,0), &"trans_mount": Vector3(.47,.18,0),
+	&"ac_compressor": Vector3(-.16,0,0), &"ac_lines": Vector3(-.16,0,0), &"ac_cores": Vector3(-.16,0,0),
+	&"heater": Vector3.ZERO, &"fuel_line": Vector3.ZERO, &"radiator": Vector3.ZERO,
 }
 
 ## Turbo wheels are drawn at this fraction of real speed (they would only blur at 150,000 rpm).
@@ -102,6 +111,13 @@ func _ready() -> void:
 	_build_belt()
 	_build_turbo()
 	_build_induction()
+	_build_steering()
+	_build_vehicle_lines()
+	_build_transmission()
+	for g in GROUPS:
+		for child in _groups[g].get_children():
+			if AirSeparation.handles(child) and not child.has_meta("explode"):
+				child.set_meta("explode",Vector3.ZERO)
 	_last_us = Time.get_ticks_usec()
 	var st := EngineState.new()
 	apply_state(st)
@@ -109,7 +125,8 @@ func _ready() -> void:
 
 # Limit the directional shadow pass to the larger external shapes.
 const CASTERS := ["Block","Bedplate","OilPan","Head","CamCover","TimingCover",
-	"OilCap","CoilPack","PlugWires","PlugBoots","ThermostatHousing","ThermostatNeck","UpperHose",
+	"StarterHousing","StarterCase","T850FlywheelShield","T850StructuralCollar",
+	"OilCap","CoilPack","PlugWires","PlugBoots","ThermostatHousing","ThermostatNeck","UpperHose","LowerHose","Radiator","RadiatorTanks",
 	"RailCover","TimingBelt","Accessories","GeneratorHousing","ACHousing","GeneratorBracket","PowerSteeringPump","PowerSteeringReservoir","PowerSteeringCap",
 	"ExhaustManifold","CompressorHousing","Downpipe","O2Housing","WastegateActuator",
 	"IntakeManifold","MAPMount","ThrottleSocket","ThrottleSpacer","ThrottleBody","Airbox","AirboxLid","FuelRail","Intercooler","ChargePipes","InletHose"]
@@ -240,9 +257,7 @@ func _build_static() -> void:
 		["valve","ThermostatValve",M.make(M.VALVE_STEEL,0.7,0.32),pull+lift*0.46],
 		["seal","ThermostatSeal",seal,pull+lift*0.46],
 		["neck","ThermostatNeck",cast,pull+lift],
-		["studs","ThermostatOutletBolts",steel,pull+lift],
-		["hose","UpperHose",rubber,pull+lift],
-		["clamp","UpperHoseClamp",steel,pull+lift]]:
+		["studs","ThermostatOutletBolts",steel,pull+lift]]:
 		_add(&"head",th[part[0]],part[2],Transform3D.IDENTITY,part[1]).set_meta("explode",part[3])
 	var cap_parts := Cap.build()
 	var finishes := {"RadiatorCap":M.make(Color("#d4d6d5"),0.72,0.31),"RadiatorCapSeals":rubber,
@@ -258,7 +273,7 @@ func _build_static() -> void:
 		var mat := stainless
 		if key == "HeaterHoses": mat = rubber
 		if key in ["HeaterBolts","HeaterClamps"]: mat = steel
-		var pull_out := Vector3(.058,-.004,.006)
+		var pull_out := Heater.PULL
 		if key == "HeaterBolts": pull_out.x += .004
 		_add(&"block",heater[key],mat,Transform3D.IDENTITY,key).set_meta("explode",pull_out)
 	_add(&"block", th["inlet"], M.make(Color("#272a2b"), 0.35, 0.46), Transform3D.IDENTITY, "WaterPumpInletTube")
@@ -376,27 +391,22 @@ func _build_electrical(steel: Material) -> void:
 
 
 ## PL 21-64, T850 Fig. 15. The three bolts attach to the transaxle case.
-## Only Inspect creates this reference. It shares the Factory reflection
-## but has no engine group, mounting point or exploded travel.
-func create_starter_reference() -> Node3D:
-	var reference := Node3D.new()
-	reference.name = "StarterReference"
-	$Factory.add_child(reference)
+## PL 8F-37/38, Figs. 19–22. The solenoid and drive are at rest.
+func _build_starter() -> void:
 	var materials := {
 		"StarterHousing":M.make(M.CAST_ALU,.62,.47),
 		"StarterCase":M.make(Color("#161c25"),.56,.31),
 		"StarterSteel":M.make(M.MACHINED_STEEL,.72,.39),
+		"StarterBolts":M.make(M.FORGED_STEEL,.74,.41),
 		"StarterInsulators":M.make(Color("#20242a"),.08,.44),
 		"StarterTerminals":M.make(Color("#bd7342"),.79,.34),
 		"StarterDrive":M.make(M.FORGED_STEEL,.72,.4),
 		"StarterPinion":M.make(Color("#585753"),.74,.38)}
 	var meshes := Starter.build()
 	for key in meshes:
-		var part := _child(reference,meshes[key],materials[key])
-		part.name = key
-		if key in ["StarterHousing","StarterCase"]:
-			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-	return reference
+		var part := _add(&"transmission",meshes[key],materials[key],Transform3D.IDENTITY,key)
+		part.set_meta("section","starter")
+		part.set_meta("explode",Vector3.RIGHT*.174)
 
 
 func _build_rotating() -> void:
@@ -534,9 +544,9 @@ func _build_belt() -> void:
 		"Bolts":M.make(M.MACHINED_STEEL,.85,.35)}
 	for unit in ["Generator","AC"]:
 		for key in finishes:
-			_add(&"belt",acc[unit][key],finishes[key],Transform3D.IDENTITY,unit+key)
+			_add(&"ac_compressor" if unit=="AC" else &"belt",acc[unit][key],finishes[key],Transform3D.IDENTITY,unit+key)
 	_add(&"belt", acc["bracket"], M.make(M.CAST_ALU, 0.65, 0.52), Transform3D.IDENTITY, "GeneratorBracket")
-	_add(&"belt",acc["feet"],M.make(M.CAST_ALU,.6,.5),Transform3D.IDENTITY,"CompressorFeet").set_meta("explode",Vector3.FORWARD*.029)
+	_add(&"ac_compressor",acc["feet"],M.make(M.CAST_ALU,.6,.5),Transform3D.IDENTITY,"CompressorFeet").set_meta("explode",Vector3.FORWARD*.029)
 	_add(&"belt", acc["alu"], M.make(M.CAST_ALU, 0.6, 0.5), Transform3D.IDENTITY, "Accessories")
 	_add(&"belt", acc["dark"], M.make(Color(0.08, 0.08, 0.09), 0.2, 0.6), Transform3D.IDENTITY, "AccessoryDetail")
 	_add(&"belt", acc["steel"], M.make(M.MACHINED_STEEL, 0.85, 0.35), Transform3D.IDENTITY, "AccessoryBolts")
@@ -552,7 +562,7 @@ func _build_belt() -> void:
 	for p in Accessories.all_pulleys():
 		if p["name"] in ["acc_crank", "gen_crank"]:
 			continue
-		var piv := _pivot(&"belt", Transform3D(Basis(), Accessories.pulley_center(p["name"]) * MM), String(p["name"]))
+		var piv := _pivot(&"ac_compressor" if p.name=="ac" else &"belt", Transform3D(Basis(), Accessories.pulley_center(p["name"]) * MM), String(p["name"]))
 		if p["name"] == "ps_pump":
 			_child(piv, Accessories.power_steering_pulley(), M.make(Color("#2a2b30"), 0.72, 0.37, false), Transform3D(out, Vector3.ZERO))
 		else:
@@ -681,6 +691,90 @@ func _build_fuel() -> void:
 		_per_cylinder[c].append_array([unit,plug,lock,contacts,boots,clip])
 
 
+var _complete_wheel: Mesh
+var _bare_wheel: Mesh
+const Spread = preload("res://scripts/parts/inspection_spread.gd")
+var spread: Spread
+var _transmission := preload("res://scripts/parts/t850_motion.gd").new()
+
+func _build_steering() -> void:
+	for parts in [Steering.Pump.build(),Steering.build(),Steering.Mount.build()]:
+		for key:String in parts:
+			var item:Array = parts[key]
+			var group := &"intercooler" if key.begins_with("HotPipe") else &"belt"
+			var mi := _add(group,item[0],M.make(item[1],item[2],.44),Transform3D.IDENTITY,key)
+			mi.set_meta("explode",Vector3.ZERO)
+
+
+const RadLines = preload("res://scripts/parts/radiator_hoses.gd")
+const RadFans = preload("res://scripts/parts/radiator_fans.gd")
+const CabinHeat = preload("res://scripts/parts/heater_hoses.gd")
+const Feed = preload("res://scripts/parts/fuel_feed.gd")
+const Climate = preload("res://scripts/parts/ac_plumbing.gd")
+
+
+func _build_line_parts(parts:Dictionary,section:=&"") -> void:
+	for id:String in parts:
+		var item:Array=parts[id]
+		var group:=Climate.group_for(id) if section==&"" else section
+		var material:=M.make(item[1],item[2],.42 if item[2]>.3 else .56)
+		var mi:=_add(group,item[0],material,Transform3D.IDENTITY,id)
+		mi.set_meta("explode",item[3])
+
+
+func _build_vehicle_lines() -> void:
+	_build_line_parts(Climate.build())
+	_build_line_parts(Feed.build(),&"fuel_line")
+	_build_line_parts(CabinHeat.build(),&"heater")
+	_build_line_parts(RadLines.Core.build(),&"radiator")
+	_build_line_parts(RadFans.build(),&"radiator")
+	_build_line_parts(RadLines.build(),&"radiator")
+	_groups[&"radiator"].visible=false
+	_groups[&"heater"].visible=false
+	_groups[&"ac_cores"].visible=false
+	_groups[&"ac_lines"].visible=false
+
+
+func _build_transmission() -> void:
+	# The lower bridge is also the pipe and hydraulic line support.
+	# Give it a single home shared by all three visibility switches.
+	var collar := Node3D.new()
+	collar.name = "collar"
+	$Factory.add_child(collar)
+	_groups[&"collar"] = collar
+	_complete_wheel = _crank.get_node("Flywheel").mesh
+	_bare_wheel = RotatingParts.flywheel(false)
+	_groups[&"transmission"].visible = false
+	var builders := {
+		"case": preload("res://scripts/parts/t850_case.gd"),
+		"shield": preload("res://scripts/parts/flywheel_shield.gd"),
+		"clutch": preload("res://scripts/parts/t850_clutch.gd"),
+		"gears": preload("res://scripts/parts/t850_gears.gd"),
+		"shift": preload("res://scripts/parts/t850_shift.gd"),
+		"quaife": preload("res://scripts/parts/t850_quaife.gd"),
+	}
+	for section in builders:
+		var parts: Dictionary = builders[section].build()
+		for key in parts:
+			var item: Array = parts[key]
+			var casting:bool = key in ["T850StructuralCollar","T850Bellhousing","T850Case","T850EndHousing","T850DiffCover","T850DiffCradle","T850Extension"]
+			var surface := M.make(item[1],item[2],.54 if casting else .39,true,.68 if casting else -1.0)
+			var shared:bool = key in ["T850StructuralCollar","T850CollarStuds"]
+			var mi := _add(&"collar" if shared else &"transmission",item[0],surface,Transform3D.IDENTITY,key)
+			mi.set_meta("section",section)
+			mi.set_meta("explode",_transmission.takeoff(section,key,item[3]))
+	_build_starter()
+	_transmission.bind(_groups[&"transmission"])
+	var mounts := preload("res://scripts/parts/t850_mounts.gd").build()
+	for key in mounts:
+		var group := &"engine_mount" if key.begins_with("EngineMount") else &"trans_mount"
+		var item:Array = mounts[key]
+		var node := _add(group,item[0],M.make(item[1],item[2],.45),Transform3D.IDENTITY,key)
+		node.set_meta("explode",item[3])
+		_groups[group].visible=false
+
+
+
 func _build_induction() -> void:
 	var alu := M.make(M.CAST_ALU, 0.75, 0.35)
 	_add(&"intake", InductionParts.intake_manifold(), alu, Transform3D.IDENTITY, "IntakeManifold")
@@ -710,13 +804,26 @@ func _build_induction() -> void:
 	_child(_throttle_plate, InductionParts.throttle_linkage(), M.make(Color("#242328"),0.1,0.41,false)).name="ThrottleCam"
 	_child(_throttle_plate, InductionParts.throttle_shaft(), M.make(M.VALVE_STEEL,.72,.31,false)).name="ThrottleShaft"
 	_child(_throttle_plate, InductionParts.throttle_screws(), M.make(M.VALVE_STEEL,0.78,0.27,false))
+	# The PCV elbow stays clipped to the valve. Its straight lower
+	# sleeve withdraws with the hard line as the intake comes away.
+	var rubber := M.make(Color("#2b2e32"),.01,.7)
+	_add(&"covers",PCV.elbow(),rubber,Transform3D.IDENTITY,"PCVElbow").set_meta("explode",Vector3.UP*.052)
+	_add(&"covers",PCV.clips(),M.make(Color("#65686b"),.7,.4),Transform3D.IDENTITY,"PCVClips").set_meta("explode",Vector3.UP*.052)
+	_add(&"intake",PCV.hose(),rubber,Transform3D.IDENTITY,"PCVHose")
+	_add(&"intake",PCV.line(),M.make(Color("#191c20"),.03,.46),Transform3D.IDENTITY,"PCVPipe")
 	_build_air_cleaner()
 	_build_fuel()
 	_add(&"covers", InductionParts.crankcase_hoses(), M.make(M.BLACK_PLASTIC, 0.0, 0.72), Transform3D.IDENTITY, "CrankcaseHoses")
 	_add(&"intercooler", InductionParts.intercooler(), M.make(M.CAST_ALU, 0.8, 0.4), Transform3D.IDENTITY, "Intercooler")
 	_add(&"intercooler", InductionParts.intercooler_fins(), M.make(Color(0.35, 0.36, 0.37), 0.6, 0.7), Transform3D.IDENTITY, "IntercoolerFins")
-	_add(&"intercooler", InductionParts.charge_pipes(true), M.make(M.BLACK_PLASTIC, 0.15, 0.5), Transform3D.IDENTITY, "ChargePipes")
+	_add(&"intercooler", InductionParts.charge_pipes(true), M.make(M.BLACK_PLASTIC, 0.15, 0.5), Transform3D.IDENTITY, "ChargePipes").set_meta("explode",Vector3.ZERO)
 	_add(&"intercooler", InductionParts.charge_pipes(false), M.make(M.BELT_RUBBER, 0.0, 0.65), Transform3D.IDENTITY, "ColdChargePipe")
+	var charge := ChargeInsert.build()
+	for key in charge:
+		var item:Array = charge[key]
+		var mi := _add(&"intercooler",item[0],M.make(item[1],item[2],.48),Transform3D.IDENTITY,key)
+		var pull := ChargeInsert.pull(key)
+		if pull != Vector3.ZERO: mi.set_meta("explode",pull)
 	_add(&"intercooler", InductionParts.couplers(), M.make(M.BLACK_PLASTIC, 0.0, 0.7), Transform3D.IDENTITY, "Couplers")
 	_add(&"intercooler", InductionParts.couplers(true), M.make(M.MACHINED_STEEL, 0.8, 0.38), Transform3D.IDENTITY, "ChargeClamps")
 
@@ -747,6 +854,8 @@ func _build_air_cleaner() -> void:
 	for key in vacuum:
 		var item:Array = vacuum[key]
 		var mi := _add(&"solenoids",item[0],M.make(item[1],item[2],.49),Transform3D.IDENTITY,key)
+		if key.begins_with("Purge") or key.begins_with("Ejector") or key=="VacuumEjector":
+			mi.set_meta("explode",BoostControl.Purge.travel(key,EXPLODE[&"solenoids"]-EXPLODE[&"airbox"]))
 		if key=="SolenoidScrews": mi.set_meta("explode",Vector3.UP*.034)
 		if key in ["TIPPlug","TIPPlugLock","TIPBoots"]:
 			mi.set_meta("explode",Vector3.LEFT*.035)
@@ -771,6 +880,7 @@ static func valve_lift(crank_deg: float, c: int, intake: bool) -> float:
 
 
 func apply_state(s: EngineState) -> void:
+	if spread: spread.restore()
 	var now := Time.get_ticks_usec()
 	var dt := clampf((now - _last_us) / 1e6, 0.0, 0.1)
 	_last_us = now
@@ -778,6 +888,10 @@ func apply_state(s: EngineState) -> void:
 		_posed_cycles = s.crank_cycles
 		_posed_crank = s.crank_deg
 		_pose_crank(_posed_crank)
+	_transmission.state=s.drive
+	_transmission.crank=deg_to_rad(s.crank_deg)
+	if _groups[&"transmission"].visible:
+		_transmission.pose(s.drive,_transmission.crank,_exploded)
 	# turbo wheels, wastegate, throttle plate
 	var wheel_speed := minf(s.turbo_rpm, 240000.0) / 60.0 * TAU * visual_slowmo
 	_wheel_angle = fposmod(_wheel_angle + wheel_speed * dt, TAU)
@@ -806,11 +920,14 @@ func apply_state(s: EngineState) -> void:
 		_flame_mats[c].set_shader_parameter("emission", col)
 		_flame_mats[c].set_shader_parameter("emission_energy", glow * 4.0 + spark * 8.0)
 		_flames[c].scale = Vector3(1.0, 0.4 + glow * 1.6, 1.0)
+	if spread: spread.apply()
 
 
 func _pose_crank(crank: float) -> void:
 	var r := S.CRANK_THROW
 	_crank.transform.basis = Basis(Vector3.RIGHT, deg_to_rad(crank))
+
+
 	_pumps.rotate(crank,_posed_cycles)
 	for c in 4:
 		var th := deg_to_rad(crank + S.THROW_ANGLE_DEG[c])
@@ -858,6 +975,18 @@ func _pose_crank(crank: float) -> void:
 func set_group_visible(group: StringName, on: bool) -> void:
 	if _groups.has(group):
 		_groups[group].visible = on
+		_groups[&"collar"].visible = _groups[&"belt"].visible or _groups[&"intercooler"].visible or _groups[&"transmission"].visible
+		if group == &"transmission":
+			_crank.get_node("Flywheel").mesh = _bare_wheel if on else _complete_wheel
+			if _exploded>0.0:
+				# Refresh crank sensor clearance even if the slider stays still.
+				if spread: spread.restore()
+				_pose_exploded(_exploded)
+				if spread: spread.separate(_exploded)
+			elif on and _transmission.state:
+				if spread: spread.restore()
+				_transmission.pose(_transmission.state,_transmission.crank,_exploded)
+				if spread: spread.apply()
 		_refresh_lighting()
 
 
@@ -870,7 +999,8 @@ func set_isolated_view(on: bool) -> void:
 func _refresh_lighting() -> void:
 	var intact := not _isolated_view and not _xray and not _strokes_on and not _cutaway and _exploded == 0.0
 	for g in _groups:
-		if g != &"covers" and not _groups[g].visible:
+		if g==&"covers": continue
+		if _groups[g].visible == (g in [&"transmission",&"engine_mount",&"trans_mount",&"ac_lines",&"ac_cores",&"heater",&"radiator"]):
 			intact = false
 	RenderingServer.global_shader_parameter_set("engine_visibility", 1.0 if intact else 0.0)
 
@@ -894,9 +1024,10 @@ func set_strokes(on: bool) -> void:
 func _refresh_shells() -> void:
 	var on := _xray or (_strokes_on and _exploded == 0.0)
 	_refresh_lighting()
-	var static_groups := [&"block", &"head", &"covers", &"exhaust", &"turbo", &"intake", &"intercooler", &"airbox", &"solenoids", &"belt"]
+	var static_groups := [&"block", &"head", &"covers", &"exhaust", &"turbo", &"intake", &"intercooler", &"airbox", &"solenoids", &"transmission", &"engine_mount", &"trans_mount", &"belt", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator", &"collar"]
 	for g in static_groups:
 		for mi in _groups[g].find_children("*", "MeshInstance3D", true, false):
+			if g==&"transmission" and mi.get_meta("section") not in ["case","shield","starter"]: continue
 			if mi in _flames:
 				continue
 			var base: ShaderMaterial = mi.get_meta("opaque_mat", null)
@@ -919,7 +1050,35 @@ func set_water_detail(on: bool) -> void:
 	_pumps.separate(_exploded,on)
 
 
+func clear_spread() -> void:
+	if spread:
+		spread.restore()
+		spread = null
+
+
+func inspect_parts(anchors: Array[MeshInstance3D], frame: Basis, aspect: float) -> void:
+	clear_spread()
+	if anchors.size()<2: return
+	var t := _exploded
+	# Measure once, in the same reference pose whether the user opens a
+	# part before or after dragging the slider. No intermediate camera event.
+	if t>0: _pose_exploded(0)
+	spread = Spread.new()
+	spread.prepare(anchors,frame,aspect)
+	if t>0:
+		_pose_exploded(t)
+		spread.separate(t)
+
+
 func set_exploded(t: float) -> void:
+	if spread: spread.restore()
+	_pose_exploded(t)
+	if spread: spread.separate(_exploded)
+	exploded_changed.emit()
+
+
+
+func _pose_exploded(t: float) -> void:
 	var assembled := _exploded == 0.0
 	_exploded = clampf(t, 0.0, 1.0)
 	if assembled != (_exploded == 0.0):
@@ -940,7 +1099,11 @@ func set_exploded(t: float) -> void:
 	_cold_offset = COLD_TRAVEL*draw
 	for g in GROUPS:
 		_groups[g].position = EXPLODE[g] * _exploded
-		if g==&"belt":
+		if g==&"trans_mount":
+			# Lift the chassis bracket off its three pads before the end
+			# casting and the backup switch lead slide out underneath.
+			_groups[g].position.y += .106*smoothstep(0,.028,_exploded)*(1.0-smoothstep(.40,1.0,_exploded))
+		if g in [&"belt",&"ac_compressor",&"ac_lines",&"ac_cores"]:
 			# The crank sprocket recess must leave the projecting lip
 			# before the crank and pump start to drop.
 			_groups[g].position.x -= .004*(smoothstep(0,.002,_exploded)-_exploded)
@@ -961,19 +1124,37 @@ func set_exploded(t: float) -> void:
 				+ Vector3(0,delta.y,delta.z)*smoothstep(0.38,1.0,_exploded)
 	# Withdraw the inlet axially before lifting the filter and bracket.
 	var box:Vector3 = _groups[&"intake"].position+Vector3.RIGHT*EXPLODE[&"airbox"].x*smoothstep(0,.19,_exploded)
+	box += AirSeparation.lift(_exploded)
 	_groups[&"airbox"].position = box
 	_groups[&"solenoids"].position = box+(EXPLODE[&"solenoids"]-EXPLODE[&"airbox"])*_exploded
+	ChargeInsert.release(_groups[&"solenoids"],BoostControl.port(2,0),_exploded)
 	# Use the actual translations after the staged intake pull. The seals
 	# inherit manifold visibility but move halfway to the rising head.
 	for gasket in _manifold_gaskets:
 		gasket.position = (_groups[&"head"].position-gasket.get_parent().position)*.5
 	for g in GROUPS:
+		# The head has already moved when the hose cuffs follow its neck.
+		var neck_offset:=Vector3.ZERO
+		if g==&"radiator":
+			neck_offset=_groups[&"head"].position+_groups[&"head"].get_node("ThermostatNeck").position
 		for child in _groups[g].get_children():
+			if g==&"intake" and child.name in ["PCVPipe","PCVHose"]:
+				child.transform = PCV.withdrawal(_exploded)
+				if child.name=="PCVPipe": PCV.flex(child,_exploded)
+				continue
 			if child.has_meta("explode"):
 				if not child.has_meta("home"):
 					child.set_meta("home", child.position)
 				var travel := Vector3(child.get_meta("explode"))
 				var shift := travel * _exploded
+				if g==&"ac_lines" or g==&"ac_cores":
+					shift=Climate.travel(child.name,travel,_exploded)
+				elif g==&"fuel_line":
+					shift=Feed.offset(travel,_exploded,_groups[&"intake"].position)
+				elif g==&"radiator":
+					shift=RadLines.travel(child.name,_exploded,neck_offset)
+				elif g==&"heater":
+					shift=CabinHeat.offset(travel,_exploded)
 				# Withdraw the mounting feet before they pass across the
 				# girdle bosses and the pump inlet on the way off the block.
 				if child.name=="CompressorFeet":
@@ -986,7 +1167,7 @@ func set_exploded(t: float) -> void:
 					shift.x = travel.x*maxf(0,(_exploded-.18)/.82)
 				# Withdraw all three bolts through the gasket before moving
 				# the water box sideways away from the intake pad.
-				if g == &"head" and (child.name.begins_with("Thermostat") or child.name.begins_with("RadiatorCap") or child.name in ["UpperHose","UpperHoseClamp"]):
+				if g == &"head" and (child.name.begins_with("Thermostat") or child.name.begins_with("RadiatorCap")):
 					# Pull the housing clear of the plenum end before the manifold lifts.
 					var lateral := maxf(0,(_exploded-.047)/.953)
 					lateral += .04*smoothstep(.047,.09,_exploded)*(1-smoothstep(.14,.24,_exploded))
@@ -1005,14 +1186,13 @@ func set_exploded(t: float) -> void:
 				if g==&"turbo":
 					shift = travel*draw
 				if child.name.begins_with("CrankSensor"):
-					shift.z = travel.z*smoothstep(.29,1,_exploded)
+					# The sensor is below the motor. Let it pass the projecting nose first.
+					var start := .89 if _groups[&"transmission"].visible else .29
+					shift.z = travel.z*smoothstep(start,1,_exploded)
 				if child.name.begins_with("CamSensor"):
 					shift.x = .004*release+(travel.x-.004)*smoothstep(.14,1,_exploded)
-				if child.name.begins_with("Heater"):
-					# Keep the mounting screws captive. Slide the pair along
-					# the block behind the oil indicator as the head rises.
-					shift.x = (travel.x-.05)*minf(_exploded/.028,1)+.05*_exploded
-					shift.z = travel.z*minf(_exploded/.22,1)
+				if g==&"block" and child.name.begins_with("Heater"):
+					shift=Heater.withdrawal(_exploded,travel)
 				if child.name in ["TurbineRegister","TurbineClamp"]:
 					shift = Vector3(travel.x*smoothstep(0.34,0.69,_exploded),travel.y*smoothstep(0.69,1.0,_exploded),0)
 				if child.name in ["MAPSensor","MAPBolts","MAPPlug"]:
@@ -1046,10 +1226,23 @@ func set_exploded(t: float) -> void:
 				# gear case as the balance drive slides out toward the belt.
 				if g == &"block" and child.name.begins_with("Oil"):
 					shift.y -= 0.09 * (smoothstep(0.0, 0.035, _exploded) - _exploded)
+				if g in [&"block", &"head"]:
+					shift = EngineSeparation.adjust(child,shift,_exploded)
+				shift = AirSeparation.adjust(child,shift,_exploded)
+				if g==&"transmission":
+					shift = _transmission.mounting_offset(child.get_meta("section"),child.name,travel,_groups[g].position,_exploded)
+				if child.name.begins_with("PS") or child.name.begins_with("HotPipe") or child.name=="ChargePipes":
+					shift = Steering.offset(child.name,_exploded)-_groups[g].position
 				child.position = Vector3(child.get_meta("home")) + shift
+				if g==&"transmission": child.set_meta("framing_offset",shift)
+	for mi in _groups[&"collar"].get_children():
+		mi.position = _transmission.mounting_offset("shield",mi.name,mi.get_meta("explode"),Vector3.ZERO,_exploded)
+		mi.set_meta("framing_offset",mi.position)
+	if _transmission.state:
+		_transmission.pose(_transmission.state,_transmission.crank,_exploded)
 	_indicator.withdraw(_exploded)
 	_pumps.separate(_exploded,_water_detail)
-	exploded_changed.emit()
+
 
 
 ## Show only the moving parts of one cylinder (1..4); 0 shows all.

@@ -90,5 +90,9 @@ func separate(t: float, isolated_water := false) -> void:
 		# Leave the backplate with the belt. Slide the four screws clear
 		# before separating the bearing and face seal from the impeller.
 		piece.position = Vector3(piece.get_meta("pump_origin"))+Vector3(piece.get_meta("pump_travel"))*spread
+		# Keep the casting clear of the bearing shoulder in the compact
+		# belt stack. The isolated view has room for full axial travel.
+		if piece.name=="WaterPump" and not isolated_water:
+			piece.position.x -= .0055*t
 	_spin[0].position = Vector3.RIGHT*.009*spread
 	_spin[1].position = Vector3.RIGHT*.103*spread

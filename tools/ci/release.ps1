@@ -40,7 +40,9 @@ try {
         $prev=gh release view -R $repo --json tagName --jq .tagName
         git fetch origin "refs/tags/${prev}:refs/tags/$prev"
         $old=(git show "${prev}:export_presets.cfg" | Select-String '^version/code=(\d+)$').Matches[0].Groups[1].Value
-        if ([version]$v -le [version]$prev.TrimStart('v') -or $code -le [int]$old) {throw 'Increase both versions first'}
+        # Normalize the historical compact 0.5-series patch tags.
+        $prior = switch ($prev) { 'v0.52' {'0.5.2'} 'v0.53' {'0.5.3'} default {$prev.TrimStart('v')} }
+        if ([version]$v -le [version]$prior -or $code -le [int]$old) {throw 'Increase both versions first'}
     }
     if (!(Select-String -Path tools/windows/README.txt -SimpleMatch -Pattern " /   $v   /")) {throw 'Set the Windows guide version'}
     ./tools/ci/test.ps1 -Godot $Godot
@@ -81,7 +83,7 @@ $introPath="docs/releases/$tag.md"
 $intro=if(Test-Path -LiteralPath $introPath){Get-Content -Raw -LiteralPath $introPath}else{''}
 @"
 $intro
-On v0.1, install this release manually once. From v0.2 onward, select **Check for updates** on the ignition screen and confirm the download. Updates verify the GitHub package checksum. Windows restarts the simulator and Android asks for installation approval.
+From v0.1, v0.52 or v0.53, install this release manually once. For other versions, select **Check for updates** on the ignition screen and confirm the download. Updates verify the GitHub package checksum. Windows restarts the simulator and Android asks for installation approval.
 
 Windows includes the simulator and wallpaper. Extract the entire ZIP. Android requires ARM64.
 See [scan results]($base/scan.txt) and [checksums]($base/SHA256SUMS.txt).

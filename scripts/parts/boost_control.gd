@@ -11,6 +11,8 @@ const F = preload("res://scripts/parts/fuel_system.gd")
 const A = preload("res://scripts/parts/air_cleaner.gd")
 const I = preload("res://scripts/parts/induction.gd")
 const T = preload("res://scripts/parts/turbo.gd")
+const Purge = preload("res://scripts/parts/purge.gd")
+const ChargeInsert = preload("res://scripts/parts/charge_insert.gd")
 const FLAT := A.FLAT
 const SIDE := Basis(Vector3.BACK,Vector3.UP,Vector3.LEFT)
 const PLUG := Basis(Vector3.BACK,Vector3.LEFT,Vector3.DOWN)
@@ -172,8 +174,8 @@ static func routes() -> Dictionary:
 	paths["SurgeReference"] = _line(1,0,[Vector3(405,256,-247),Vector3(402,252,-204),
 		Vector3(404,253,-156),Vector3(408,253,-105),Vector3(408,253,-68),Vector3(408,253,75),Vector3(408,253,115),
 		Vector3(396,237,141),Vector3(341,204,138),Vector3(296,203,-21),
-		Vector3(295,201,-148),Vector3(296,221,-213)],
-		I.TB_FACE+frame*(I.TB_TAP+Vector3.UP*26.5),frame.y)
+		Vector3(295,201,-148),Vector3(316,216,-213),Purge.tee()+frame.y*16],
+		I.TB_FACE+frame*(I.TB_TAP+Vector3.UP*I.TAKEOFF_LENGTH),frame.y)
 	paths["SurgeSignal"] = _line(1,1,[Vector3(404,245,-249),Vector3(400,245,-203),
 		Vector3(403,245,-158),Vector3(407,246,-105),Vector3(407,246,-68),
 		Vector3(407,246,75),Vector3(407,246,115),
@@ -181,42 +183,24 @@ static func routes() -> Dictionary:
 		T.surge_tap()+T.surge_tap_axis()*15,T.surge_tap_axis())
 	paths["SurgeSupply"] = _line(1,2,[Vector3(401,234,-250),Vector3(398,236,-190),
 		Vector3(405,239,-155),Vector3(418,247,-105),Vector3(418,247,-68),Vector3(418,247,75),Vector3(418,247,115),
-		Vector3(413,226,201),Vector3(390,217,306),Vector3(353,240,339)],
+		Purge.FEED,Vector3(390,217,306),Vector3(353,240,339)],
 		p+T.PRESSURE_TAPS[1]+Vector3.RIGHT*15,Vector3.RIGHT)
 	paths["TIPSupply"] = _line(2,0,[Vector3(402,255,-284),Vector3(396,223,-309),
-		Vector3(390,181,-321),Vector3(397,122,-322),Vector3(407,31,-320),
-		Vector3(413,-44,-319)],I.cold_tap()+cold_side*13,cold_side)
+		Vector3(390,181,-321),Vector3(397,122,-322),Vector3(408,31,-307),
+		Vector3(418,-36,-299),Vector3(415,-54,-304)],I.cold_tap()+cold_side*13,cold_side)
 	paths["TIPSignal"] = _line(2,1,[Vector3(419,256,-273),Vector3(421,262,-253),Vector3(421,262,-229),
 		Vector3(434,252,-193),Vector3(483,241,-182),Vector3(570,243,-202),
 		Vector3(664,251,-201),Vector3(721,259,-207)],TIP_PORT+Vector3.UP*14,Vector3.UP)
-	# Both vent outlets share the filtered inlet. Stop at the engine
-	# interfaces, without inventing the chassis EVAP plumbing.
+	# Both vent outlets share the filtered inlet. The ejector returns
+	# to the clean side at the branch shown on the loose harness.
 	paths["WastegateVent"] = _line(0,2,[Vector3(429,229,-214),Vector3(430,216,-199)],
 		VENT_T+Vector3.RIGHT*8,Vector3.RIGHT)
 	paths["TIPVent"] = _line(2,2,[Vector3(404,241,-276),Vector3(394,241,-255),Vector3(385,236,-231)],
 		VENT_T+Vector3.FORWARD*8,Vector3.FORWARD)
 	paths["FilteredVent"] = K.spline(PackedVector3Array([VENT_T,VENT_T+Vector3.BACK*18,
-		Vector3(398,235,-145),Vector3(402,290,-145),I.vent_tap()+Vector3.RIGHT*34,
+		Purge.RETURN,Vector3(402,290,-145),I.vent_tap()+Vector3.RIGHT*34,
 		I.vent_tap()+Vector3.RIGHT*18,I.vent_tap()+Vector3.RIGHT*9]),5)
 	return paths
-
-
-## The OE black tee takes a short rubber riser from the manifold-side
-## nipple. Follow the ringed purge check to the service disconnect only.
-## Hose7 bench view, Mopar Stage 3 vacuum harness connection list §27B.
-static func _purge(out:Dictionary) -> void:
-	var frame := I._basis_along(I.TB_DIR)
-	var tee := I.TB_FACE+frame*(I.TB_TAP+Vector3.UP*42.5)
-	var elbow := K.spline(PackedVector3Array([tee,tee+Vector3.FORWARD*16,Vector3(285,204,-294),
-		Vector3(309,204,-316),Vector3(335,204,-331),Vector3(349,204,-354)]),6)
-	var stem := elbow[-1]
-	var axis := (stem-elbow[-2]).normalized()
-	var rot := I._basis_along(axis)*Basis(Vector3.RIGHT,PI/2)
-	var branch := [_pipe(elbow,4.8),_pipe([tee-frame.y*6,tee+frame.y*7],5.6),
-		F.turn([[0,-3],[5,-3],[5,2],[8,4],[8,8],[6,10],[5,16],[5,24],[7.8,25],
-			[8,30],[8.8,30],[8.8,37],[7,38],[5,38],[5,26],[0,26]],stem,rot)]
-	_add(out,"PurgeTee",branch,BOOT)
-	_add(out,"PurgeCheckBand",[F.turn([[7.9,5],[9,5],[9,8],[7.9,8],[7.9,5]],stem,rot)],PAINT[0])
 
 
 # Taper the sleeve shoulders down to the colored nylon line. Leave the
@@ -243,9 +227,15 @@ static func _harness(out:Dictionary) -> void:
 		_add(out,key,[_pipe(points.slice(start,end+1),2.3 if is_vent else 2.05)],colors.get(key,WIRE))
 		if not is_vent:
 			sleeves.append(_boot(points.slice(0,start+1),4.55))
+		if key=="TIPSupply":
+			out["TIPHoseElbow"] = [ChargeInsert.tip_boot(points),BOOT,.02]
+			continue
 		var boot := points.slice(end)
 		boot.reverse()
-		sleeves.append(_boot(boot,5.25 if key=="SurgeReference" else 4.45))
+		if key=="SurgeReference":
+			_add(out,"SurgeReferenceBoot",[_boot(boot,5.25)],BOOT)
+		else:
+			sleeves.append(_boot(boot,4.45))
 	# The vacuum pipes are taped as a bundle only between breakouts.
 	var trunk := PackedVector3Array([Vector3(413,250,-105),Vector3(413,250,115)])
 	sleeves.append(_pipe(trunk,9.45,22))
@@ -262,5 +252,5 @@ static func build() -> Dictionary:
 	_bank(out)
 	_sensor(out)
 	_harness(out)
-	_purge(out)
+	out.merge(Purge.build())
 	return out

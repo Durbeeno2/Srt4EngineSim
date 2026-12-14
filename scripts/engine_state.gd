@@ -4,6 +4,7 @@ class_name EngineState
 extends RefCounted
 
 # Signed whole cycles preserve non-integer pulley ratios across 720 degrees.
+var drive := preload("res://scripts/sim/t850_drive.gd").new()
 var crank_cycles := 0
 var crank_deg := 0.0                       ## 0..720 four-stroke cycle angle (0 = cyl 1 TDC firing)
 var rpm := 850.0

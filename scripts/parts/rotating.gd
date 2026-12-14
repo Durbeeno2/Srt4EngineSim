@@ -266,7 +266,7 @@ const FLYWHEEL_X := 2.0 * S.BORE_SPACING + 34.0
 
 ## Flywheel at the transmission end, with the starter ring gear on its rim,
 ## three drive-strap bosses and diaphragm-spring fingers around the release bearing.
-static func flywheel() -> ArrayMesh:
+static func flywheel(with_clutch := true) -> ArrayMesh:
 	var parts := []
 	var p := PackedVector2Array([Vector2(0, 0), Vector2(126, 0), Vector2(126, 22), Vector2(60, 22), Vector2(48, 14), Vector2(0, 14)])
 	parts.append([MeshKit.lathe(p, 64), Transform3D(y_to_x(), Vector3.ZERO)])
@@ -281,6 +281,7 @@ static func flywheel() -> ArrayMesh:
 		var a2 := TAU * i / teeth.size()
 		inner.append(Vector2(cos(a2), sin(a2)) * 125.0)
 	parts.append([MeshKit.frame_plate(teeth, inner, 13.0), Transform3D(yz_plane(), Vector3(7.0, 0, 0) * MeshKit.MM)])
+	if not with_clutch: return MeshKit.merge(parts)
 	# pressure plate cover
 	var cov := PackedVector2Array([Vector2(118.0, 22.0), Vector2(118.0, 30.0), Vector2(112.0, 44.0), Vector2(104.0, 48.0), Vector2(60.0, 50.0), Vector2(40.0, 50.0), Vector2(40.0, 46.0)])
 	parts.append([MeshKit.lathe(cov, 48), Transform3D(y_to_x(), Vector3.ZERO)])

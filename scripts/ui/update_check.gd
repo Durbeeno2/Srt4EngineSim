@@ -16,6 +16,9 @@ static func newer(tag: String, installed: String) -> bool:
 			if parts[i].length() > 8 or not parts[i].is_valid_int() or str(int(parts[i])) != parts[i] or int(parts[i]) < 0:
 				return false
 			nums[i] = int(parts[i])
+		# The two historical 0.5-series tags omitted the patch separator.
+		if value in ["0.52","0.53"]:
+			nums = [0,5,nums[1]-50]
 		versions.append(nums)
 	for i in 3:
 		if versions[0][i] != versions[1][i]:
@@ -52,7 +55,9 @@ func _ready() -> void:
 	add_theme_color_override("font_color",Color("#ffb16a"))
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	custom_minimum_size = Vector2(280,68)
-	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,Control.PRESET_MODE_MINSIZE,22)
+	grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
+	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,Control.PRESET_MODE_MINSIZE,88)
 	add_child(dialog)
 	dialog.title = "SRT-4 Engine Simulator"
 	dialog.confirmed.connect(_download)

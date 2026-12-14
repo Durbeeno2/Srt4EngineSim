@@ -31,15 +31,8 @@ var paused := false
 var running := true
 var loaded := false
 var trip_miles := 0.0
-# Approximate inertia and resistance reflected to the crank in first gear.
-const LOAD_INERTIA := 1.65
-const FIRST_GEAR_FINAL := 13.05
-const ROLLING_RADIUS_M := 0.315
-
 func road_speed_mph() -> float:
-	if not loaded:
-		return 0.0
-	return maxf(state.rpm - EngineSpecs.IDLE_RPM, 0.0) * TAU * ROLLING_RADIUS_M * 2.23694 / (60 * FIRST_GEAR_FINAL)
+	return absf(state.drive.speed)*2.23694 if loaded else 0.0
 
 
 var _cut := false                 ## rev-limiter fuel cut (oscillates around REDLINE)
@@ -47,7 +40,7 @@ var _crank := 0.0                 ## unwrapped crank angle; state.crank_deg is t
 
 
 func _process(delta: float) -> void:
-	if running and not paused:
+	if (running or loaded) and not paused:
 		tick(delta)
 		trip_miles += road_speed_mph() * delta / 3600.0
 
@@ -55,6 +48,10 @@ func _process(delta: float) -> void:
 ## +/- crank buttons: rotate the cycle while paused (or not).
 func step_crank(deg: float) -> void:
 	_crank += deg
+	if state.drive.clutch<.16:
+		state.drive.input_angle+=deg_to_rad(deg)
+		if state.drive.gear!=0:
+			state.drive.carrier_angle+=deg_to_rad(deg)/(state.drive.FINAL*state.drive.ratio(state.drive.gear))
 	state.crank_cycles = floori(_crank / 720.0)
 	state.crank_deg = fposmod(_crank, 720.0)
 	_fill_cycle()
@@ -66,6 +63,9 @@ func step_crank(deg: float) -> void:
 func tick(dt: float) -> void:
 	var s := state
 	if not running:
+		if loaded: s.drive.advance(dt,0,0,0,false,slowmo)
+		s.torque_lbft=0
+		s.power_hp=0
 		s.running = false
 		s.rpm = 0.0
 		s.throttle = throttle
@@ -85,17 +85,18 @@ func tick(dt: float) -> void:
 	var tau := RPM_RISE_TAU if rpm_target > s.rpm else RPM_FALL_TAU
 	var alpha := clampf(dt / tau, 0.0, 1.0)
 	if loaded:
-		var omega := s.rpm * TAU / 60.0
 		var map_ratio := clampf((turbo.boost_psi + 14.7) / (EngineSpecs.BOOST_TARGET_PSI_2004 + 14.7), 0.18, 1.0)
 		var drive := 0.0 if _cut else _torque_at(s.rpm) * 1.35582 * throttle * map_ratio
-		var resistance := 12.0 + 0.00036 * omega * omega + (1.0 - throttle) * 42.0
-		s.rpm = maxf(EngineSpecs.IDLE_RPM, s.rpm + (drive - resistance) / LOAD_INERTIA * dt * 60.0 / TAU)
+		s.rpm = s.drive.advance(dt,s.rpm,throttle,drive,true,slowmo)
+		_crank += rad_to_deg(s.drive.crank_delta)
+		if s.drive.stalled:
+			running=false
+			throttle=0
 	else:
 		s.rpm += (rpm_target - s.rpm) * alpha
-	s.rpm = clampf(s.rpm, 0.0, EngineSpecs.REDLINE_RPM + 40.0)
-
-	# --- crank advance (slow-motion scales the crank only)
-	_crank += s.rpm / 60.0 * 360.0 * dt * slowmo
+		s.rpm = clampf(s.rpm, 0.0, EngineSpecs.REDLINE_RPM + 40.0)
+		_crank += s.rpm / 60.0 * 360.0 * dt * slowmo
+		s.drive.input_angle=deg_to_rad(_crank)
 	s.crank_cycles = floori(_crank / 720.0)
 	s.crank_deg = fposmod(_crank, 720.0)
 	s.throttle = throttle

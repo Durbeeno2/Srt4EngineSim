@@ -16,6 +16,9 @@ const MAP_SCREW := 18.3
 const RAIL_HEIGHT := 61.5
 const FEED_Y := 290.0 + RAIL_HEIGHT * AXIS.y
 const FEED_Z := -146.0 + RAIL_HEIGHT * AXIS.z
+# Common male stem datum for the rail and 5278963AC quick fitting.
+const FEED_AXIS := Vector3(0,.6,.8)
+const FEED_STEM := Vector3(-184,FEED_Y+5,FEED_Z+12)+FEED_AXIS*19
 const FLAT := Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
 const SOCKET_ANGLE := -56.0
 const MAP_PLUG_AXIS := Vector3.UP
@@ -307,10 +310,9 @@ static func rail() -> ArrayMesh:
 	var end := beam-Vector3.RIGHT*171
 	var path := PackedVector3Array([end,end+Vector3.LEFT*3])
 	K.append_bend(path,end+Vector3(-12,0,1),end+Vector3(-13,1,6),end+Vector3(-13,5,12))
-	var d := Vector3(0,0.6,0.8)
-	path.append(path[-1]+d*19)
+	path.append(FEED_STEM)
 	parts.append(piece(K.tube(path,4.7,22,false)))
-	parts.append(turn([[3.3,-4],[4.7,-4],[6,-3.6],[6,-1.8],[4.7,-1.5],[4.7,4],[3.3,4],[3.3,-4]],path[-1],aim(d)))
+	parts.append(turn([[3.3,-4],[4.7,-4],[6,-3.6],[6,-1.8],[4.7,-1.5],[4.7,4],[3.3,4],[3.3,-4]],FEED_STEM,aim(FEED_AXIS)))
 	for x in [-110.0,110.0]:
 		_rail_strap(parts,signf(x))
 		var p:Vector3 = beam+Vector3.RIGHT*x
@@ -369,4 +371,3 @@ static func injector() -> Dictionary:
 	result.seal = K.merge([seal(5.61,1.41,LOWER_RING)])
 	result.clip = K.merge(clips)
 	return result
-

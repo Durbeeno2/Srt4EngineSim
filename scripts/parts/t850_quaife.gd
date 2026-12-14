@@ -1,0 +1,151 @@
+## PL 21-91 to 21-96, Figs. 96/97 and 101-104. Quaife ATB.
+## Counts follow the exploded plate. Pitch, helix, preload stack heights,
+## spline and race profiles are fitted to the model, in millimetres.
+extends RefCounted
+const K = preload("res://scripts/parts/mesh_kit.gd")
+const F = preload("res://scripts/parts/fuel_system.gd")
+# The manual gives member counts, not tooth counts. Fit twelve pinions on
+# a 33 mm circle. Each pair must touch along the central overlap without
+# clipping the neighboring pair. 42 combined teeth repeat at six stations.
+const G = preload("res://scripts/parts/t850_gears.gd")
+const PINION_TEETH := 10
+const SPEED_TEETH := 34  # model count, unverified on the original drive ring
+const SPEED_X := 272.8
+const SUN_TEETH := 32
+const INTERNAL_RATIO := float(SUN_TEETH)/PINION_TEETH
+const PR := 33.0/(1+INTERNAL_RATIO)
+const SPREAD := asin(PR/33.0)
+const LEAD := .49
+const MID_PHASE := PI/(2*PINION_TEETH)
+const SUN_PHASE := (PI/PINION_TEETH+LEAD*21/PR-MID_PHASE)/INTERNAL_RATIO
+const C := Vector3(326,-42,205)
+const X := Vector3.RIGHT
+const STEEL := Color("#929a9f")
+const DARK := Color("#4b535d")
+const LIGHT := Color("#c5c6c0")
+const FACE := Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
+const AX := Basis(Vector3.BACK,-PI/2)
+
+static func _turn(profile:Array,center:=C,n:=48) -> Array:
+	return F.turn(profile,center,AX,n)
+
+
+## Twist the flanks over four axial intervals, closing each annular
+## face against its own bore. The flank samples approximate a hob cut.
+static func _wheel(n:int,r:float,width:float,bore:float,slope:float,phase:float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var prev := PackedVector3Array()
+	var module := 2*r/n
+	for section in 7:
+		var x := clampf((section-3)*.25,-.5,.5)*width
+		var row := PackedVector3Array()
+		for tooth in n:
+			for f in [Vector2(-.49,-1.1),Vector2(-.35,-1.1),Vector2(-.24,.05),Vector2(-.135,.88),
+					Vector2(.135,.88),Vector2(.24,.05),Vector2(.35,-1.1)]:
+				var a:float = TAU*(tooth+f.x)/n+phase
+				var radius:float = bore
+				if section>0 and section<6:
+					a += x*slope/r
+					radius = r+module*f.y
+				else:
+					a += x*slope/r
+				row.append(Vector3(x,radius*cos(a),radius*sin(a)))
+		if section: BlockHead._strip(st,prev,row)
+		prev=row
+	# Straight bore, independent of the helical tooth clocking.
+	var tube := K.tube(PackedVector3Array([X*(width*.5),-X*(width*.5)]),bore,64,false)
+	return K.merge([F.piece(K._finish(st)),F.piece(tube)])
+
+
+static func _bolt_circle(r:float, bore:float) -> Array:
+	var holes := []
+	for j in 12: holes.append(K.circle(bore,Vector2.from_angle(j*TAU/12)*r,16))
+	return holes
+
+
+static func _plate(center:Vector3,r:float,inner:float,thick:float,holes:Array) -> Array:
+	var cuts := [K.circle(inner,Vector2.ZERO,80)]
+	cuts.append_array(holes)
+	return F.piece(BlockHead._drilled(K.circle(r,Vector2.ZERO,96),cuts,thick),center,FACE)
+
+
+static func _carrier(out:Dictionary) -> void:
+	var bolts := []
+	var screws := []
+	var r := Vector2(2,131).length()*60.0/77
+	var ring := _wheel(60,r,18,84,-.32,atan2(-131,-2)+PI/60)
+	out["FinalRing"]=[K.merge([F.piece(ring,C),_plate(C-X*2,84,57,14,_bolt_circle(71,4.45))]),STEEL,.81,X*.238]
+	for i in 12:
+		var p := C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*71)
+		bolts.append(_turn([[0,-20],[3.8,-20],[4,-19],[4,5],[7.4,5],[7.4,6.4],[0,6.4]],p,24))
+		bolts.append(_turn([[0,6.4],[7,6.4],[7,11],[6.2,12],[0,12]],p,6))
+		p = C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*49)
+		if i==0:
+			out["BodyDowel"]=[K.merge([_turn([[0,-21],[2.95,-21],[2.95,18],[0,18]],p)]),LIGHT,.7,-X*.04]
+		else:
+			screws.append(_turn([[0,-30],[2.8,-30],[2.8,36],[5,36],[5,37],[0,37]],p,16))
+			screws.append(_turn([[0,37],[5,37],[5,41],[4,42],[0,42]],p,6))
+	out["RingBolts"]=[K.merge(bolts),LIGHT,.7,X*.288]
+	out["CarrierScrews"]=[K.merge(screws),DARK,.72,X*.18]
+	for side in [-1,1]:
+		var s := float(side)
+		var flange: bool = side==-1
+		var shell := [_plate(C+X*(-5+17*s),55,43.3,34,_bolt_circle(49,3.1)),
+			_plate(C+X*(-5+37.5*s),55,17,7,_bolt_circle(49,3.1))]
+		var base := C-X*5
+		shell.append(_turn([[17,41*s],[42,41*s],[40,44*s],[28,48*s],[25,50*s],
+			[23,50*s],[23,73*s],[21,74*s],[17,74*s],[17,41*s]],base))
+		if flange:
+			shell.append(_plate(C-X*13.5,81,55,9,_bolt_circle(71,4.45)))
+		out["CarrierFlange" if flange else "CarrierSmall"]=[K.merge(shell),STEEL,.71,X*s*.128]
+		var seat := Vector3(261 if flange else 384,C.y,C.z)
+		var rollers := []
+		for j in 20:
+			var radial := Vector3.UP.rotated(X,j*TAU/20)
+			var p := seat+radial*30
+			var tilt := Basis(Quaternion(Vector3.UP,(X*s-radial*.19).normalized()))
+			rollers.append(F.turn([[0,-7],[3.65,-7],[3.95,-6.6],[3.12,6.6],[2.9,7],[0,7]],p,tilt,16))
+		var races := [_turn([[23,-9],[26,-9],[26.4,9],[23,9],[23,-9]],seat),
+			_turn([[35,-9*s],[37,-9*s],[37,9*s],[32,9*s],[35,-9*s]],seat)]
+		out["TaperRace"+str(side)]=[K.merge(races),DARK,.75,X*s*.35]
+		out["TaperRollers"+str(side)]=[K.merge(rollers),LIGHT,.84,X*s*.35]
+	# Speedometer drive lies between the X270 race and X276 carrier shoulder.
+	var drive := Vector3(SPEED_X,C.y,C.z)
+	out["SpeedDrive"]=[K.merge([F.piece(_wheel(SPEED_TEETH,41,5.3,36,.54,0),drive),
+		_turn([[23.2,-2.5],[36,-2.5],[36,2.5],[35.3,2.5],[28.25,.2],
+			[25.22,-1.8],[23.2,-1.98],[23.2,-2.5]],drive)]),
+		Color("#ded4ad"),.07,-X*.238]
+
+
+static func build() -> Dictionary:
+	var out := {}
+	_carrier(out)
+	var mid := C-X*5
+	for side in [-1,1]:
+		var s := float(side)
+		var hub := mid+X*21*s
+		var spline := PackedVector2Array()
+		for j in 100:
+			spline.append(Vector2.from_angle(j*TAU/100)*(14.1 if j%4 in [1,2] else 12.9))
+		var sun := [G._rim(hub,SUN_TEETH,33-PR,19,25,LEAD*s,SUN_PHASE,.72,.017,12),
+			F.piece(K.frame_plate(K.circle(19,Vector2.ZERO,100),spline,25),hub,FACE)]
+		out["Sun"+str(side)]=[K.merge(sun),LIGHT,.8,X*s*.05]
+		var planet:ArrayMesh = G._rim(Vector3.ZERO,PINION_TEETH,PR,2.4,41,-LEAD*s,0,.72,.017,30)[0]
+		for j in 6:
+			var a := TAU*j/6+s*SPREAD
+			var dir := Vector3.UP.rotated(X,a)
+			var p := mid+X*13*s+dir*33
+			out[("LeftPlanet" if side>0 else "RightPlanet")+str(j)]=[
+				K.merge([F.piece(planet,p,Basis(X,(1+INTERNAL_RATIO)*a+MID_PHASE-LEAD*13/PR))]),STEEL,.72,
+				X*s*.048+dir*.057]
+		var cup := _turn([[10,5.5*s],[17,5.5*s],[17,1.2*s],[19,1.2*s],[19,8.5*s],[10,8.5*s],[10,5.5*s]],mid)
+		out["SpringCup"+str(side)]=[K.merge([cup]),STEEL,.75,X*s*.031]
+	out["CenterBlock"]=[K.merge([_turn([[0,-7],[9,-7],[9.6,-6],[9.6,6],[9,7],[0,7]],mid)]),DARK,.75,Vector3.ZERO]
+	for i in 6:
+		var p := mid+X*((i-2.5)*1.8)
+		var s := 1 if i%2==0 else -1
+		out["Belleville"+str(i)]=[K.merge([_turn([[10,-.8*s],[16.8,.1*s],[16.8,.8*s],[10,-.1*s],[10,-.8*s]],p)]),
+			Color("#566372"),.76,X*((i-2.5)*.007)]
+	return out

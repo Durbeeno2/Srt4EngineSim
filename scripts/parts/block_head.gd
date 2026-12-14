@@ -6,8 +6,18 @@ const S = preload("res://scripts/engine_specs.gd")
 
 const GENERATOR_UPPER := [Vector2(-178,207),Vector2(-128,199)]
 const BLOCK_LEN := 4 * S.BORE_SPACING + 46.0          # 430
+# Reserve the fitted rear plate between the end web and the T850 face.
+# Face-to-face pack thickness inferred from the parts photos, in mm.
+const REAR_PLATE_THICKNESS := 1.4
+const REAR_PLATE_SEAT := REAR_PLATE_THICKNESS + .05
+const SHIELD_SCREW := Vector2(-59,113) # (-Z,Y) on the upper end web
 const BLOCK_W := 182.0                                  # Z width at the deck
 const INLET_ELBOW := Vector3(-111,95,-132)
+# Coolant hose datums are the ends of the rigid necks in build-frame mm.
+static var INLET_DOWN := Vector3(-.04,-1,-.15).normalized()
+static var INLET_END := INLET_ELBOW+INLET_DOWN*85
+static var OUTLET_AXIS := Vector3(.55,-.09,-.835).normalized()
+static var OUTLET_END := Vector3(-224,319,-168)+OUTLET_AXIS*57
 const INLET_SEAT := Vector3(-183, 125, -123)            # block socket, pipe inserts along -X
 const HEAD_TOP := S.DECK_HEIGHT + 0.71 + S.HEAD_HEIGHT                 # cam cover parting line
 const PAN_BOTTOM := -205.0
@@ -217,7 +227,9 @@ static func _crankcase_end(side: float, upper: bool) -> Array:
 	polygon.append_array(bore)
 	var xf := Transform3D(RotatingParts.yz_plane(),Vector3(side*(BLOCK_LEN*.5-4.5),0,0)*MeshKit.MM)
 	if side>0:
-		return [MeshKit.extrude(polygon,9),xf]
+		xf.origin.x -= REAR_PLATE_SEAT*.5*MeshKit.MM
+		var rear_holes := [MeshKit.circle(3.4,SHIELD_SCREW,24)] if upper else []
+		return [_drilled(polygon,rear_holes,9-REAR_PLATE_SEAT),xf]
 	var holes := []
 	for p in OIL_PUMP_MOUNTS:
 		if (p.y>0)==upper: holes.append(MeshKit.circle(3.53,p,24))
@@ -1867,25 +1879,17 @@ static func thermostat_housing() -> Dictionary:
 	var bypass_root := Vector3(-215,270,-171)+bypass_axis*27
 	var bypass_tip := bypass_root + bypass_axis * 25.0
 	metal.append([_coolant_barb(bypass_root,bypass_axis,25,9.3),Transform3D.IDENTITY])
-	var outlet_axis := Vector3(0.55,-0.09,-0.835).normalized()
-	var outlet := Vector3(-224,319,-168)+outlet_axis*24
-	upper.append([_coolant_barb(outlet,outlet_axis,33,17),Transform3D.IDENTITY])
+	upper.append([_coolant_barb(OUTLET_END-OUTLET_AXIS*33,OUTLET_AXIS,33,17),Transform3D.IDENTITY])
 	upper.append([_coolant_barb(neck-cap_axis*14+Vector3.LEFT*21.2,Vector3.LEFT,21.8,3.6),Transform3D.IDENTITY])
-	var cuff := outlet+outlet_axis*21
-	var straight := outlet+outlet_axis*57
-	var path := PackedVector3Array([cuff,straight])
-	MeshKit.append_bend(path,straight+outlet_axis*42,Vector3(-159,196,-373),Vector3(-84,174,-368))
-	MeshKit.append_bend(path,Vector3(35,164,-346),Vector3(214,174,-337),Vector3(234,140,-430))
-	var hose := MeshKit.tube(path,19.5,28,false)
 
 	# The formed inlet seats horizontally, then turns down beside the support.
 	# Both the takeoff and rolled lower mouth follow the pipe centreline.
 	var lower := PackedVector3Array([INLET_SEAT - Vector3.RIGHT * 17, INLET_SEAT + Vector3.RIGHT * 42])
-	var down := Vector3(-0.04, -1, -0.15).normalized()
+	var down := INLET_DOWN
 	var elbow := INLET_ELBOW
 	MeshKit.append_bend(lower, lower[-1] + Vector3.RIGHT * 17, elbow - down * 17, elbow)
 	var return_base := lower[1 + roundi((lower.size() - 2) * 0.625)]
-	var mouth := elbow + down * 85
+	var mouth := INLET_END
 	lower.append(mouth - down * 25)
 	# Carry the wall around the rolled lip and back up inside the open lower end.
 	var lip := PackedVector2Array([Vector2(15,-25), Vector2(15,-8), Vector2(15.3,-7),
@@ -1900,7 +1904,6 @@ static func thermostat_housing() -> Dictionary:
 		"neck":_trim_water_casting(preload("res://assets/filler.res"),upper),
 		"gasket":MeshKit.merge(gasket),"bolts":MeshKit.merge(bolts),"studs":MeshKit.merge(neck_bolts),
 		"sensor":MeshKit.merge(brass),"plug":plug,"valve":_water_valve(),"seal":seal,
-		"hose":hose,"clamp":_hose_clamp(cuff+outlet_axis*6.5,outlet_axis,19.5,Vector3.FORWARD),
 		"inlet":tube,"retainer":_inlet_retainer(),"supply_tip":bypass_tip,"supply_axis":bypass_axis,
 		"return_tip":return_tip,"return_axis":return_axis}
 
@@ -1933,7 +1936,7 @@ static func rail_cover() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prev := PackedVector3Array()
-	var stations := PackedFloat32Array([-174,-173,-171,-166,-32])
+	var stations := PackedFloat32Array([-174,-173,-171,-166,-153,-32])
 	for i in 25: stations.append(-27*cos(PI*i/24))
 	stations.append_array(PackedFloat32Array([32,166,171,173,174]))
 	for x in stations:
@@ -1949,7 +1952,10 @@ static func rail_cover() -> ArrayMesh:
 			Vector2(-183,356),Vector2(-181,359),Vector2(-146,365),Vector2(-140,362),
 			Vector2(-136,360),Vector2(-136,352)])
 		var sec := PackedVector3Array()
-		for q in yz: sec.append(Vector3(x,q.y-roll,q.x))
+		# Ease the lower timing-end corner around the radiator outlet cuff.
+		for q in yz:
+			var relief:=9.5*smoothstep(153,174,-x)*(1.0-smoothstep(323,352,q.y))
+			sec.append(Vector3(x+relief,q.y-roll,q.x))
 		st.set_smooth_group(0)
 		if not prev.is_empty(): _strip(st,prev,sec)
 		if absf(x)==174:

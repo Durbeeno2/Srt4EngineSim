@@ -78,20 +78,24 @@ static func _range() -> ArrayMesh:
 	for face in [-1,1]:
 		var cross := Basis(Vector3.UP,Vector3.BACK*face,Vector3.RIGHT*face)
 		for row in [["MIN",8.0],["MAX",43.0]]:
-			var text := MeshKit.arc_text(row[0],6.7,2.28,0,0,.49)
+			var text := MeshKit.arc_text(row[0],6.7,2.28,0,0,.51)
 			pieces.append([text,Transform3D(cross,Vector3.UP*row[1]*MM)])
 		for y in [12,33]:
-			pieces.append([MeshKit.box(Vector3(4.16,.34,.05),Vector3(0,y,.46*face))])
+			pieces.append([MeshKit.box(Vector3(4.16,.34,.05),Vector3(0,y,.51*face))])
 		for side in [-1,1]:
 			for j in 12:
 				var y := 11+j*2.05
 				var a := maxf(-1.95,12-y)
 				var b := minf(1.95,33-y)
 				if a>=b: continue
-				var mid := (a+b)*.5
-				var center := Vector3(mid*side,y+mid,.46*face)
-				pieces.append([MeshKit.box(Vector3((b-a)*sqrt(2.0),.19,.05)),
-					Transform3D(Basis(Vector3.BACK,side*PI/4),center*MM)])
+				# Break the diagonals into short strokes so their inside face
+				# follows the flexible strip around the curved guide.
+				var count := ceili(b-a)
+				for index in count:
+					var mid := a+(index+.5)*(b-a)/count
+					var center := Vector3(mid*side,y+mid,.51*face)
+					pieces.append([MeshKit.box(Vector3((b-a)*sqrt(2.0)/count,.19,.05)),
+						Transform3D(Basis(Vector3.BACK,side*PI/4),center*MM)])
 	return MeshKit.merge(pieces)
 
 
@@ -101,7 +105,10 @@ func _strip(draw: float) -> ArrayMesh:
 	var end := route.get_baked_length()-PLUG
 	var outline := MeshKit.rounded_rect(5.1,.9,.23,2)
 	var prev := PackedVector3Array()
-	var stations := PackedFloat32Array([0,1,4,11,33,34.5,36,37.5,39,48])
+	# Follow the same bend as the lettering. A single 22 mm chord under
+	# the hatch field used to shear through its marks during withdrawal.
+	var stations := PackedFloat32Array([0,1])
+	for s in range(8,97): stations.append(s*.5)
 	for i in range(52,int(end),4): stations.append(i)
 	stations.append(end)
 	for s in stations:

@@ -8,6 +8,7 @@
 class_name Accessories
 
 const S = preload("res://scripts/engine_specs.gd")
+const Fuel = preload("res://scripts/parts/fuel_system.gd")
 
 const DAMPER_X := Valvetrain.BELT_X - 38.0      # damper's inner face (see crank_damper)
 const GEN_PLANE_X := DAMPER_X - 9.0             # inner track: generator belt
@@ -316,6 +317,21 @@ static func _steering_support(ps: Vector3, body: Array, hardware: Array) -> Arra
 	return MeshKit.merge(plates)
 
 
+## PL 2004 VIN S 2.4 Turbo, steering hoses Fig. 20. The pressure tube
+## threads into the pump. The return hose fits over the beaded tank outlet.
+## Locations fitted to the existing pump and reservoir, in engine mm.
+const PRESSURE_AXIS := Vector3(0,-.384615385,-.923076923)
+const RETURN_AXIS := Vector3(0,-.96,-.28)
+
+
+static func pressure_seat() -> Vector3:
+	return pulley_center("ps_pump")+Vector3(31,-10,-33)+PRESSURE_AXIS*16
+
+
+static func return_root() -> Vector3:
+	return pulley_center("ps_pump")+Vector3(78,46,-43)
+
+
 ## Owner's Modern Performance photos: cast pump, integral side-offset molded reservoir and cap.
 static func power_steering() -> Dictionary:
 	var ps := pulley_center("ps_pump")
@@ -337,11 +353,11 @@ static func power_steering() -> Dictionary:
 		body.append([MeshKit.lathe(shape, 24), Transform3D(inward, (ps + lug) * MeshKit.MM)])
 		hardware.append([MeshKit.lathe(RotatingParts._cyl_profile(5.8, 6), 6, false),
 			Transform3D(inward, (ps + lug + Vector3.RIGHT * 18) * MeshKit.MM)])
-	var port := ps + Vector3(55, -9, -32)
-	body.append([MeshKit.tube(PackedVector3Array([port, port + Vector3(11,-9,-18)]), 10.0, 24, false), Transform3D.IDENTITY])
-	hardware.append([MeshKit.lathe(RotatingParts._cyl_profile(10.6, 9.0), 6, false),
-		Transform3D(Basis(Quaternion(Vector3.UP, Vector3(11,-9,-18).normalized())), (port + Vector3(10,-8,-17)) * MeshKit.MM)])
 	var support := _steering_support(ps, body, hardware)
+	var seat := pressure_seat()
+	var pump := Fuel.port_shell(MeshKit.merge(body),[[seat,PRESSURE_AXIS,8.1,-29,1]])
+	var boss := Fuel.turn([[7.6,-21],[12.8,-21],[12.6,-9],[11.6,-7],[11.6,-1],
+		[10.9,0],[8.2,0],[7.6,-.9],[7.6,-21]],seat,Basis(Quaternion(Vector3.UP,PRESSURE_AXIS)),36)
 
 	var base := ps + Vector3(52, 46, -13)
 	var neck := base + Vector3(-6, 61, -9)
@@ -354,9 +370,11 @@ static func power_steering() -> Dictionary:
 	var neck_profile := PackedVector2Array([Vector2(12.4,0), Vector2(15,0), Vector2(15,8),
 		Vector2(17,9), Vector2(17,11.5), Vector2(16.5,12), Vector2(12.4,12), Vector2(12.4,0)])
 	tank.append([MeshKit.lathe(neck_profile, 36), Transform3D(Basis(), neck * MeshKit.MM)])
-	var return_port := base + Vector3(27, -2, -24)
-	tank.append([BlockHead._coolant_barb(return_port, Vector3(0,-1,-0.08).normalized(), 28.0, 5.5), Transform3D.IDENTITY])
-	return {"lip": neck + Vector3.UP * 12, "body": MeshKit.merge(body), "tank": MeshKit.merge(tank), "hardware": MeshKit.merge(hardware), "support": support}
+	var port := return_root()
+	var reservoir := Fuel.port_shell(MeshKit.merge(tank),[[port,RETURN_AXIS,4.5,-4,24]])
+	var nipple := BlockHead._coolant_barb(port,RETURN_AXIS,42,5.5)
+	return {"lip": neck + Vector3.UP * 12, "body": MeshKit.merge([[pump],boss]),
+		"tank": MeshKit.merge([[reservoir],[nipple]]), "hardware": MeshKit.merge(hardware), "support": support}
 
 
 # Group 8F Figs 9, 16-17 and Mopar generator exploded view. Dimensions
@@ -544,6 +562,19 @@ static func _generator(gen: Vector3, alu: Array, steel: Array, dark: Array, copp
 	_connector(dark,steel,gen+Vector3(124,41,14),Basis(Vector3.RIGHT,.32)*yz,21,15,16)
 
 
+# Shared by the port machining and the installed refrigerant line pads.
+static func ac_axis(suction:bool) -> Vector3:
+	return Vector3.UP.rotated(Vector3.RIGHT,-.29 if suction else -1.14)
+
+
+static func ac_port(suction:bool) -> Vector3:
+	return pulley_center("ac")+Vector3.RIGHT*(109 if suction else 113)+ac_axis(suction)*65
+
+
+static func ac_stud(suction:bool) -> Vector3:
+	return ac_port(suction)+Vector3.RIGHT*(-18 if suction else 18)
+
+
 ## PL/SRT-4 24-42 to 44 Figs. 4–6. R&Y GG387 images 9360–9362
 ## locate the coil retainer, two separate ports and back-cover switch.
 ## Port angles, lug thickness and connector dimensions scaled from photos.
@@ -572,10 +603,9 @@ static func _compressor(ac: Vector3, alu: Array, steel: Array, dark: Array) -> v
 		Valvetrain.station(steel,lug,5.6,164.6,169,6)
 	# Raised suction and discharge lands, each drilled from its own normal.
 	for i in 2:
-		var a := -.29 if i==0 else -.92
-		var pos := ac + Vector3.RIGHT*(109 if i==0 else 118)
-		var b := Basis(Vector3.RIGHT,a)
-		var port := b.y
+		var port := ac_axis(i==0)
+		var pos := ac_port(i==0)-port*65
+		var b := Basis(Vector3.RIGHT,port,Vector3.RIGHT.cross(port))
 		var radius := 9 if i==0 else 7
 		var lip := PackedVector2Array([Vector2(radius,48),Vector2(radius+6,48),
 			Vector2(radius+6,63),Vector2(radius+4,65),Vector2(radius+.8,65),
@@ -583,7 +613,7 @@ static func _compressor(ac: Vector3, alu: Array, steel: Array, dark: Array) -> v
 		alu.append([MeshKit.lathe(lip,32),Transform3D(b,pos*MeshKit.MM)])
 		# Recessed seat for the open port; companion line stud and clamp boss.
 		dark.append([MeshKit.lathe(RotatingParts._cyl_profile(radius-.1,1),24),Transform3D(b,(pos+port*56)*MeshKit.MM)])
-		var stud := pos+Vector3.RIGHT*(-18 if i==0 else 18)
+		var stud := ac_stud(i==0)-port*65
 		alu.append([MeshKit.lathe(RotatingParts._cyl_profile(7.4,14),20),Transform3D(b,(stud+port*57)*MeshKit.MM)])
 		steel.append([MeshKit.lathe(RotatingParts._cyl_profile(3.7,21),18),Transform3D(b,(stud+port*71.5)*MeshKit.MM)])
 	# High pressure cut-out switch is on the back cover, independent of
