@@ -63,7 +63,12 @@ func _initialize():
 	if capture:
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("export/ignited.png")
+	# Stop the generator and let the audio thread drain before freeing the scene.
+	audio.set_process(false)
 	audio.stop()
+	await process_frame
+	OS.delay_msec(250)
+	await process_frame
 	app.queue_free()
 	await process_frame
 	OS.delay_msec(125)
