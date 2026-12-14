@@ -4,7 +4,7 @@
 
 **2003-2005 Dodge Neon SRT-4** &nbsp; / &nbsp; 2.4 L DOHC turbo &nbsp; / &nbsp; 16 valves
 
-[**Downloads**](https://github.com/Durbeeno2/Srt4EngineSim/releases/latest) &nbsp; &middot; &nbsp; [Build from source](docs/BUILD.md) &nbsp; &middot; &nbsp; [Model notes](docs/MODEL.md) &nbsp; &middot; &nbsp; [GPL v3](LICENSE)
+[**Download latest**](https://github.com/Durbeeno2/Srt4EngineSim/releases/latest) &nbsp; &middot; &nbsp; [Build from source](docs/BUILD.md) &nbsp; &middot; &nbsp; [Model notes](docs/MODEL.md) &nbsp; &middot; &nbsp; [GPL v3](LICENSE)
 
 ![Running engine with turbo, dashboard, individual cylinder states and throttle controls](docs/images/dashboard.png)
 
@@ -31,7 +31,16 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
-## New in v0.60
+## New in v0.70
+
+- Tap a part in the **interactive service guide** to learn what it does. Follow the color-coded arrows to trace oil, coolant, vacuum and boost paths.
+- Inspect the PCM, fuse box, battery and sensors. Follow the injector wiring and the separate leads for the upstream and downstream oxygen sensors.
+- Explore both front axles, CV joints and the intermediate shaft. The carrier bearing stays assembled in exploded view.
+- Check out the revised airbox and battery layout above the T850, with more clearance around connectors during disassembly.
+
+Updating from v0.60? Select **Check for updates** on the ignition screen or [download v0.70 for Windows or Android](https://github.com/Durbeeno2/Srt4EngineSim/releases/tag/v0.70).
+
+## Previous update v0.60
 
 - Operate the clutch and select all five gears, neutral or reverse. Inspect the gearsets, shift forks, synchronizers and Quaife differential.
 - Explore the starter, flywheel cover, engine and transmission mounts, fork inspection window and revised axle housing.
