@@ -3,6 +3,8 @@
 ## K&N 57-1535 removal photos 2–10 show the smooth notched lid, five
 ## screws, separate panel filter and four-fastener outlet. Sizes are
 ## scaled to the existing clean-air cuff, not production tooling data.
+## Installed views 00/05,09 and 31/08 show the leading lip sweeping back
+## toward the fender. The rear solenoid recess stays square to the tray.
 extends RefCounted
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
@@ -10,18 +12,23 @@ const F = preload("res://scripts/parts/fuel_system.gd")
 const I = preload("res://scripts/parts/induction.gd")
 const C := I.AIRBOX
 const FLAT := Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
-const SCREWS := [Vector2(-132,-92),Vector2(17,-129),Vector2(134,-48),Vector2(62,72),Vector2(-18,116)]
+const SCREWS := [Vector2(-132,-99),Vector2(17,-118),Vector2(134,-42),Vector2(62,72),Vector2(-18,116)]
 const LID_PULL := Vector3(0,.135,0)
+
+# Keep the molded ribs, flange and lid webs on the same swept front edge.
+static func _front(x:float) -> float:
+	return -135.0+(x+125.0)*.16
+
 
 # The recessed corner lets all three valves hang *outside* the filter.
 static func outline() -> PackedVector2Array:
-	var corners := PackedVector2Array([Vector2(-125,-122),Vector2(43,-122),
-		Vector2(126,-65),Vector2(126,64),Vector2(18,64),Vector2(-9,110),
+	var corners := PackedVector2Array([Vector2(-125,_front(-125)),Vector2(43,_front(43)),
+		Vector2(91,-89),Vector2(126,-55),Vector2(126,64),Vector2(18,64),Vector2(-9,110),
 		Vector2(-49,110),Vector2(-49,15),Vector2(-125,15)])
 	var rim := PackedVector2Array()
 	for i in corners.size():
 		var c := corners[i]
-		var r := 6.0 if i in [6,7,8] else 13.0
+		var r := 6.0 if i in [7,8,9] else 13.0
 		var a := c+c.direction_to(corners[i-1])*r
 		var b := c+c.direction_to(corners[(i+1)%corners.size()])*r
 		for j in 6:
@@ -119,7 +126,7 @@ static func build() -> Dictionary:
 	for x in [-93,-61,26]:
 		var rail := PackedVector3Array()
 		for s in [[.92,-76],[.94,12],[1,34],[1,40]]:
-			rail.append(C+Vector3(x*s[0],s[1],-122*s[0]))
+			rail.append(C+Vector3(x*s[0],s[1],_front(x)*s[0]))
 		base.append(F.piece(K.sweep(rail,5.0,1.55,6,12,true,null,Vector3.RIGHT)))
 	for x in [-28,26]:
 		base.append(F.plate(14,39,3,4,C+Vector3(x,-132,-20),FLAT))
@@ -167,7 +174,7 @@ static func build() -> Dictionary:
 	lid.append(F.piece(_snorkel()))
 	# Raised rim webbing under the five captive screw ears.
 	for i in range(-103,34,19):
-		lid.append(F.piece(K.box(Vector3(2.3,7,9),C+Vector3(i,55,-121))))
+		lid.append(F.piece(K.box(Vector3(2.3,7,9),C+Vector3(i,55,_front(i)+1))))
 	return {"Airbox":K.merge(base),"AirboxMounts":K.merge(feet),"AirboxHardware":K.merge(hardware),
 		"AirboxLid":K.merge(lid),"AirboxScrews":K.merge(bolts),
 		"AirFilterSeal":K.merge(mat),"AirFilter":K.merge(media)}

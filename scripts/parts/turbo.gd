@@ -403,7 +403,7 @@ static func outlet_housing() -> ArrayMesh:
 		[MeshKit.tube(path, radii, 40, false), Transform3D.IDENTITY],
 		[_exhaust_flange(10.0, true), Transform3D(upper, (TURBINE_OUTLET_FACE + TURBINE_OUTLET_AXIS * 5.0) * MeshKit.MM)],
 		[_exhaust_flange(10.0, false), Transform3D(lower, (DP_FLANGE - DP_NORMAL * 5.0) * MeshKit.MM)],
-		[_oxygen_sensor(path[7] + Vector3(-17, 5, 16), Vector3(-0.74, 0.22, 0.636).normalized()), Transform3D.IDENTITY],
+		_oxygen_bung(true),
 		[MeshKit.lathe(RotatingParts._cyl_profile(8.0, 15.0), 18), Transform3D(_duct_basis(Vector3.LEFT),
 			(path[11] + Vector3(-33.0, 0.0, -9.0)) * MeshKit.MM)],
 	]
@@ -505,16 +505,21 @@ static func exhaust_joint_hardware() -> ArrayMesh:
 	return MeshKit.merge(parts)
 
 
-static func _oxygen_sensor(base: Vector3, axis: Vector3) -> ArrayMesh:
-	var shell := PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 6),
-		Vector2(7.5, 8), Vector2(7.5, 17), Vector2(6.5, 20), Vector2(6.5, 37),
-		Vector2(4, 40), Vector2(0, 40)])
-	var basis := _duct_basis(axis)
-	return MeshKit.merge([
-		[MeshKit.lathe(shell, 24), Transform3D(basis, base * MeshKit.MM)],
-		[MeshKit.lathe(RotatingParts._cyl_profile(11.0, 7.0), 6, false), Transform3D(basis, (base + axis * 12.0) * MeshKit.MM)],
-	])
+## 2004 SRT-4 Group 14, heated oxygen sensor M18 x 1.5 seat.
+## Retain the bung on the pipe when the wired probes are withdrawn.
+static func oxygen_axis(upstream:bool) -> Vector3:
+	return (Vector3(-.74,.22,.636) if upstream else Vector3(-.48,.86,.167)).normalized()
 
+
+static func oxygen_seat(upstream:bool) -> Vector3:
+	var center := outlet_path()[7] if upstream else DOWNPIPE_TUNNEL + DOWNPIPE_TUNNEL_AXIS.normalized()*183.0
+	return center + oxygen_axis(upstream)*(44.0 if upstream else 40.0)
+
+
+static func _oxygen_bung(upstream:bool) -> Array:
+	var boss := PackedVector2Array([Vector2(9,-21),Vector2(15,-21),Vector2(15,-12),
+		Vector2(13,-9),Vector2(13,-1),Vector2(12,0),Vector2(9,0),Vector2(9,-21)])
+	return [MeshKit.lathe(boss,32), Transform3D(_duct_basis(oxygen_axis(upstream)),oxygen_seat(upstream)*MeshKit.MM)]
 
 const DOWNPIPE_TUNNEL := Vector3(57, -74, 509)
 const DOWNPIPE_TUNNEL_AXIS := Vector3(-0.08, -0.233, 0.969)
@@ -540,8 +545,7 @@ static func downpipe() -> ArrayMesh:
 	var catalyst := PackedVector2Array([Vector2(29, 0), Vector2(31, 5), Vector2(39, 19),
 		Vector2(43, 34), Vector2(43, 115), Vector2(39, 130), Vector2(31, 144), Vector2(29, 150)])
 	parts.append([MeshKit.lathe(catalyst, 40), Transform3D(_duct_basis(underfloor), (DOWNPIPE_TUNNEL + underfloor * 17.0) * MeshKit.MM)])
-	parts.append([_oxygen_sensor(DOWNPIPE_TUNNEL + underfloor * 180.0 + Vector3(-15, 17, 0),
-		Vector3(-0.48, 0.86, 0.167).normalized()), Transform3D.IDENTITY])
+	parts.append(_oxygen_bung(false))
 	var flex := PackedVector2Array([Vector2(29, 206), Vector2(35, 209)])
 	for i in 12:
 		flex.append(Vector2(36, 212.0 + 4.5 * i))

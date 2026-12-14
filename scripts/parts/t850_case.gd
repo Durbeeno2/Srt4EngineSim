@@ -374,8 +374,11 @@ static func _bell(out:Dictionary) -> void:
 
 ## Gear cavity with a genuine open control deck and a rear opening into
 ## the differential. The end housing surrounds the reverse idler as well.
+# PL 3-3 Fig. 2 / 3-8 Fig. 17. Keep the return beside the left tripod
+# clear of the rotating housing and its large boot band. Dimensions here
+# are a clearance fit to the installed CV, not a casting blueprint.
 const SECTION := [Vector2(98,-20),Vector2(98,94),Vector2(73,123),Vector2(18,151),
-	Vector2(-47,156),Vector2(-87,148),Vector2(-113,125),Vector2(-127,90),
+	Vector2(-47,141),Vector2(-87,148),Vector2(-113,125),Vector2(-127,90),
 	Vector2(-127,-49),Vector2(-113,-75),Vector2(-82,-92),Vector2(-35,-92),
 	Vector2(9,-84),Vector2(55,-68),Vector2(82,-44)]
 const HUB := Vector2(-17,32)
@@ -384,7 +387,8 @@ const HUB := Vector2(-17,32)
 static func _outline(offset:float) -> PackedVector2Array:
 	var ring := PackedVector2Array()
 	for p:Vector2 in SECTION:
-		ring.append(p+(p-HUB).normalized()*offset)
+		var lip := minf(offset,11.0) if p==SECTION[4] else offset
+		ring.append(p+(p-HUB).normalized()*lip)
 	return ring
 
 
@@ -401,7 +405,7 @@ static func _tail(p:Vector2,x:float) -> Vector2:
 # Twelve cover screws (PL 21-68, Fig 32). The three upper screw seats
 # follow the raised cast lip, with the outer two below its crown.
 const LUG_CENTRES := [Vector2(85,-64),Vector2(113,3),Vector2(113,77),
-	Vector2(81,132),Vector2(22,164),Vector2(-50,170),Vector2(-119,136),
+	Vector2(81,132),Vector2(22,164),Vector2(-67,146),Vector2(-119,136),
 	Vector2(-142,82),Vector2(-141,-33),Vector2(-107,-95),
 	Vector2(-20,-107),Vector2(31,-94)]
 const END_LUGS := [0,1,2,3,4,5,6,7,8,9,10,11]
@@ -647,7 +651,7 @@ static func _cast_flutes(housing:Array) -> void:
 	# Main flutes and rounded local pads, including webbed section
 	# carrying the reverse switch and vertical mount drillings.
 	for row in [[102,-14,69,-11,20],[102,78,72,81,14],[72,120,61,114,12],
-			[-7,160,-2,145,13],[-85,149,-83,136,14],[-130,90,-119,85,11],
+			[-7,148,-2,134,13],[-85,149,-83,136,14],[-130,90,-119,85,11],
 			[-130,-44,-118,-37,12],[-83,-96,-80,-84,9],[3,-89,1,-80,10],
 			[50,-75,42,-62,11],[77,-55,59,-47,11]]:
 		_flute(housing,Vector2(row[0],row[1]),Vector2(row[2],row[3]),row[4],506)

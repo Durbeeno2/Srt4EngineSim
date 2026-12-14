@@ -12,6 +12,9 @@ const PINION_TEETH := 10
 const SPEED_TEETH := 34  # model count, unverified on the original drive ring
 const SPEED_X := 272.8
 const SUN_TEETH := 32
+# CARDONE 66-3421 inboard fitment. The broach and the external gear
+# are distinct. The passenger CV's 32-way socket fits the extension.
+const SIDE_SPLINES := 27
 const INTERNAL_RATIO := float(SUN_TEETH)/PINION_TEETH
 const PR := 33.0/(1+INTERNAL_RATIO)
 const SPREAD := asin(PR/33.0)
@@ -25,6 +28,15 @@ const DARK := Color("#4b535d")
 const LIGHT := Color("#c5c6c0")
 const FACE := Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
 const AX := Basis(Vector3.BACK,-PI/2)
+
+## Shared broach for the two side gears and the two stubs entering them.
+## The radial clearance and trapezoidal flank form are illustrative.
+static func side_profile(male:bool) -> PackedVector2Array:
+	var profile := PackedVector2Array()
+	for j in SIDE_SPLINES*4:
+		var radius := 14.1 if j%4 in [1,2] else 12.9
+		profile.append(Vector2.from_angle(j*TAU/(4*SIDE_SPLINES))*(radius-(.2 if male else 0.0)))
+	return profile
 
 static func _turn(profile:Array,center:=C,n:=48) -> Array:
 	return F.turn(profile,center,AX,n)
@@ -126,11 +138,9 @@ static func build() -> Dictionary:
 	for side in [-1,1]:
 		var s := float(side)
 		var hub := mid+X*21*s
-		var spline := PackedVector2Array()
-		for j in 100:
-			spline.append(Vector2.from_angle(j*TAU/100)*(14.1 if j%4 in [1,2] else 12.9))
+		var spline := side_profile(false)
 		var sun := [G._rim(hub,SUN_TEETH,33-PR,19,25,LEAD*s,SUN_PHASE,.72,.017,12),
-			F.piece(K.frame_plate(K.circle(19,Vector2.ZERO,100),spline,25),hub,FACE)]
+			F.piece(K.frame_plate(K.circle(19,Vector2.ZERO,spline.size()),spline,25),hub,FACE)]
 		out["Sun"+str(side)]=[K.merge(sun),LIGHT,.8,X*s*.05]
 		var planet:ArrayMesh = G._rim(Vector3.ZERO,PINION_TEETH,PR,2.4,41,-LEAD*s,0,.72,.017,30)[0]
 		for j in 6:

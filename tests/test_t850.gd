@@ -178,6 +178,16 @@ func _check_casting(model:Node,trans:Node) -> void:
 	var boss:MeshInstance3D=trans.get_node("T850EndHousing")
 	check(clear_pair(seat,boss),"switch shank clears its bored seat")
 	var mount:MeshInstance3D=model.find_child("TransMountBolts",true,false)
+	var pot:MeshInstance3D=trans.get_node("ClutchMasterReservoir")
+	var cap:MeshInstance3D=trans.get_node("ClutchMasterCap")
+	var dash:MeshInstance3D=trans.get_node("ClutchMasterBracket")
+	var battery:MeshInstance3D=model.get_node("Factory/wiring/Battery")
+	var master:MeshInstance3D=trans.get_node("ClutchMasterBody")
+	check(pot.get_aabb().position.x>master.get_aabb().end.x and pot.get_aabb().position.z>battery.get_aabb().end.z,
+		"LHD clutch reservoir outboard of master and behind battery")
+	var clutch=preload("res://scripts/parts/t850_clutch.gd")
+	check(is_equal_approx(dash.get_aabb().end.z,clutch.MASTER.z*.001),"reservoir arm reaches dash")
+	check(clear_pair(pot,cap),"reservoir cap clears tapered neck")
 	for t in [0.0,.01,.05,.15,.35,1.0]:
 		model.set_exploded(t)
 		check(trans.get_node("T850Case").position.is_equal_approx(trans.get_node("T850Bellhousing").position),
@@ -190,6 +200,8 @@ func _check_casting(model:Node,trans:Node) -> void:
 		var socket:Vector3=trans.get_node("ClutchHydraulicCoupling").position
 		check((stem-socket).is_equal_approx(Vector3.UP*.056*t),"axial clutch connector separation "+str(t))
 		check(stem.is_equal_approx(trans.get_node("ClutchMasterBody").position),"master and hose stay together "+str(t))
+		check(stem.is_equal_approx(pot.position) and stem.is_equal_approx(dash.position) and
+			stem.is_equal_approx(trans.get_node("ClutchMasterFeed").position),"reservoir stays on feed "+str(t))
 	model.set_exploded(0.0)
 
 

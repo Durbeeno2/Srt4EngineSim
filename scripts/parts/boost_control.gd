@@ -19,9 +19,12 @@ const PLUG := Basis(Vector3.BACK,Vector3.LEFT,Vector3.DOWN)
 const BANK := I.AIRBOX+Vector3(-70,70,63)
 const NUMBERS := [2,3,1]
 const VALVES := ["WastegateSolenoid","SurgeSolenoid","TIPSolenoid"]
-const TIP := Vector3(724,224,-222)
+# Installed 31/08. The valve wiring follows the inboard flange to the
+# front loom. The TIP sits beyond the duct, under the PDC's corner.
+const LOOM_END := I.AIRBOX+Vector3(-55,33,-159)
+const TIP := I.AIRBOX+Vector3(247,-72,56)
 const TIP_PORT := TIP+Vector3(4,8,-4)
-const VENT_T := Vector3(395,212,-192)
+const VENT_T := Vector3(402,210,-168)
 const INK := Color("#23262a")
 const BOOT := Color("#303236")
 const ZINC := Color("#939898")
@@ -89,11 +92,12 @@ static func _bank(out:Dictionary) -> void:
 		for s in [-1,1]:
 			var boot := seat+Vector3(-34,0,s*2.35)
 			loom.append(_pipe(K.spline(PackedVector3Array([boot,boot+Vector3.LEFT*6,
-				Vector3(398,279,c.z-8+s*2),Vector3(398,279,c.z-18+s*2)]),4),1.15,8))
+				c+Vector3(-62,-6,-8+s*2),c+Vector3(-62,-6,-18+s*2)]),4),1.15,8))
 	# Short local branch. Its corrugations follow the bundle, not the air duct.
-	var trunk := K.spline(PackedVector3Array([Vector3(398,279,-236),Vector3(396,279,-299),
-		Vector3(387,263,-343),Vector3(377,259,-397),Vector3(385,255,-435),
-		Vector3(421,252,-462),Vector3(475,248,-465)]),12)
+	var rim := I.AIRBOX
+	var trunk := K.spline(PackedVector3Array([rim+Vector3(-132,64,86),rim+Vector3(-136,64,19),
+		rim+Vector3(-143,48,-25),rim+Vector3(-153,44,-79),rim+Vector3(-145,40,-126),
+		rim+Vector3(-109,37,-155),LOOM_END]),12)
 	loom.append(_pipe(trunk,5.3))
 	for j in range(1,trunk.size()):
 		var v := trunk[j]-trunk[j-1]
@@ -103,7 +107,7 @@ static func _bank(out:Dictionary) -> void:
 		var d := trunk[j-1].direction_to(trunk[j+1])
 		var b := I._basis_along(d)*Basis(Vector3.RIGHT,PI/2)
 		loom.append(F.turn([[6,-3],[7.4,-3],[7.4,3],[6,3],[6,-3]],trunk[j],b,20))
-		var edge := Vector3(405,261,-343) if j==24 else Vector3(421,261,-442)
+		var edge := rim+Vector3(-125,46,-25) if j==24 else rim+Vector3(-109,46,-134)
 		loom.append(F.piece(K.sweep(PackedVector3Array([trunk[j],edge]),3,2.2,5,12,true)))
 	_add(out,"SolenoidBracket",bracket,Color("#515559"),.58)
 	_add(out,"SolenoidScrews",screws,ZINC,.75)
@@ -163,42 +167,46 @@ static func routes() -> Dictionary:
 	var frame := I._basis_along(I.TB_DIR)
 	var cold_side := I._basis_along(I.COLD_INSERT_AXIS).x
 	var wg := T.WG_TAP_AXIS.normalized()
-	paths["WastegateSupply"] = _line(0,0,[Vector3(411,256,-211),Vector3(412,252,-157),
+	paths["WastegateSupply"] = _line(0,0,[Vector3(465,367,-176),Vector3(437,347,-162),
+		Vector3(429,301,-151),Vector3(424,264,-133),
 		Vector3(419,253,-105),Vector3(419,253,-68),Vector3(419,253,75),Vector3(419,253,115),Vector3(416,250,195),
 		Vector3(415,252,317),Vector3(390,276,360),Vector3(328,304,355)],
 		p+T.PRESSURE_TAPS[0]+Vector3.RIGHT*15,Vector3.RIGHT)
-	paths["WastegateSignal"] = _line(0,1,[Vector3(410,245,-215),Vector3(410,246,-161),
+	paths["WastegateSignal"] = _line(0,1,[Vector3(463,356,-182),Vector3(432,331,-169),
+		Vector3(422,295,-152),Vector3(416,258,-134),
 		Vector3(413,250,-105),Vector3(413,250,-68),Vector3(413,250,75),Vector3(413,250,115),Vector3(420,273,144),
 		Vector3(439,319,181),Vector3(380,366,174),Vector3(306,380,169)],
 		T.WG_TAP+wg*23,wg)
-	paths["SurgeReference"] = _line(1,0,[Vector3(405,256,-247),Vector3(402,252,-204),
-		Vector3(404,253,-156),Vector3(408,253,-105),Vector3(408,253,-68),Vector3(408,253,75),Vector3(408,253,115),
+	paths["SurgeReference"] = _line(1,0,[Vector3(447,367,-211),Vector3(419,352,-198),
+		Vector3(412,313,-171),Vector3(410,265,-137),Vector3(408,253,-105),Vector3(408,253,-68),Vector3(408,253,75),Vector3(408,253,115),
 		Vector3(396,237,141),Vector3(341,204,138),Vector3(296,203,-21),
 		Vector3(295,201,-148),Vector3(316,216,-213),Purge.tee()+frame.y*16],
 		I.TB_FACE+frame*(I.TB_TAP+Vector3.UP*I.TAKEOFF_LENGTH),frame.y)
-	paths["SurgeSignal"] = _line(1,1,[Vector3(404,245,-249),Vector3(400,245,-203),
-		Vector3(403,245,-158),Vector3(407,246,-105),Vector3(407,246,-68),
+	paths["SurgeSignal"] = _line(1,1,[Vector3(449,356,-211),Vector3(413,333,-193),
+		Vector3(405,300,-166),Vector3(404,257,-138),Vector3(407,246,-105),Vector3(407,246,-68),
 		Vector3(407,246,75),Vector3(407,246,115),
 		Vector3(397,215,156),Vector3(308,190,177),Vector3(232,189,205)],
 		T.surge_tap()+T.surge_tap_axis()*15,T.surge_tap_axis())
-	paths["SurgeSupply"] = _line(1,2,[Vector3(401,234,-250),Vector3(398,236,-190),
-		Vector3(405,239,-155),Vector3(418,247,-105),Vector3(418,247,-68),Vector3(418,247,75),Vector3(418,247,115),
+	paths["SurgeSupply"] = _line(1,2,[Vector3(456,345,-212),Vector3(429,314,-190),
+		Vector3(421,276,-161),Vector3(421,250,-136),Vector3(418,247,-105),Vector3(418,247,-68),Vector3(418,247,75),Vector3(418,247,115),
 		Purge.FEED,Vector3(390,217,306),Vector3(353,240,339)],
 		p+T.PRESSURE_TAPS[1]+Vector3.RIGHT*15,Vector3.RIGHT)
-	paths["TIPSupply"] = _line(2,0,[Vector3(402,255,-284),Vector3(396,223,-309),
-		Vector3(390,181,-321),Vector3(397,122,-322),Vector3(408,31,-307),
+	paths["TIPSupply"] = _line(2,0,[Vector3(450,363,-261),Vector3(429,322,-286),
+		Vector3(420,270,-309),Vector3(396,223,-315),Vector3(390,181,-321),Vector3(397,122,-322),Vector3(408,31,-307),
 		Vector3(418,-36,-299),Vector3(415,-54,-304)],I.cold_tap()+cold_side*13,cold_side)
-	paths["TIPSignal"] = _line(2,1,[Vector3(419,256,-273),Vector3(421,262,-253),Vector3(421,262,-229),
-		Vector3(434,252,-193),Vector3(483,241,-182),Vector3(570,243,-202),
-		Vector3(664,251,-201),Vector3(721,259,-207)],TIP_PORT+Vector3.UP*14,Vector3.UP)
+	paths["TIPSignal"] = _line(2,1,[Vector3(470,356,-240),Vector3(468,355,-221),
+		Vector3(472,340,-195),Vector3(472,297,-177),Vector3(481,269,-177),Vector3(503,262,-173),Vector3(535,258,-148),
+		Vector3(565,256,-147),Vector3(612,252,-157),Vector3(660,248,-167),Vector3(752,267,-164),TIP+Vector3(-7,38,26)],TIP_PORT+Vector3.UP*14,Vector3.UP)
 	# Both vent outlets share the filtered inlet. The ejector returns
 	# to the clean side at the branch shown on the loose harness.
-	paths["WastegateVent"] = _line(0,2,[Vector3(429,229,-214),Vector3(430,216,-199)],
+	paths["WastegateVent"] = _line(0,2,[Vector3(464,344,-189),Vector3(443,301,-186),
+		Vector3(439,233,-176)],
 		VENT_T+Vector3.RIGHT*8,Vector3.RIGHT)
-	paths["TIPVent"] = _line(2,2,[Vector3(404,241,-276),Vector3(394,241,-255),Vector3(385,236,-231)],
+	paths["TIPVent"] = _line(2,2,[Vector3(455,348,-246),Vector3(437,350,-225),
+		Vector3(436,335,-196),Vector3(431,282,-179),Vector3(417,229,-182)],
 		VENT_T+Vector3.FORWARD*8,Vector3.FORWARD)
-	paths["FilteredVent"] = K.spline(PackedVector3Array([VENT_T,VENT_T+Vector3.BACK*18,
-		Purge.RETURN,Vector3(402,290,-145),I.vent_tap()+Vector3.RIGHT*34,
+	paths["FilteredVent"] = K.spline(PackedVector3Array([VENT_T,VENT_T+Vector3.BACK*13,
+		Purge.RETURN,Vector3(392,287,-134),Vector3(398,368,-119),Vector3(408,413,-114),I.vent_tap()+Vector3.RIGHT*29,
 		I.vent_tap()+Vector3.RIGHT*18,I.vent_tap()+Vector3.RIGHT*9]),5)
 	return paths
 

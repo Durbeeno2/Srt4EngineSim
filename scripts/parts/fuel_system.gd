@@ -20,7 +20,10 @@ const FEED_Z := -146.0 + RAIL_HEIGHT * AXIS.z
 const FEED_AXIS := Vector3(0,.6,.8)
 const FEED_STEM := Vector3(-184,FEED_Y+5,FEED_Z+12)+FEED_AXIS*19
 const FLAT := Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
-const SOCKET_ANGLE := -56.0
+# PL 8W-91 Fig. 17, 9-155 Fig. 125 and refs/00-engine-out/00.
+# The electrical end faces up behind the rail. Clock only the socket
+# and its mating plug. Keep the fork, seals and spray axis in their seats.
+const SOCKET_FRAME := Basis(Vector3.UP,PI)*Basis(Vector3.RIGHT,deg_to_rad(-74.0))
 const MAP_PLUG_AXIS := Vector3.UP
 
 
@@ -33,7 +36,12 @@ static func aim(axis:Vector3) -> Basis:
 
 
 static func socket_axis() -> Vector3:
-	return aim(AXIS)*Vector3.UP.rotated(Vector3.RIGHT,deg_to_rad(SOCKET_ANGLE))
+	return aim(AXIS)*SOCKET_FRAME.y
+
+
+static func injector_boot(c:int, pin:int) -> Vector3:
+	var row := aim(AXIS)*SOCKET_FRAME.x
+	return tip(c)+AXIS*26.3+socket_axis()*(10.4+35.0)+row*(pin-.5)*4.7
 
 
 static func piece(mesh:Mesh, p:=Vector3.ZERO, rot:=Basis.IDENTITY) -> Array:
@@ -195,8 +203,7 @@ static func socket(body:Array, pins:Array, base:Vector3, b:Basis, count:int) -> 
 		pins.append(plate(1.45,0.65,0.18,10.4,pt+b.y*5,b*FLAT))
 
 
-## Show the service connector and its short strain relief. The vehicle loom
-## beyond each plug is outside this engine assembly.
+## The harness joins the two-way connector at the rear of each wire seal.
 static func plug(base:Vector3, b:Basis, count:int) -> Dictionary:
 	var body := []
 	var pins := []
@@ -350,7 +357,7 @@ static func injector() -> Dictionary:
 		var q := Vector2.from_angle(i*PI/4)*1.96
 		orifices.append(K.circle(.235,q,8))
 	steel.append(piece(BlockHead._drilled(K.circle(3.32,Vector2.ZERO,32),orifices,1.1),Vector3.UP*.55,FLAT))
-	var b := Basis(Vector3.RIGHT,deg_to_rad(SOCKET_ANGLE))
+	var b := SOCKET_FRAME
 	var base := Vector3(0,26.3,0)+b.y*10.4
 	body.append(plate(15,13,3.3,9.5,base-b.y*5.1,b*FLAT))
 	socket(body,steel,base,b,2)

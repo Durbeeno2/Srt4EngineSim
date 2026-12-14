@@ -4,6 +4,14 @@
 extends RefCounted
 
 const JOIN := [
+	["IntermediateShaft","IntermediateSplines"],
+	# One sealed bearing moves as a unit. Its races and cage still turn
+	# independently, and the slotted housing comes off separately.
+	["CarrierBearingOuter","CarrierBearingInner","CarrierBalls","CarrierCage","CarrierSeals"],
+	["CarrierHousing","CarrierSleeves"],
+	["ThrottleSensors","ThrottleTPSPins"],["IdleAirMotor","IdleAirConnector"],
+	["LeftAxleOuterBell","LeftAxleOuterStub"],["RightAxleOuterBell","RightAxleOuterStub"],
+	["LeftAxleInnerCup","LeftAxleInnerStub"],["RightAxleInnerCup","RightAxleInnerStub"],
 	["Radiator","RadiatorFins"],["RadiatorFanHarness","RadiatorFanConnectors","RadiatorFanLocks"],
 	["RadiatorFanMotors","RadiatorFanFasteners"],
 	["HeaterCore","HeaterCoreFins"],
@@ -19,7 +27,7 @@ const JOIN := [
 	["WastegateSolenoid","WastegateSolenoidDot","SolenoidID2"],
 	["SurgeSolenoid","SurgeSolenoidDot","SolenoidID3"],
 	["TIPSolenoid","TIPSolenoidDot","SolenoidID1"],
-	["TIPSensor","TIPContacts"],["PurgeValve","PurgeContacts"],
+	["TIPSensor","TIPContacts"],["TIPPlug","TIPBoots"],["EngineHarness","TIPLeads","InjectorLeads","OxygenLeads"],["PurgeValve","PurgeContacts"],
 	["PurgeChecks","PurgeCheckBand"],["IATSensor","IATProbe","IATContacts"],
 	["OilFilter","OilFilterPrint"],["OilCap","OilCapBadge"],
 	["PowerSteeringCap","PowerSteeringCapBadge"],["DipstickHandle","DipstickLabel"],["DipstickBlade","DipstickRange"],
@@ -57,6 +65,8 @@ func _unit(node: MeshInstance3D) -> String:
 	var parent := String(node.get_parent().name)
 	if parent in ["alternator","ac","exhaust_cam","intake_cam","ThrottlePlate","MAPPlug"]:
 		return parent
+	if parent in ["UpstreamO2","DownstreamO2"] and id in ["Connector","Seals","SlideLock"]:
+		return parent+"Plug"
 	if parent.begins_with("Injector") and parent.right(1).is_valid_int():
 		return parent if id!="LowerSeal" else parent+id
 	if parent=="InjectorPlugs" and not id.begins_with("PlugLock"): return "Plug"+id.right(1)
@@ -73,6 +83,8 @@ func _family(id: String, section: String) -> String:
 
 
 func _envelope(mi: MeshInstance3D) -> AABB:
+	if mi.has_meta("axle_side"):
+		return preload("res://scripts/parts/axle_drive.gd").envelope(mi)
 	var box := mi.get_aabb()
 	var xf := mi.global_transform
 	var id := String(mi.name)

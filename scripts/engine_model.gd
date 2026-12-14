@@ -26,19 +26,20 @@ const Steering = preload("res://scripts/parts/steering_lines.gd")
 const SHAFT_LAYER := 1 << 1
 signal exploded_changed
 
-const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating", &"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids", &"transmission", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator"]
+const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating", &"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids", &"transmission", &"axles", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"sensors", &"recovery", &"wiring", &"radiator"]
 
 ## How far each group moves (metres) at full exploded view.
 const EXPLODE := {
 	&"block": Vector3(0, 0, 0), &"head": Vector3(0, 0.22, 0), &"covers": Vector3(0, 0.5, 0), &"cams": Vector3(0, 0.36, 0),
 	&"valvetrain": Vector3(0, 0.04, 0), &"rotating": Vector3(0, -0.26, 0), &"belt": Vector3(-0.16, 0, 0),
 	&"intake": Vector3(0, 0.1, -0.22), &"exhaust": Vector3(0, 0.06, 0.2), &"turbo": Vector3(0.125, -0.165, 0.34),
-	&"intercooler": Vector3(0.225, -0.16, -0.22),
+	&"intercooler": InductionParts.COOLER_TRAVEL,
 	&"airbox": Vector3(.145,.10,-.22), &"solenoids": Vector3(.145,.31,-.22),
-	&"transmission": Vector3(.47,0,0),
+	&"transmission": Vector3(.47,0,0), &"axles":Vector3.ZERO,
 	&"engine_mount": Vector3(-.26,.03,0), &"trans_mount": Vector3(.47,.18,0),
 	&"ac_compressor": Vector3(-.16,0,0), &"ac_lines": Vector3(-.16,0,0), &"ac_cores": Vector3(-.16,0,0),
 	&"heater": Vector3.ZERO, &"fuel_line": Vector3.ZERO, &"radiator": Vector3.ZERO,
+	&"sensors":Vector3.ZERO, &"wiring":Vector3.ZERO, &"recovery":Vector3.ZERO,
 }
 
 ## Turbo wheels are drawn at this fraction of real speed (they would only blur at 150,000 rpm).
@@ -114,6 +115,15 @@ func _ready() -> void:
 	_build_steering()
 	_build_vehicle_lines()
 	_build_transmission()
+	preload("res://scripts/parts/intermediate_shaft.gd").build(_groups[&"axles"])
+	preload("res://scripts/parts/cv_axles.gd").build(_groups[&"axles"])
+	_axles.bind(_groups[&"axles"])
+	preload("res://scripts/parts/service_sensors.gd").build(_groups[&"sensors"])
+	preload("res://scripts/parts/service_bottle.gd").build(_groups[&"recovery"])
+	preload("res://scripts/parts/service_wiring.gd").build(_groups[&"wiring"])
+	_groups[&"recovery"].visible = false
+	_groups[&"wiring"].visible = false
+	_groups[&"axles"].visible = false
 	for g in GROUPS:
 		for child in _groups[g].get_children():
 			if AirSeparation.handles(child) and not child.has_meta("explode"):
@@ -695,6 +705,8 @@ var _complete_wheel: Mesh
 var _bare_wheel: Mesh
 const Spread = preload("res://scripts/parts/inspection_spread.gd")
 var spread: Spread
+const AxleDrive = preload("res://scripts/parts/axle_drive.gd")
+var _axles := AxleDrive.new()
 var _transmission := preload("res://scripts/parts/t850_motion.gd").new()
 
 func _build_steering() -> void:
@@ -794,6 +806,8 @@ func _build_induction() -> void:
 	_add(&"intake", InductionParts.throttle_body(), alu, Transform3D.IDENTITY, "ThrottleBody").set_meta("explode",travel)
 	_add(&"intake", tb.steel, M.make(M.VALVE_STEEL,0.78,0.3), Transform3D.IDENTITY, "ThrottleHardware").set_meta("explode",travel)
 	_add(&"intake", tb.plastic, M.make(M.BLACK_PLASTIC,0.16,0.42), Transform3D.IDENTITY, "ThrottleSensors").set_meta("explode",travel)
+	_add(&"intake", tb.tps_pins, M.make(M.VALVE_STEEL,.78,.3), Transform3D.IDENTITY, "ThrottleTPSPins").set_meta("explode",travel)
+	_add(&"intake", tb.cable_boot, M.make(M.BLACK_PLASTIC,.16,.42), Transform3D.IDENTITY, "ThrottleCableBoot").set_meta("explode",travel)
 	_add(&"intake", tb.sleeve, M.make(Color("#8b3224"),0.09,0.56), Transform3D.IDENTITY, "ThrottleSleeve").set_meta("explode",travel)
 	_throttle_return = _add(&"intake",InductionParts.throttle_return(),M.make(Color("#aaa28d"),.74,.31,false),
 		InductionParts.throttle_plate_xf(),"ThrottleReturn")
@@ -813,7 +827,8 @@ func _build_induction() -> void:
 	_add(&"intake",PCV.line(),M.make(Color("#191c20"),.03,.46),Transform3D.IDENTITY,"PCVPipe")
 	_build_air_cleaner()
 	_build_fuel()
-	_add(&"covers", InductionParts.crankcase_hoses(), M.make(M.BLACK_PLASTIC, 0.0, 0.72), Transform3D.IDENTITY, "CrankcaseHoses")
+	_add(&"covers", InductionParts.crankcase_hoses(), M.make(M.BLACK_PLASTIC, 0.0, 0.72),
+		Transform3D.IDENTITY, "CrankcaseHoses").set_meta("explode",Vector3.BACK*.022)
 	_add(&"intercooler", InductionParts.intercooler(), M.make(M.CAST_ALU, 0.8, 0.4), Transform3D.IDENTITY, "Intercooler")
 	_add(&"intercooler", InductionParts.intercooler_fins(), M.make(Color(0.35, 0.36, 0.37), 0.6, 0.7), Transform3D.IDENTITY, "IntercoolerFins")
 	_add(&"intercooler", InductionParts.charge_pipes(true), M.make(M.BLACK_PLASTIC, 0.15, 0.5), Transform3D.IDENTITY, "ChargePipes").set_meta("explode",Vector3.ZERO)
@@ -888,6 +903,7 @@ func apply_state(s: EngineState) -> void:
 		_posed_cycles = s.crank_cycles
 		_posed_crank = s.crank_deg
 		_pose_crank(_posed_crank)
+	if _groups[&"axles"].visible: _axles.pose(s.drive)
 	_transmission.state=s.drive
 	_transmission.crank=deg_to_rad(s.crank_deg)
 	if _groups[&"transmission"].visible:
@@ -976,6 +992,8 @@ func set_group_visible(group: StringName, on: bool) -> void:
 	if _groups.has(group):
 		_groups[group].visible = on
 		_groups[&"collar"].visible = _groups[&"belt"].visible or _groups[&"intercooler"].visible or _groups[&"transmission"].visible
+		if group == &"axles" and on and _transmission.state:
+			_axles.pose(_transmission.state)
 		if group == &"transmission":
 			_crank.get_node("Flywheel").mesh = _bare_wheel if on else _complete_wheel
 			if _exploded>0.0:
@@ -1000,7 +1018,7 @@ func _refresh_lighting() -> void:
 	var intact := not _isolated_view and not _xray and not _strokes_on and not _cutaway and _exploded == 0.0
 	for g in _groups:
 		if g==&"covers": continue
-		if _groups[g].visible == (g in [&"transmission",&"engine_mount",&"trans_mount",&"ac_lines",&"ac_cores",&"heater",&"radiator"]):
+		if _groups[g].visible == (g in [&"transmission",&"axles",&"engine_mount",&"trans_mount",&"ac_lines",&"ac_cores",&"heater",&"recovery",&"wiring",&"radiator"]):
 			intact = false
 	RenderingServer.global_shader_parameter_set("engine_visibility", 1.0 if intact else 0.0)
 
@@ -1024,7 +1042,7 @@ func set_strokes(on: bool) -> void:
 func _refresh_shells() -> void:
 	var on := _xray or (_strokes_on and _exploded == 0.0)
 	_refresh_lighting()
-	var static_groups := [&"block", &"head", &"covers", &"exhaust", &"turbo", &"intake", &"intercooler", &"airbox", &"solenoids", &"transmission", &"engine_mount", &"trans_mount", &"belt", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator", &"collar"]
+	var static_groups := [&"block", &"head", &"covers", &"exhaust", &"turbo", &"intake", &"intercooler", &"airbox", &"solenoids", &"transmission", &"engine_mount", &"trans_mount", &"belt", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"sensors", &"recovery", &"wiring", &"radiator", &"axles", &"collar"]
 	for g in static_groups:
 		for mi in _groups[g].find_children("*", "MeshInstance3D", true, false):
 			if g==&"transmission" and mi.get_meta("section") not in ["case","shield","starter"]: continue
@@ -1111,7 +1129,7 @@ func _pose_exploded(t: float) -> void:
 			# Release the cold hose down the throttle axis before lifting the
 			# manifold over the installed oil indicator. The hot pipe and clutch
 			# keep their original travel.
-			var start: Vector3 = (EXPLODE[&"intercooler"]-InductionParts.TB_DIR*0.2882)*_exploded
+			var start: Vector3 = InductionParts.early_intake(_exploded)
 			var up := 0.1*smoothstep(0.1,0.31,_exploded)
 			var clear := Vector3(0,up,-0.22*_exploded)
 			_groups[g].position = start.lerp(clear,smoothstep(0.105,0.21,_exploded))
@@ -1147,7 +1165,16 @@ func _pose_exploded(t: float) -> void:
 					child.set_meta("home", child.position)
 				var travel := Vector3(child.get_meta("explode"))
 				var shift := travel * _exploded
-				if g==&"ac_lines" or g==&"ac_cores":
+				# Lift the tray and distribution center clear of the mount and
+				# solenoid bank before pulling outboard. Retain the end poses.
+				if g==&"axles":
+					shift=AxleDrive.offset(child.name,travel,_exploded)
+				elif g==&"wiring" and child.name.begins_with("Throttle"):
+					shift=preload("res://scripts/parts/service_wiring.gd").throttle_pull(child,_exploded,_groups[&"intake"].position)
+				elif g==&"wiring" and (child.name.begins_with("Battery") or child.name.begins_with("PowerDistribution")):
+					shift.y+=.160*smoothstep(0,.028,_exploded)*(1.0-smoothstep(.6,1,_exploded))
+					shift.x+=.125*smoothstep(.025,.1,_exploded)*(1.0-smoothstep(.5,1,_exploded))
+				elif g==&"ac_lines" or g==&"ac_cores":
 					shift=Climate.travel(child.name,travel,_exploded)
 				elif g==&"fuel_line":
 					shift=Feed.offset(travel,_exploded,_groups[&"intake"].position)
@@ -1215,8 +1242,12 @@ func _pose_exploded(t: float) -> void:
 						shift.x -= slide
 						_rail_end_clip.position.x = Fuel.tip(3).x*MM+2*slide
 					elif child.name=="InjectorPlugs":
-						shift += Fuel.socket_axis()*.056*smoothstep(0.0,0.47,_exploded)
-						shift.y += 0.065*smoothstep(0.46,0.77,_exploded)
+						# Unplug along the socket axis. Lift in front of the
+						# PCV tube before spreading beyond its upper bend.
+						shift += Fuel.socket_axis()*(.019*smoothstep(.15,.41,_exploded)
+							+.037*smoothstep(.67,.93,_exploded))
+						shift.y += .065*smoothstep(.37,.65,_exploded)
+						shift.z -= .012*smoothstep(.35,.45,_exploded)*(1.0-smoothstep(.51,.65,_exploded))
 				if child.name.begins_with("PistonOilJet"):
 					# Drop the nozzle under the liner, then withdraw it out of
 					# the piston path before the rotating group comes down.
@@ -1228,6 +1259,11 @@ func _pose_exploded(t: float) -> void:
 					shift.y -= 0.09 * (smoothstep(0.0, 0.035, _exploded) - _exploded)
 				if g in [&"block", &"head"]:
 					shift = EngineSeparation.adjust(child,shift,_exploded)
+				if g==&"wiring":
+					shift+=AirSeparation.wiring_offset(child.name,_exploded)
+				elif child.name==&"CrankcaseHoses":
+					# Clear the clean-air nipple before the intake moves outboard.
+					shift=travel*smoothstep(0,.005,_exploded)*(1.0-smoothstep(.08,.18,_exploded))
 				shift = AirSeparation.adjust(child,shift,_exploded)
 				if g==&"transmission":
 					shift = _transmission.mounting_offset(child.get_meta("section"),child.name,travel,_groups[g].position,_exploded)

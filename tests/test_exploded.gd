@@ -108,7 +108,7 @@ func _run() -> void:
 		for step in samples:
 			slider.value = step*.01
 			_inspect_pose()
-		if key in ["CoolingModule","RadCore","RadFans","RadHoses","HeaterLoop","HeaterPack","FuelLine","FuelUnion","ACLoop","ACSystem","ACCompressor","T850","TSpeed","TForkPort","TForkOpen","TInside","TSelector","TClutch","Quaife","TSlave","BeltDrive","PistonSet","Shafts","WaterPump","OilPump","ThrottleBody","CrankSensor","CamSensor"]:
+		if key in OrbitCamera.AXLE_DETAILS or key in ["ThrottlePlugs","CoolingModule","RadCore","RadFans","RadHoses","HeaterLoop","HeaterPack","FuelLine","FuelUnion","ACLoop","ACSystem","ACCompressor","T850","TSpeed","TForkPort","TForkOpen","TInside","TSelector","TClutch","Quaife","TSlave","BeltDrive","PistonSet","Shafts","WaterPump","OilPump","ThrottleBody","CrankSensor","CamSensor"]:
 			_live_pose()
 		if key=="T850":
 			var ring := model.find_child("TSync12SnapRing",true,false) as MeshInstance3D
@@ -144,6 +144,9 @@ func _run() -> void:
 	model.set_group_visible(&"ac_cores",false)
 	model.set_group_visible(&"heater",false)
 	model.set_group_visible(&"radiator",false)
+	model.set_group_visible(&"recovery",false)
+	model.set_group_visible(&"wiring",false)
+	model.set_group_visible(&"axles",false)
 	cam.frame_assembly()
 	_check(is_equal_approx(cam.dist,OrbitCamera.DIST_START) and cam._target.is_equal_approx(OrbitCamera.TARGET),"whole assembly return")
 	print("Exploded view audit ",keys.size()," inspections, ",meshes," mesh selections, ",cases," poses, ",faults.size()," failures")

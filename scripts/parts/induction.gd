@@ -25,9 +25,12 @@ const CHARGE_CUFF_OVERLAP := 15.0
 const COLD_INSERT_START := Vector3(347.0, -87.0, -309.0)
 const COLD_INSERT_AXIS := Vector3(0.032, 0.99, 0.137)
 const COLD_INSERT_LENGTH := 60.0
-const AIRBOX := Vector3(530.0, 215.0, -318.0)     # transmission-end front corner, by the battery
+## 2004 PL owner's manual p.133, refs/00-engine-bay/05,09 and 31-airbox/08.
+## Installed fit in engine mm. The stepped rear edge nests directly ahead
+## of the battery and PDC. The clean-side elbow stays inboard of the tray.
+const AIRBOX := Vector3(584,326,-278)
 const AIRBOX_SEAM_Y := AIRBOX.y + 47.0
-const INLET_CUFF_START := AIRBOX + Vector3(-176.0, 31.0, 47.0)
+const INLET_CUFF_START := AIRBOX + Vector3(-209.0, 31.0, 47.0)
 const INLET_CUFF_LENGTH := 24.0
 const INLET_CUFF_R := 38.0
 const BREATHER_NIPPLE := INLET_CUFF_START + Vector3(0.0, -12.0, 63.0)
@@ -198,9 +201,9 @@ static func breather_path() -> PackedVector3Array:
 	# Both straight ends overlap their hose tails.
 	var p := Vector3((BlockHead.BLOCK_LEN-24)*.5+26,BlockHead.HEAD_TOP+38,-66)
 	var hose := PackedVector3Array([p-Vector3.RIGHT*11,p])
-	MeshKit.append_bend(hose,p+Vector3.RIGHT*42,Vector3(279,388,-96),Vector3(280,349,-125))
-	MeshKit.append_bend(hose,Vector3(281,310,-154),Vector3(278,235,-158),Vector3(310,235,-170))
-	MeshKit.append_bend(hose,Vector3(342,235,-182),BREATHER_NIPPLE+Vector3.BACK*34,BREATHER_NIPPLE)
+	MeshKit.append_bend(hose,p+Vector3.RIGHT*42,Vector3(274,388,-96),Vector3(285,366,-118))
+	MeshKit.append_bend(hose,Vector3(296,344,-140),Vector3(308,341,-136),Vector3(330,343,-136))
+	MeshKit.append_bend(hose,Vector3(352,345,-136),BREATHER_NIPPLE+Vector3.BACK*34,BREATHER_NIPPLE)
 	hose.append(BREATHER_NIPPLE-Vector3.BACK*11)
 	return hose
 
@@ -244,6 +247,7 @@ const TB_BOLT_LENGTH := 90.0
 const TB_PIVOT := 26.0
 const TB_IDLE := Vector2(8.5,34)
 const TB_TRAVEL := TB_DIR * 0.137
+const COOLER_TRAVEL := Vector3(.225,-.16,-.22)
 
 
 static func _throttle_piece(mesh: Mesh, pos: Vector3, rot := Basis.IDENTITY) -> Array:
@@ -385,6 +389,27 @@ static func throttle_body() -> ArrayMesh:
 	return body
 
 
+## Initial cold-hose release, before the manifold starts lifting. The
+## throttle branch uses this trajectory to keep both pigtails attached.
+static func early_intake(t:float) -> Vector3:
+	return (COOLER_TRAVEL-TB_DIR*.2882)*t
+
+
+## PL Powertrain Diagnostics 361, 373. Shared sensor and harness datums,
+## in build mm. +Z leaves the socket, +Y points at the latch. Looking into
+## the harness with the latch up, cavity 1 is left on TPS and right on IAC.
+static func throttle_port(idle:bool) -> Transform3D:
+	var b := _basis_along(TB_DIR)
+	var origin := Vector3(39.5,52,24) if idle else Vector3(45,-7,25)
+	var turn := Basis(Vector3.UP,PI/2) if idle else Basis.IDENTITY
+	return Transform3D(b*turn*RotatingParts.yz_plane(),TB_FACE+b*origin)
+
+
+static func throttle_pins(idle:bool) -> Array:
+	if idle: return [Vector2(2.4,1.3),Vector2(-2.4,1.3)]
+	return [Vector2(-4,0),Vector2.ZERO,Vector2(4,0)]
+
+
 static func throttle_fittings() -> Dictionary:
 	var steel := []
 	var plastic := []
@@ -400,6 +425,7 @@ static func throttle_fittings() -> Dictionary:
 		steel.append(_throttle_piece(MeshKit.lathe(RotatingParts._cyl_profile(6.4,5),6,false),
 			foot+Vector3.BACK*(TB_BOLT_SEAT+4.2),along))
 	# TPS with fasteners, stepped connector shrouds and recessed pin sockets.
+	var tps_pins := []
 	var yz := RotatingParts.yz_plane()
 	plastic.append(_throttle_piece(MeshKit.extrude(MeshKit.rounded_rect(15,35,6),5),
 		Vector3(40,0,21),yz))
@@ -444,18 +470,18 @@ static func throttle_fittings() -> Dictionary:
 	connector.append(_throttle_piece(MeshKit.lathe(RotatingParts._cyl_profile(7,5),28),
 		centre+Vector3.RIGHT*41,across))
 	# The two-terminal solenoid plug turns at right angles to the motor.
-	for base in [Vector3(45,-7,25),Vector3(39.5,52,24)]:
-		var shroud := connector if base.y > 0 else plastic
-		var pins := motor if base.y > 0 else steel
-		var orient := Basis(Vector3.UP,PI/2) if base.y > 0 else Basis.IDENTITY
-		var shell := MeshKit.rounded_rect(18,13,3)
-		shroud.append(_throttle_piece(MeshKit.extrude(shell,12),base+orient.x*4,orient*yz))
-		shroud.append(_throttle_piece(MeshKit.frame_plate(shell,MeshKit.rounded_rect(14,9,2),11),
-			base+orient.x*15.5,orient*yz))
-		shroud.append(_throttle_piece(MeshKit.extrude(MeshKit.rounded_rect(7,3,1),6),
-			base+orient*Vector3(15,7,0),orient*yz))
-		for pin in ([-3,3] if base.y > 0 else [-4,0,4]):
-			pins.append(_throttle_piece(MeshKit.box(Vector3(7,0.9,1.4)),base+orient*Vector3(13,0,pin),orient))
+	for idle in [false,true]:
+		var shroud := connector if idle else plastic
+		var pins := motor if idle else tps_pins
+		var port := throttle_port(idle)
+		var shell := MeshKit.rounded_rect(15.5 if idle else 18,13,3)
+		var socket := MeshKit.rounded_rect(11.5 if idle else 14,9,2)
+		shroud.append(Fuel.piece(MeshKit.extrude(shell,12),port*Vector3(0,0,4),port.basis))
+		shroud.append(Fuel.piece(MeshKit.frame_plate(shell,socket,11),port*Vector3(0,0,15.5),port.basis))
+		shroud.append(Fuel.plate(7,3,1,6,port*Vector3(0,7,15),port.basis))
+		for pin in throttle_pins(idle):
+			pins.append(Fuel.piece(MeshKit.box(Vector3(1.4,.9,7)),
+				port*Vector3(pin.x,pin.y,13),port.basis))
 	# PL 14-49 Fig. 69. The cable runs tangent to the lower groove.
 	var strap := PackedVector2Array([Vector2(-5,12),Vector2(-4,16),Vector2(4,17),
 		Vector2(14,9),Vector2(46,-6),Vector2(46,-22),Vector2(30,-22),
@@ -470,13 +496,14 @@ static func throttle_fittings() -> Dictionary:
 	var ferrule := Vector3(CAM_X,-CABLE_R,-24)
 	steel.append(_throttle_piece(BlockHead._drilled(MeshKit.rounded_rect(34,18,3),
 		[MeshKit.circle(4.6,Vector2(-8,0))],3),ferrule+Vector3.RIGHT*8))
-	plastic.append(_throttle_piece(MeshKit.lathe(PackedVector2Array([Vector2(1.3,-19),
+	var cable_boot := _throttle_piece(MeshKit.lathe(PackedVector2Array([Vector2(1.3,-19),
 		Vector2(4,-19),Vector2(5,-8),Vector2(7,-7),Vector2(7,-2),Vector2(4,-1.5),
-		Vector2(4,1.5),Vector2(5,4),Vector2(1.3,4),Vector2(1.3,-19)]),24),ferrule,along))
+		Vector2(4,1.5),Vector2(5,4),Vector2(1.3,4),Vector2(1.3,-19)]),24),ferrule,along)
 	var hub := PackedVector2Array([Vector2(3.82,-58),Vector2(7.55,-58),
 		Vector2(7.55,-39),Vector2(7,-38),Vector2(3.82,-38),Vector2(3.82,-58)])
 	var sleeve := _throttle_piece(MeshKit.lathe(hub,32),Vector3(0,0,TB_PIVOT),across)
 	return {"motor":MeshKit.merge(motor),"connector":MeshKit.merge(connector),
+		"cable_boot":MeshKit.merge([cable_boot]),"tps_pins":MeshKit.merge(tps_pins),
 		"spacer":throttle_adapter(),"ring":throttle_ring(),
 		"gasket":MeshKit.merge([_throttle_face(TB_GASKET,8,Land.GASKET)]),
 		"steel":MeshKit.merge(steel),"plastic":MeshKit.merge(plastic),"sleeve":MeshKit.merge([sleeve])}
@@ -778,7 +805,7 @@ static func airbox_outlet_path() -> PackedVector3Array:
 	var cuff := INLET_CUFF_START
 	return MeshKit.spline(PackedVector3Array([AIRBOX + Vector3(-82,-31,14),
 		AIRBOX + Vector3(-86,-31,31), AIRBOX + Vector3(-106,-29,45),
-		AIRBOX + Vector3(-133.0, -17.0, 47.0), AIRBOX + Vector3(-164.0, 2.0, 47.0),
+		cuff + Vector3(65,-53,0), cuff + Vector3(20,-32,0),
 		cuff - Vector3.UP * 12.0, cuff + Vector3.UP * 23.0]), 8)
 
 
@@ -789,7 +816,7 @@ static func inlet_pipe_path() -> PackedVector3Array:
 	var path := PackedVector3Array([INLET_CUFF_START])
 	path.append_array(MeshKit.spline(PackedVector3Array([cuff_end,
 		cuff_end + Vector3.UP * 20.0, cuff_end + Vector3(-4.0, 39.0, 35.0),
-		cuff_end + Vector3(-11.0, 46.0, 109.0),
+		cuff_end + Vector3(-9.0, 46.0, 109.0), Vector3(369,405,3),
 		Vector3(eye.x + 110.0, eye.y + 10.0, 120.0), Vector3(eye.x + 90.0, eye.y, eye.z - 20.0),
 		eye + Vector3(36.0, 0, 0)]), 8))
 	path.append(eye - Vector3.RIGHT * CHARGE_CUFF_OVERLAP)

@@ -43,10 +43,30 @@ static func handles(child:Node3D) -> bool:
 	return PULL.has(child.name)
 
 
+# First uncouple the hose from the compressor spigot along X. The left
+# fender branch clears the filter bucket before the longer vertical pull.
+static func _uncouple(t:float) -> float:
+	return .017*smoothstep(.001,.011,t)*(1.0-smoothstep(.026,.075,t))
+
+
+static func wiring_offset(id:StringName,t:float) -> Vector3:
+	match id:
+		&"EngineHarness",&"TIPLeads",&"InjectorLeads",&"OxygenLeads":
+			# Clear the rolled rear edge of the injector cover on withdrawal.
+			var setback := .0015*smoothstep(.009,.026,t)*(1.0-smoothstep(.032,.060,t))
+			return Vector3(_uncouple(t)+.056*smoothstep(0,.065,t)*(1.0-smoothstep(.13,.22,t)),0,setback)
+		&"BatteryFeeds",&"BatteryGroundAndGenerator",&"BatteryCableEyes":
+			# Pull the disconnected leads outboard of the duct while the
+			# battery itself rises above the transmission mount.
+			return Vector3(.045*smoothstep(0,.025,t)*(1.0-smoothstep(.045,.08,t)),
+				-.060*smoothstep(0,.028,t)*(1.0-smoothstep(.35,.6,t)),0)
+	return Vector3.ZERO
+
+
 ## The valve, its under-box feed and the vacuum bank travel together.
 ## Lift the assembly while the bellhousing crosses the valve's X plane.
 static func lift(t:float) -> Vector3:
-	return Vector3.UP*.337*smoothstep(.018,.21,t)*(1.0-smoothstep(.83,.95,t))
+	return Vector3(_uncouple(t),.337*smoothstep(.018,.21,t)*(1.0-smoothstep(.83,.95,t)),0)
 
 
 static func adjust(child:Node3D,shift:Vector3,t:float) -> Vector3:

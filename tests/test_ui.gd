@@ -12,7 +12,7 @@ const EngineModel := preload("res://scripts/engine_model.gd")
 const EngineAudio := preload("res://scripts/audio/engine_audio.gd")
 
 const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating",
-	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids", &"transmission", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator"]
+	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids", &"transmission", &"axles", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator"]
 
 ## Collects engine errors instead of only printing them (headless still prints, but we
 ## need a programmatic check). Audio driver messages are noise in a headless run.

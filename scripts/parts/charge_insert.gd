@@ -132,8 +132,8 @@ static func _shroud() -> Array:
 
 
 ## 2004 Powertrain Diagnostics p. 361, black 2-way connector. K21 IAT
-## signal and K4 sensor ground. Stop at the wire seals like the injector
-## plugs. The vehicle-side loom is outside the engine assembly.
+## signal and K4 sensor ground. The two leads in temperature_leads.gd
+## seat in these seals when both groups are visible.
 static func _plug(out:Dictionary) -> void:
 	var body := [_shroud(),F.plate(17.8,16.25,4.75,5,Vector3.UP*27.6,AXIAL),
 		F.plate(12,10,3.9,8,Vector3.UP*33.8,AXIAL),

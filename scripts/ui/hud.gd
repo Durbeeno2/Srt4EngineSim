@@ -11,9 +11,9 @@ const GaugeScript := preload("res://scripts/ui/gauge.gd")
 
 ## View groups of the 3D model (scripts/engine_model.gd GROUPS), in display order.
 const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating",
-	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids", &"transmission", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator"]
+	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids", &"transmission", &"axles", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator", &"recovery", &"sensors", &"wiring"]
 ## Groups the HUD starts with switched off (covers: internals on show by default).
-const GROUPS_OFF := [&"radiator",&"heater",&"ac_lines",&"ac_cores",&"covers",&"transmission",&"engine_mount",&"trans_mount"]
+const GROUPS_OFF := [&"recovery",&"wiring",&"radiator",&"heater",&"ac_lines",&"ac_cores",&"covers",&"transmission",&"axles",&"engine_mount",&"trans_mount"]
 
 const BG := Color(0.06, 0.07, 0.09, 0.82)
 const TEXT := Color(0.82, 0.85, 0.88)
@@ -71,6 +71,26 @@ var _temporary_groups: Array[StringName] = []
 var _route_label: Label
 var _parts_hint: Label
 const ROUTE_NOTES := {
+	"FrontDrive":"The Quaife drives the left tripod directly. An intermediate shaft carries the right output across the engine.",
+	"IntermediateDrive":"The support bearing locates the passenger-side shaft. Its inner race turns with the shaft.",
+	"CarrierView":"Two bolts retain the bearing housing on the support. Two more attach the support to the block.",
+	"LeftAxleView":"Driver side. The inner stub engages the left differential gear. The toothed ring turns with the wheel.",
+	"RightAxleView":"Passenger side. The inner cup slides over the intermediate shaft. Both sides have equal working spans.",
+	"InnerCV":"The tripod can plunge in the cup as the suspension moves. Use Exploded View to inspect the rollers.",
+	"OuterCV":"The Rzeppa joint transfers torque through six balls. Spread the parts to see the star, cage and balls.",
+	"TripodOpen":"Looking into the left inner cup with the bar and boot removed. The rollers transfer torque along three tracks.",
+	"RzeppaOpen":"Looking into the left outer joint with the bar and boot removed. The cage locates six balls around the star.",
+	"ThrottlePlugs":"The three-wire plug reads throttle angle. The two-wire plug operates the idle air control motor.",
+	"PCMFace":"The 5-speed controller uses C1 (black), C2 (orange) and C3 (white). The green C4 position at the top is blank.",
+	"PowerCenter":"This fuse and relay center mounts on the left fender extension, behind the air cleaner. Choose PDC open to see inside.",
+	"OpenPDC":"2004 U.S. 2.4 turbo with ABS and manual transmission. Empty sockets include circuits used by other trims.",
+	"Recovery":"Expanding coolant travels from the pressure cap to the bottle. Cooling draws fluid back through the same hose.",
+	"Controller":"The PCM mounts upright beside the radiator. The three harness plugs run from C1 at the bottom to C3 near the top.",
+	"Electrical":"The loom follows the modeled components. Select PDC open and tap a fuse to see its circuit.",
+	"OilPressureSwitch":"A low-pressure switch provides a warning signal rather than a continuous pressure reading.",
+	"KnockSensor":"The sensor detects block vibrations associated with knock.",
+	"UpstreamO2":"The upstream oxygen sensor samples exhaust before the catalyst for mixture feedback.",
+	"DownstreamO2":"The downstream sensor monitors oxygen after the catalyst.",
 	"CoolingModule":"Coolant enters the top tank, flows down through the radiator and returns to the pump through the lower hose.",
 	"RadCore":"The upper inlet is on the driver side. The lower outlet and drain are on the passenger side.",
 	"RadFans":"The engine side carries a five-blade driver fan and a seven-blade passenger fan in one shroud.",
@@ -120,6 +140,7 @@ const ROUTE_NOTES := {
 	"ChargeInsert":"The two-pin plug serves the air temperature sensor. The red hose carries pressure to TIP solenoid 1.",
 	"VacuumLines":"Green 2 controls the wastegate. Blue 3 controls the surge valve. Red 1 switches the TIP sensor."
 }
+var _guide := preload("res://scripts/ui/service_guide.gd").new()
 var _group_buttons := {}                  # StringName -> Button
 var _slowmo_buttons: Array[Button] = []
 
@@ -227,16 +248,24 @@ func set_model(m: Node) -> void:
 	var cam := get_node_or_null("../Camera3D") as OrbitCamera
 	if cam and model is EngineModel:
 		cam.track_model(model)
+		_guide.bind(model,cam)
 		cam.inspection_changed.connect(_inspection_changed)
 		cam.spread_hint.connect(func(message: String): _parts_hint.text=message)
 
 
-const TEMPORARY_DETAILS := ["BeltDrive"]+OrbitCamera.LINE_DETAILS+OrbitCamera.CLIMATE_DETAILS+OrbitCamera.STEERING_DETAILS+OrbitCamera.MOUNT_DETAILS+OrbitCamera.TRANS_DETAILS+OrbitCamera.WATER_DETAILS+OrbitCamera.AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCap","PowerSteeringCap","DipstickHandle","DipstickTube",
+const TEMPORARY_DETAILS := ["BeltDrive","ThrottleBody","ThrottlePlugs"]+OrbitCamera.AXLE_DETAILS+OrbitCamera.LINE_DETAILS+OrbitCamera.CLIMATE_DETAILS+OrbitCamera.STEERING_DETAILS+OrbitCamera.MOUNT_DETAILS+OrbitCamera.TRANS_DETAILS+OrbitCamera.WATER_DETAILS+OrbitCamera.AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCap","PowerSteeringCap","DipstickHandle","DipstickTube",
 	"DipstickRange","CoverPCV","OilCoolerCore","OilFilter"]
-const INSPECT_SECONDARY := {"RadHoses":&"head","HeaterLoop":&"block","FuelLine":&"intake","FuelUnion":&"intake",
+const INSPECT_SECONDARY := {"TIPSensor":&"wiring","FrontDrive":&"transmission","ThrottlePlugs":&"wiring","ThrottleBody":&"wiring","RadHoses":&"head","HeaterLoop":&"block","FuelLine":&"intake","FuelUnion":&"intake",
 	"ACLoop":&"ac_compressor","ACSystem":&"ac_compressor","ACDrier":&"ac_lines","BeltDrive":&"ac_compressor",
 	"HotMounts":&"belt","TBare":&"trans_mount","PCVHose":&"covers","ChargeInsert":&"solenoids","PurgeTee":&"intake","PistonSet":&"block","CrankSensor":&"rotating","CamSensor":&"cams"}
 const INSPECT_GROUP := {
+	"FrontDrive":&"axles","IntermediateDrive":&"axles","CarrierView":&"axles","LeftAxleView":&"axles",
+	"RightAxleView":&"axles","InnerCV":&"axles","OuterCV":&"axles","ThrottlePlugs":&"intake",
+	"TripodOpen":&"axles","RzeppaOpen":&"axles",
+	"PCMFace":&"wiring","OpenPDC":&"wiring",
+	"UpstreamO2":&"sensors","DownstreamO2":&"sensors","OilPressureSwitch":&"sensors","KnockSensor":&"sensors",
+	"Recovery":&"recovery","Controller":&"wiring","PowerCenter":&"wiring","BatteryPack":&"wiring",
+	"EngineLoom":&"wiring","TransLoom":&"wiring","MainCables":&"wiring","Electrical":&"wiring",
 	"CoolingModule":&"radiator","RadCore":&"radiator","RadFans":&"radiator","RadHoses":&"radiator",
 	"HeaterLoop":&"heater","HeaterPack":&"heater","FuelLine":&"fuel_line","FuelUnion":&"fuel_line",
 	"EngineMounts":&"engine_mount","TransMounts":&"trans_mount","UpperStrut":&"engine_mount","LowerStrut":&"engine_mount",
@@ -667,11 +696,36 @@ func _build_right_panel() -> void:
 		btn.add_theme_font_size_override("font_size",17)
 	v.add_child(xr_row)
 
+	_root.add_child(_guide)
+	_root.move_child(_guide,0)
+	v.add_child(_h_sect("SERVICE GUIDE"))
+	var pins := Button.new()
+	pins.name = "PartLabels"
+	pins.text = "Tap for part names"
+	pins.toggle_mode = true
+	_style_button(pins,true)
+	pins.toggled.connect(_guide.enable_labels)
+	v.add_child(pins)
+	var modes := GridContainer.new()
+	modes.columns = 2
+	v.add_child(modes)
+	for key in _guide.COLORS:
+		var mode := Button.new()
+		mode.name = key + "Flow"
+		mode.text = key
+		mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mode.toggle_mode = true
+		_style_button(mode,true)
+		for state in ["font_color","font_pressed_color","font_hover_color"]:
+			mode.add_theme_color_override(state,_guide.COLORS[key])
+		mode.toggled.connect(_guide.toggle.bind(key))
+		modes.add_child(mode)
 	v.add_child(_h_sect("VIEW GROUPS"))
 	for g in GROUPS:
 		var b := Button.new()
 		b.name = "Toggle" + String(g).capitalize()
-		b.text = {&"ac_lines":"A/C lines",&"ac_cores":"A/C cores & drier",&"ac_compressor":"A/C compressor",
+		b.text = {&"axles":"Axles & carrier",&"ac_lines":"A/C lines",&"ac_cores":"A/C cores & drier",&"ac_compressor":"A/C compressor",
+			&"recovery":"Coolant bottle", &"sensors":"O₂, knock & oil", &"wiring":"PCM, power & looms",
 			&"radiator":"Radiator & hoses",&"heater":"Heater core & hoses",&"fuel_line":"Fuel line"}.get(g,String(g).capitalize())
 		_style_button(b, true)
 		b.toggle_mode = true
@@ -710,6 +764,11 @@ func _build_right_panel() -> void:
 			[["TCase","Housing"],["GearTrain","Gear train"]],
 			[["Synchros","Synchros"],["TReverseView","Reverse"]],
 			[["Quaife","Quaife LSD"],["QuaifeCore","LSD internals"]],
+			[["FrontDrive","Front drive"],["IntermediateDrive","Intermediate"]],
+			[["LeftAxleView","Left axle"],["RightAxleView","Right axle"]],
+			[["InnerCV","Inner CV"],["OuterCV","Outer CV"]],
+			[["TripodOpen","Tripod open"],["RzeppaOpen","Rzeppa open"]],
+			[["CarrierView","Carrier bearing"],["ThrottlePlugs","Throttle plugs"]],
 			[["ShiftTower","Shift plate"],["ShiftForks","Shift forks"]],
 			[["TClutch","Clutch"],["TRelease","Fork / pivot"]],
 			[["THydraulics","Hydraulics"],["TSlave","Slave"]],
@@ -730,6 +789,13 @@ func _build_right_panel() -> void:
 			[["ACLines","Lines only"],["ACLoop","Lines + comp."]],
 			[["ACSystem","A/C system"],["ACDrier","A/C drier"]],
 			[["ACFront","Condenser"],["ACRear","Evap + TXV"]],
+			[["UpstreamO2","O₂ upstream"],["DownstreamO2","O₂ downstream"]],
+			[["KnockSensor","Knock sensor"],["OilPressureSwitch","Oil switch"]],
+			[["Recovery","Coolant bottle"],["Controller","PCM"]],
+			[["PCMFace","PCM face"],["BatteryPack","Battery"]],
+			[["PowerCenter","PDC"],["OpenPDC","PDC open"]],
+			[["EngineLoom","Engine loom"],["TransLoom","Trans loom"]],
+			[["MainCables","Power feeds"],["Electrical","Electrical"]],
 			[["CoolingModule","Rad assembly"],["RadCore","Radiator"]],
 			[["RadFans","Rad fans"],["RadHoses","Rad hoses"]],
 			[["HeaterLoop","Heater hoses"],["HeaterPack","Heater core"]],

@@ -19,6 +19,11 @@ const RUBBER := Color("#26272b")
 const SLAVE := Vector3(326,-50,-126)
 const PIVOT := Vector3(301,22,56)
 const MASTER := Vector3(507,183,502)
+# PL 6-17/18 Figs. 26, 27, 32. The LHD remote reservoir sits on the
+# outboard side of the master, behind the battery. Fit from installed
+# views 00-engine-bay/05,09 and 31-airbox/08. Body and stamped arm from
+# Mopar 5037340AA. Locations and the arm section are photo estimates.
+const RESERVOIR := MASTER+Vector3(159,119,-87)
 # Front edge of the case joint. Fitted to 1000639459 with the free
 # connector stood upright, not a measured vehicle coordinate.
 const COUPLER := Vector3(495,-10,-156)
@@ -231,6 +236,48 @@ static func _slave(out:Dictionary) -> void:
 	_add(out,"SlaveBoot",[F.piece(K.lathe(cuff,32),SLAVE,AX)],RUBBER,X*226,.03)
 	_add(out,"SlavePushrod",piston,BRIGHT,X*234)
 
+static func _clutch_reservoir(out:Dictionary,tip:Vector3) -> void:
+	var tank := RESERVOIR
+	var reservoir := [F.turn([[5.2,-28],[13,-28],[18,-26],[20,-23],[20,-7],
+		[21,-6],[21,-4],[20,-3],[20,5],[21,6],[21,8],[18,10],
+		[17,16],[15.5,16],[15.5,8],[18,5],[18,-23],[13,-26],[5.2,-26],[5.2,-28]],tank),
+		F.turn([[3.8,-45],[5.3,-45],[5.8,-43],[5,-41],[5,-31],[6,-30],
+		[6,-28],[5.2,-28],[5.2,-26],[3.8,-26],[3.8,-45]],tank)]
+	# Ribbed black cap over the raised neck. The center is recessed.
+	var cap := [F.turn([[18.15,11],[22.5,11],[23,12],[23,21],[22,22.5],[19,23],
+		[17,22],[7,22],[6,22.7],[1.5,22.7],[1.5,19],[17.7,19],[17.7,15],[18.15,11]],tank,Basis(),48)]
+	for j in 24:
+		var b := Basis(UP,j*TAU/24)
+		cap.append(F.plate(2.5,8,.85,1.55,tank+UP*16.5+b.z*23.35,b))
+	# A flat strap cradles the pot. Its folded web rises toward the
+	# two-screw attachment on the dash panel. No brake reservoir attached.
+	var mount := [F.turn([[20.15,-3],[22,-3],[22,5],[20.15,5],[20.15,-3]],tank)]
+	var fixings := []
+	var seat := Vector3(tank.x,tank.y+23,MASTER.z-1.25)
+	var holes := [K.circle(3.45,Vector2(-26,0)),K.circle(3.45,Vector2(26,0))]
+	mount.append(F.piece(BlockHead._drilled(K.rounded_rect(70,19,5),holes,2.5),seat))
+	var web := PackedVector2Array([Vector2(21,-3),Vector2(33,-3),
+		Vector2(74,14),Vector2(84.5,14),Vector2(84.5,22),Vector2(72,22),
+		Vector2(31,5),Vector2(21,5)])
+	mount.append(F.piece(K.extrude(web,20),tank,Basis(Z,UP,-X)))
+	for side in [-1,1]:
+		var at:Vector3 = seat+X*(26*side)
+		fixings.append(F.turn([[0,-1.25],[3,-1.25],[3,12.5],[2.55,13],[0,13]],at,Basis(X,PI*.5),16))
+		fixings.append(F.turn([[0,-2.6],[7,-2.6],[7,-1.25],[0,-1.25]],at,Basis(X,PI*.5),24))
+		fixings.append(F.turn([[0,-7.4],[5.35,-7.4],[5.8,-7],[5.8,-2.6],[0,-2.6]],at,Basis(X,PI*.5),6))
+	# The replenishing hose only joins the top port on the master.
+	# Keep both ends vertical and the hose clear of the pressure line.
+	var supply := PackedVector3Array([tank-UP*31,tank-UP*48])
+	K.append_bend(supply,tank-UP*72,tank+Vector3(-31,-75,2),tank+Vector3(-68,-75,7))
+	K.append_bend(supply,tip+Vector3(45,51,-2),tip+Vector3(0,60,0),tip+UP*34)
+	supply.append(tip+UP*23)
+	_add(out,"MasterReservoir",reservoir,Color("#d6cfac"),MASTER_PULL,.01)
+	_add(out,"MasterCap",cap,RUBBER,MASTER_PULL+UP*38,.06)
+	_add(out,"MasterBracket",mount,Color("#343538"),MASTER_PULL,.41)
+	_add(out,"MasterScrews",fixings,BRIGHT,MASTER_PULL-Z*25)
+	_add(out,"MasterFeed",[F.piece(K.tube(supply,6.5,16,false))],RUBBER,MASTER_PULL,.02)
+
+
 ## LHD Fig.27. Pressure circuit and low pressure reservoir hose are
 ## distinct. The screw and pedal eye terminate at the dash interface.
 static func _hydraulics(out:Dictionary) -> void:
@@ -257,21 +304,7 @@ static func _hydraulics(out:Dictionary) -> void:
 	_add(out,"MasterStuds",hardware,BRIGHT,MASTER_PULL)
 	_add(out,"MasterPushrod",rod,PLATE,MASTER_PULL+Z*90)
 	_add(out,"MasterBoot",boot,RUBBER,MASTER_PULL+Z*38,.02)
-	var tank := MASTER+Vector3(-66,79,-53)
-	var reservoir := [F.turn([[0,-32],[14,-32],[21,-29],[22,-22],[22,5],[23,6],[23,9],
-		[19,10],[18,18],[16,18],[16,8],[20,5],[20,-23],[13,-29],[0,-29]],tank),
-		F.plate(42,18,3,5,tank+Z*20),
-		F.turn([[0,-47],[5,-47],[5,-30],[0,-30]],tank)]
-	var cap := [F.turn([[15,13],[23,13],[23,20],[21,22],[0,22],[0,19],[15,19],[15,13]],tank)]
-	for j in 24:
-		var a := j*TAU/24
-		var b := Basis(UP,a)
-		cap.append(F.piece(K.box(Vector3(2,7,2)),tank+UP*16.5+b.z*23,b))
-	var supply := K.spline(PackedVector3Array([tank-UP*41,tank-UP*56,tip+Vector3(-19,43,0),
-		tip+UP*36,tip+UP*23]),6)
-	_add(out,"MasterReservoir",reservoir,Color("#dedbc4"),MASTER_PULL,.01)
-	_add(out,"MasterCap",cap,RUBBER,MASTER_PULL+UP*38,.06)
-	_add(out,"MasterFeed",[F.piece(K.tube(supply,6.5,16,false))],RUBBER,MASTER_PULL,.02)
+	_clutch_reservoir(out,tip)
 	# PL 6-19 Fig. 33 and 6-26 Fig. 50. The slave feed comes out
 	# vertically. It turns forward, runs along the bottom of the
 	# transmission and rises into the barrel beside the split line.
