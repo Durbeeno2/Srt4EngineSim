@@ -159,6 +159,7 @@ func _child(parent: Node3D, mesh: Mesh, mat: Material, xf := Transform3D.IDENTIT
 func _build_static() -> void:
 	var crankcase_iron := M.make(Color("#24282b"), 0.29, 0.73)
 	_add(&"block", BlockHead.block(), crankcase_iron, Transform3D.IDENTITY, "Block")
+	_add(&"block",PumpDrive.Water.block_land(),M.make(Color("#868480"),.65,.44),Transform3D.IDENTITY,"BlockPumpLand")
 	_add(&"block", BlockHead.block_core_plugs(), M.make(Color("#a68d54"), 0.64, 0.45), Transform3D.IDENTITY, "BlockCorePlugs")
 	_pumps.install_oil(self)
 	_add(&"block",PumpDrive.Oil.pickup_seat(),M.make(PumpDrive.Oil.CAST,.59,.49),Transform3D.IDENTITY,"PumpPickupSeat").set_meta("explode",Vector3.DOWN*.24)
@@ -169,6 +170,7 @@ func _build_static() -> void:
 	var seal := M.make(Color("#302e2c"), 0.12, 0.65)
 	_build_electrical(steel)
 	_add(&"block", BlockHead.dowels(), steel, Transform3D.IDENTITY, "HeadDowels")
+	_add(&"block",BlockHead.bedplate_fasteners(),M.make(M.FORGED_STEEL,.67,.45),Transform3D.IDENTITY,"GirdleFasteners").set_meta("explode",Vector3.DOWN*.24)
 	_add(&"block", RotatingParts.main_shells(true), steel, Transform3D.IDENTITY, "UpperMainShells")
 	_add(&"block", RotatingParts.main_shells(false), steel, Transform3D.IDENTITY, "LowerMainShells").set_meta("explode", Vector3(0,-0.24,0))
 	var jet := BlockHead.piston_jet()
@@ -526,6 +528,7 @@ func _build_belt() -> void:
 	_add(&"belt", Accessories.belt(Accessories.gen_pulleys(), Accessories.GEN_PLANE_X), belt_mat, Transform3D.IDENTITY, "GeneratorBelt")
 	var acc: Dictionary = Accessories.bodies()
 	_add(&"belt", acc["bracket"], M.make(M.CAST_ALU, 0.65, 0.52), Transform3D.IDENTITY, "GeneratorBracket")
+	_add(&"belt",acc["feet"],M.make(M.CAST_ALU,.6,.5),Transform3D.IDENTITY,"CompressorFeet").set_meta("explode",Vector3.FORWARD*.029)
 	_add(&"belt", acc["alu"], M.make(M.CAST_ALU, 0.6, 0.5), Transform3D.IDENTITY, "Accessories")
 	_add(&"belt", acc["dark"], M.make(Color(0.08, 0.08, 0.09), 0.2, 0.6), Transform3D.IDENTITY, "AccessoryDetail")
 	_add(&"belt", acc["steel"], M.make(M.MACHINED_STEEL, 0.85, 0.35), Transform3D.IDENTITY, "AccessoryBolts")
@@ -534,7 +537,7 @@ func _build_belt() -> void:
 	_add(&"belt", ps["tank"], M.make(Color("#24262a"), 0.05, 0.52), Transform3D.IDENTITY, "PowerSteeringReservoir")
 	_add_filler_cap(&"belt","PowerSteeringCap",FluidCaps.steering(),Transform3D(Basis(),ps["lip"]*MM),.095)
 	_add(&"belt", ps["hardware"], steel, Transform3D.IDENTITY, "PowerSteeringHardware")
-	_add(&"belt", ps["support"], M.make(Color("#999a9b"), 0.58, 0.49), Transform3D.IDENTITY, "PowerSteeringSupport")
+	_add(&"belt", ps["support"], M.make(Color("#999a9b"), 0.58, 0.49), Transform3D.IDENTITY, "PowerSteeringSupport").set_meta("explode",Vector3.FORWARD*.052)
 	var out := Basis(Vector3(0, 0, 1), PI / 2)
 	for p in Accessories.all_pulleys():
 		if p["name"] in ["acc_crank", "gen_crank"]:
@@ -914,6 +917,16 @@ func set_exploded(t: float) -> void:
 					child.set_meta("home", child.position)
 				var travel := Vector3(child.get_meta("explode"))
 				var shift := travel * _exploded
+				# Withdraw the mounting feet before they pass across the
+				# girdle bosses and the pump inlet on the way off the block.
+				if child.name=="CompressorFeet":
+					shift = travel*minf(_exploded/.026,1)*(1-smoothstep(.25,.48,_exploded))
+				if child.name=="PowerSteeringSupport":
+					shift = travel*minf(_exploded/.15,1)*(1-smoothstep(.48,.8,_exploded))
+				# The chain guides must drop below the first main and the
+				# end panel before moving out toward the timing belt.
+				if child.name.begins_with("BalanceGuide") or child.name.begins_with("BalanceTensioner"):
+					shift.x = travel.x*maxf(0,(_exploded-.18)/.82)
 				# Withdraw all three bolts through the gasket before moving
 				# the water box sideways away from the intake pad.
 				if g == &"head" and (child.name.begins_with("Thermostat") or child.name.begins_with("RadiatorCap") or child.name in ["UpperHose","UpperHoseClamp"]):

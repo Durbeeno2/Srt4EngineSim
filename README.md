@@ -31,7 +31,17 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
-## New in v0.5
+## New in v0.5.1
+
+The bedplate closes the crankcase above the oil pan again. Move **Exploded view** to separate the five main-bearing webs from the crankshaft and see the machined seat behind the water pump.
+
+| Installed bedplate | Timing end with the pump removed |
+| --- | --- |
+| ![Rear of the assembled engine](docs/images/bedplate-installed.png) | ![Pump mounting face and return passage](docs/images/block-pump-seat.png) |
+
+[Block and bedplate](docs/MODEL.md#block-and-bedplate) · [v0.5.1 release notes](docs/releases/v0.5.1.md)
+
+## Oil and water pumps
 
 Open **Controls → Inspect** and choose **Oil pump** or **Water pump**. Drag **Exploded view** to separate the parts. Select **Rotor seat** to watch the crank drive the oil pump with its cover removed. Choose **Pump shaft** to see the impeller turn with the timing sprocket.
 

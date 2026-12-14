@@ -4,7 +4,8 @@
 ## Local flange coordinates are (-Z,Y). Sizes scaled from the photographs.
 const MM := MeshKit.MM
 const BOLTS := [Vector2(43,10),Vector2(39,-18),Vector2(-3,-43),Vector2(-57,-24)]
-const SEAL_X := -216.36
+const LAND_HEIGHT := .10
+const SEAL_X := -215.0-LAND_HEIGHT-1.36
 
 
 
@@ -68,15 +69,33 @@ static func _seal(gasket: PackedVector2Array) -> ArrayMesh:
 	return MeshKit.merge([[MeshKit._finish(st),_pose(SEAL_X)]])
 
 
-static func build() -> Dictionary:
-	var gasket := gasket_path()
+## Both sides of the joint use the same sealing land and bolt pattern.
+static func mounting_face(gasket: PackedVector2Array) -> PackedVector2Array:
 	var flange := _border(gasket,3.9)
-	var bolts := []
-	var holes := []
 	for p in BOLTS:
 		var outline := Geometry2D.merge_polygons(flange,MeshKit.circle(7.9,p,30))
 		assert(outline.size()==1)
 		flange = outline[0]
+	return flange
+
+
+## Machined face of the block, left just proud of the rough casting.
+## Same bore and tapped holes as the timing web. Finish height estimated.
+static func block_land() -> ArrayMesh:
+	var path := gasket_path()
+	var holes := [_border(path,-3.65)]
+	for p in BOLTS:
+		holes.append(MeshKit.circle(3.55,p,24))
+	return MeshKit.merge([[BlockHead._drilled(mounting_face(path),holes,LAND_HEIGHT),
+		_pose(-215.0-LAND_HEIGHT*.5)]])
+
+
+static func build() -> Dictionary:
+	var gasket := gasket_path()
+	var flange := mounting_face(gasket)
+	var bolts := []
+	var holes := []
+	for p in BOLTS:
 		holes.append(MeshKit.circle(3.35,p,24))
 		bolts.append(_lathe([Vector2(0,-227.5),Vector2(5.15,-227.5),Vector2(5.75,-226.85),
 			Vector2(5.75,-223.4),Vector2(0,-223.4)],0,p,6))
@@ -86,9 +105,9 @@ static func build() -> Dictionary:
 	var recess := _border(gasket,-3.65)
 	var housing := [[BlockHead._drilled(flange,holes+[MeshKit.circle(16,Vector2.ZERO,64)],
 		2.15),_pose(-220.925)]]
-	housing.append([BlockHead._drilled(flange,holes+[recess],2.05),_pose(-218.825)])
-	housing.append([BlockHead._drilled(flange,holes+[_border(gasket,2.0)],2.25),_pose(-216.675)])
-	housing.append([MeshKit.frame_plate(_border(gasket,-1.6),recess,2.25),_pose(-216.675)])
+	housing.append([BlockHead._drilled(flange,holes+[recess],1.95),_pose(-218.875)])
+	housing.append([BlockHead._drilled(flange,holes+[_border(gasket,2.0)],2.35),_pose(-216.725)])
+	housing.append([MeshKit.frame_plate(_border(gasket,-1.6),recess,2.35),_pose(-216.725)])
 	# Drafted bearing hub, rolled shoulder and machined shaft-seal seat.
 	housing.append(_lathe([Vector2(13.3,-232.35),Vector2(15.85,-232.35),Vector2(16.6,-231.4),
 		Vector2(16.6,-224.0),Vector2(18,-223.4),Vector2(24,-223.4),Vector2(25.3,-222.2),

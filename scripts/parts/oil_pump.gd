@@ -182,9 +182,11 @@ static func _lower_casting(parts: Array) -> void:
 static func pickup_seat() -> ArrayMesh:
 	var pad := BlockHead.PICKUP_SEAT
 	var xf := Transform3D(BlockHead.FLAT,(pad+Vector3(0,17,-8))*MM)
+	var keep := Transform2D(0,Vector2(0,BlockHead.BEDPLATE_BOTTOM+10))*MeshKit.rounded_rect(48,20,1)
+	var heel := Geometry2D.intersect_polygons(BlockHead.pickup_relief(),keep)[0]
 	return MeshKit.merge([ [BlockHead._drilled(MeshKit.rounded_rect(19,38,7),
 		[MeshKit.circle(6.8,Vector2(0,8)),MeshKit.circle(3,Vector2(0,-10))],34),xf],
-		[MeshKit.box(Vector3(9,9.5,32),Vector3(-210.45,-59,5))] ])
+		[MeshKit.extrude(heel,9),Transform3D(RotatingParts.yz_plane(),Vector3(-210.5,0,0)*MM)] ])
 
 
 ## 4884390AB parts list and underside photograph. Plunger, coil, plug and

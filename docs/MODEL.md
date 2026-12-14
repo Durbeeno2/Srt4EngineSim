@@ -25,6 +25,16 @@ The nominal dimensions draw on published engine specifications and the 2005 PL/S
 
 Port transitions, hidden passage shapes, clearances and small casting details include estimates. A passing interference test checks the software geometry only. No metrology or dynamometer validation is implied.
 
+## Block and bedplate
+
+| Lower crankcase | Water pump seat |
+| --- | --- |
+| ![Bedplate with five lower bearing shells](images/bedplate-girdle.png) | ![Block with the water pump removed](images/block-pump-seat.png) |
+
+The 2005 PL turbo manual, Group 9, figures 50, 60 and 61 show the block split, the perimeter seal and the main and outer fastener locations. The bedplate carries five saddles between two continuous rails. The model shows the exposed fastener ends. The balance carrier meets the middle pairs of mounting pads.
+
+The block and pump share the four bolt centers and the contour of the formed seal. The offset inlet opens into a recessed impeller chamber. The machined face stays on the block when the pump moves away. Rib profiles, boss dimensions, the pocket depth and the shape of the internal passage are estimates. Use the endpoints of the slider for inspection. At intermediate positions the accessory brackets, hoses and balance drive can pass through neighboring parts. The slider does not simulate a service sequence.
+
 ## Oil and water pumps
 
 | Oil pump with the cover removed | Water pump viewed from the block |

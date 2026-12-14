@@ -477,17 +477,29 @@ static func bodies() -> Dictionary:
 		Valvetrain.station(steel,lug,5.4,151,158,6)
 	var pad := ac+Vector3(121,60,-6)
 	alu.append(MeshKit.plate(MeshKit.rounded_rect(48,37,8),23,Transform3D(BlockHead.FLAT,pad)))
+	var feet := []
 	# Cast lugs on both compressor heads and webbed feet against the block.
 	for ex in [70.0,140.0]:
 		var center:Vector3 = ac+Vector3.RIGHT*ex
 		var web := PackedVector2Array([Vector2(-42,18),Vector2(-48,56),
 			Vector2(-65,63),Vector2(-111,48),Vector2(-111,12),Vector2(-94,10),
 			Vector2(-79,24),Vector2(-60,14)])
-		alu.append(MeshKit.plate(web,12,Transform3D(RotatingParts.yz_plane(),center)))
+		if ex>100:
+			# The inboard foot follows the drafted bedplate wall.
+			web[3].x = -89
+			web[4].x = -89
+			web[5].x = -88
+		feet.append(MeshKit.plate(web,12,Transform3D(RotatingParts.yz_plane(),center)))
 		var lug := center+Vector3(0,44,50)
 		Valvetrain.station(alu,lug,13,-14,14)
 		Valvetrain.station(steel,lug,8,-21,-14,6)
-		alu.append([MeshKit.box(Vector3(27,40,14),center+Vector3(0,30,103)),Transform3D.IDENTITY])
+		if ex<100:
+			feet.append([MeshKit.box(Vector3(27,40,14),center+Vector3(0,30,103)),Transform3D.IDENTITY])
+		else:
+			var foot := PackedVector2Array([Vector2(-84,10),Vector2(-84,50)])
+			for y in [-16,-20,-24,-32,-40,-48,-54,-56]:
+				foot.append(Vector2(-204+BlockHead.bedplate_outer(center.x-13.5,y)+.25,y+66))
+			feet.append(MeshKit.plate(foot,27,Transform3D(RotatingParts.yz_plane(),center)))
 	var tn := pulley_center("acc_tensioner")
 	# Litens 4668509AE. The hub, stop and spring can stay put as the
 	# polymer roller turns. Pivot offset scaled from factory Fig. 1.
@@ -518,4 +530,4 @@ static func bodies() -> Dictionary:
 	alu.append(MeshKit.plate(foot,12,Transform3D(yz,can+Vector3.RIGHT*55)))
 	Valvetrain.station(alu,can+Vector3(0,-18,60),12,55,91)
 	Valvetrain.station(steel,can+Vector3(0,-18,60),8,43,49,6)
-	return {"bracket": bracket, "alu": MeshKit.merge(alu), "dark": MeshKit.merge(dark), "steel": MeshKit.merge(steel)}
+	return {"bracket": bracket, "feet": MeshKit.merge(feet), "alu": MeshKit.merge(alu), "dark": MeshKit.merge(dark), "steel": MeshKit.merge(steel)}

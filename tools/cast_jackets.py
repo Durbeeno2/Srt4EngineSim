@@ -9,7 +9,6 @@ import numpy as np
 from cast_mesh import write_mesh
 
 pitch = 1.45
-shape = (307,165,54)
 
 
 def smooth(t):
@@ -26,7 +25,10 @@ def join(a,b,k):
 
 
 for front in (True,False):
-    origin = np.array([-221.6,-6.8,-142.3 if front else 68.7])
+    # Keep the original sample phase on the jacket. Include the inboard
+    # end of the transfer pocket and the outside of the inlet casting.
+    shape = (307,165,99 if front else 54)
+    origin = np.array([-221.6,-6.8,-152.45 if front else 68.7])
     X,Y,Z = np.ix_(*[origin[i]+np.arange(n,dtype='f')*pitch for i,n in enumerate(shape)])
     D = -Z if front else Z
     base = span(Y)
@@ -73,23 +75,35 @@ for front in (True,False):
         land = np.hypot(X-179,np.maximum(0,np.maximum(19-Y,Y-42)))
         join(metal,np.maximum(land-13.0+(D-119)*.14,abs(D-112)-7),2.5)
         core[:] = np.minimum(core,ckp-9.87-np.maximum(D-117.8,0)*.46)
-        # Offset gallery running behind the pump inlet socket.
-        join(metal,np.maximum(abs(X+194)-15,np.hypot(Y-125,D-106)-22),6)
-        # Relief under the inserted pump ferrule and the open return tube.
-        socket=np.hypot(Y-125,D-123)
-        core[:]=np.minimum(core,np.maximum(socket-19.9,abs(X+196)-13.8))
-        core[:]=np.minimum(core,np.maximum(socket-15.35,abs(X+183)-9))
+        # The return tube seats in the cast boss, behind the machined
+        # pump face. Its bore turns into the chamber ahead of the tube tip.
+        socket = np.hypot(Y-125,D-123)
+        join(metal,np.maximum(abs(X+194)-12,np.hypot(Y-125,D-106)-22),6)
+        join(metal,np.maximum(abs(X+195)-11,socket-24.5),4)
+        core[:] = np.minimum(core,np.maximum(socket-15.55,np.maximum(-201.1-X,X+179)))
+        core[:] = np.minimum(core,np.maximum(socket-20.55-(X+200)*.12,np.maximum(-199.9-X,X+179)))
+        throat = np.hypot(Y-125+(123-D)*.94,D-np.clip(D,108,123))
+        core[:] = np.minimum(core,np.maximum(throat-10,abs(X+202.3)-2.5))
         join(metal,np.maximum(np.abs(D-base-8)-7,np.maximum(
             abs(X-183-(Y-75)*.22)-6,abs(Y-80)-55)),5)
-        # Group 7 Figs. 24-25. Impeller pocket behind the four-bolt face.
-        # The return tube enters the offset gallery above the impeller.
+        # VIN S Group 7 Figs. 24-25 and PL turbo Fig. 50. The first
+        # 9 mm are machined into the end web by BlockHead. The back of
+        # the impeller bowl and the crankward tongue cross the jacket's
+        # inner surface. Keep them intact when trimming the skirt below.
         cavity = np.hypot(Y-92,D-90)
-        join(metal,np.maximum(abs(X+206)-10,cavity-42.5),2)
-        for depth,y in [(133,102),(129,74),(87,49)]:
+        t = np.clip((90-D)/51,0,1)
+        tongue = np.hypot(D-90+51*t,Y-92+6*t)
+        bowl = np.minimum(cavity-41.5,tongue-17)
+        for depth,y in [(133,102),(129,74),(87,49),(33,68)]:
             boss = np.hypot(Y-y,D-depth)
-            join(metal,np.maximum(abs(X+207)-9,boss-8.2),3)
-            core[:]=np.minimum(core,np.maximum(boss-4.2,X+198))
-        core[:]=np.minimum(core,np.maximum(cavity-31.7,X+199.8))
+            bowl = np.minimum(bowl,boss-8.3)
+            core[:] = np.minimum(core,np.maximum(boss-3.85,X+198.7))
+        support = np.maximum(abs(X+200.9)-5.3,bowl)
+        join(metal,support,3)
+        # Estimated draft and fillet. Leave a back wall between the vanes
+        # and #1 liner. The side throat above is the only inlet.
+        pocket = np.minimum(cavity-31.85,tongue-6.0-6*(1-t))
+        core[:] = np.minimum(core,np.maximum(pocket,X+199.8+.32*np.maximum(pocket+3,0)))
         # Diagonal guide bed. Its centreline is continuous down into the
         # crankcase. The bottom of the guide is above the crank parting line.
         slope=.42
@@ -125,6 +139,10 @@ for front in (True,False):
     if front:
         # Mill the two joined lands after blending the reinforcing ribs.
         metal[:] = np.maximum(metal,np.minimum(D-119,14-land))
-    metal[:] = np.maximum(metal,base-D)
+        metal[:] = np.maximum(metal,np.minimum(base-D,support))
+        # Seat the procedural timing web without a second coplanar skin.
+        metal[:] = np.maximum(metal,np.minimum(-206.15-X, np.minimum(bowl-4,socket-26)))
+    else:
+        metal[:] = np.maximum(metal,base-D)
     key = 'intake_wall' if front else 'exhaust_wall'
     write_mesh('export/'+key+'.raw',metal,core,np.maximum(metal,-core),origin,pitch,.78,.84)

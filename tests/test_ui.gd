@@ -671,8 +671,14 @@ func _check_indicator(model: EngineModel) -> void:
 		if not block.intersect_segment(p-axis*4,p+axis*10) and block.intersect_segment(p+axis*10,p+axis*23) and block.intersect_segment(p+axis*5,p+axis*5+Vector3.RIGHT*7):
 			taps += 1
 	_ok("block_blind_holes",taps==5,"%d drilled bosses with sidewalls and bottoms" % taps)
-	_ok("inlet_socket",not block.intersect_segment(BlockHead.INLET_SEAT+Vector3.RIGHT*6,BlockHead.INLET_SEAT-Vector3.RIGHT*25),
-		"the block casting leaves the pump ferrule clear")
+	# The 16 mm ferrule ends just behind the tube tip. Beyond it the
+	# inlet turns into the bowl, with a solid wall on the timing side.
+	var lip := BlockHead.INLET_SEAT
+	var bend := lip-Vector3.RIGHT*19
+	_ok("inlet_socket",not block.intersect_segment(lip+Vector3.RIGHT*6,bend)
+		and not block.intersect_segment(bend,bend+Vector3(0,-20,21))
+		and not block.intersect_segment(bend,lip-Vector3.RIGHT*26).is_empty(),
+		"insert and angled inlet clear, with a closed front wall")
 
 
 func _check_throttle(model: EngineModel) -> void:
@@ -925,6 +931,71 @@ func _check_gerotor() -> void:
 	_ok("gerotor_mesh",clearance,"positive tip clearance at every sampled angle")
 
 
+# Test triangles that are actually rendered. A bounding box, a node name,
+# or an empty clearance probe can all pass with entire panels missing.
+func _check_castings(model: EngineModel, block: TriangleMesh, bed: TriangleMesh) -> void:
+	const Water = preload("res://scripts/parts/water_pump.gd")
+	var walls := true
+	var jacket := true
+	for side in [-1,1]:
+		for x in range(-201,204,5):
+			for y in [-3,-18,-34,-48,-61]:
+				walls = walls and not bed.intersect_segment(Vector3(x,y,side*86),Vector3(x,y,side*128)).is_empty()
+		for x in [-140,-66,22,67,112,160,182,203]:
+			for y in [90,125,142,154]:
+				jacket = jacket and not block.intersect_segment(Vector3(x,y,side*70),Vector3(x,y,side*155)).is_empty()
+	_ok("bedplate_side_walls",walls,"continuous walls from the block split to the pan gasket")
+	_ok("block_jackets",jacket,"inlet machining stays local to the timing end")
+	var ends := true
+	for side in [-1,1]:
+		for z in [-66,66]:
+			for y in [-32,37]:
+				var casting := block if y>0 else bed
+				ends = ends and not casting.intersect_segment(Vector3(side*204,y,z),Vector3(side*217,y,z)).is_empty()
+	_ok("crankcase_end_webs",ends,"upper and lower panels at both ends")
+	var mains := true
+	for i in range(-2,3):
+		var x := i*EngineSpecs.BORE_SPACING
+		for z in [-80,0,80]:
+			var p := Vector3(x,-38 if z==0 else -19,z)
+			mains = mains and not bed.intersect_segment(p-Vector3.RIGHT*9,p+Vector3.RIGHT*9).is_empty()
+		mains = mains and not bed.intersect_segment(Vector3(x-9,-20,0),Vector3(x+9,-20,0))
+	for i in 4:
+		var x := RotatingParts.cyl_x(i)
+		mains = mains and not bed.intersect_segment(Vector3(x,1,0),Vector3(x,-68,0))
+	_ok("bedplate_girdle",mains,"five connected saddles with open journals and four open crank bays")
+	var face := _part_tree(model,"BlockPumpLand")
+	var seats := true
+	var axis := Water.axis()
+	for p in Water.gasket_path():
+		var a := Vector3(-215,axis.y+p.y,axis.z-p.x)
+		seats = seats and not face.intersect_segment(a-Vector3.RIGHT*.2,a-Vector3.RIGHT*.05).is_empty()
+		seats = seats and not block.intersect_segment(a-Vector3.RIGHT*.05,a+Vector3.RIGHT*.2).is_empty()
+	_ok("pump_sealing_land",seats,"full seal path backed by the timing web")
+	var floor_ok := true
+	for i in 72:
+		var radial := Vector3(0,cos(TAU*i/72),sin(TAU*i/72))
+		for r in [0,16,26]:
+			var a: Vector3 = Vector3(-202,axis.y,axis.z)+radial*r
+			if a.distance_to(Vector3(-202,125,-123))<22: continue # Offset inlet
+			floor_ok = floor_ok and not block.intersect_segment(a,a+Vector3.RIGHT*5).is_empty()
+	_ok("pump_bowl_floor",floor_ok,"solid bowl behind the blade sweep outside the inlet")
+	var tongue := Vector3(-216,86,-42)
+	_ok("pump_transfer_loop",not block.intersect_segment(tongue,tongue+Vector3.RIGHT*12)
+		and not block.intersect_segment(tongue+Vector3.RIGHT*12,tongue+Vector3.RIGHT*20).is_empty(),
+		"crankward loop opens into the backed recess")
+	var casting := model.find_child("Bedplate",true,false) as MeshInstance3D
+	var shells := model.find_child("LowerMainShells",true,false) as MeshInstance3D
+	var bolts := model.find_child("GirdleFasteners",true,false) as MeshInstance3D
+	var together := true
+	for t in [0.0,.15,.6,1.0,0.0]:
+		model.set_exploded(t)
+		together = together and casting.visible and casting.position.is_equal_approx(shells.position)
+		together = together and casting.position.is_equal_approx(bolts.position)
+		if t==1.0: together = together and casting.position.y<-.2
+	_ok("girdle_explosion",together and casting.position.is_zero_approx(),"lower shells and hardware travel with the bedplate")
+
+
 func _check_pumps(model: EngineModel) -> void:
 	const Gear = preload("res://scripts/parts/gerotor.gd")
 	const Water = preload("res://scripts/parts/water_pump.gd")
@@ -955,6 +1026,7 @@ func _check_pumps(model: EngineModel) -> void:
 	var block := _part_tree(model,"Block")
 	var flange := _part_tree(model,"WaterPump")
 	var bed := _part_tree(model,"Bedplate")
+	_check_castings(model,block,bed)
 	var mounts := true
 	for p in BlockHead.OIL_PUMP_MOUNTS:
 		var start := Vector3(-235,p.y,-p.x)
