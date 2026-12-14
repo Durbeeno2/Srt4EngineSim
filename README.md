@@ -31,15 +31,15 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
-## Inside the oil and water pumps
+## New in v0.5
 
-In the latest source build, open **Controls → Inspect** and choose **Oil pump** or **Water pump**. Drag **Exploded view** to separate the parts. Select **Rotor seat** to watch the crank drive the oil pump with its cover removed. Choose **Pump shaft** to see the impeller turn with the timing sprocket.
+Open **Controls → Inspect** and choose **Oil pump** or **Water pump**. Drag **Exploded view** to separate the parts. Select **Rotor seat** to watch the crank drive the oil pump with its cover removed. Choose **Pump shaft** to see the impeller turn with the timing sprocket.
 
 | Oil pump and relief valve | Water pump and shaft seal |
 | --- | --- |
 | ![Oil pump cover, rotors and pressure relief parts](docs/images/pump-oilspread.png) | ![Water pump impeller, seal, housing and drive](docs/images/pump-waterout.png) |
 
-[Explore the pump mechanisms and oil service parts](docs/MODEL.md#oil-and-water-pumps).
+[Explore the pump mechanisms and oil service parts](docs/MODEL.md#oil-and-water-pumps) · [v0.5 release notes](docs/releases/v0.5.md)
 
 ## Manifolds and throttle body
 
