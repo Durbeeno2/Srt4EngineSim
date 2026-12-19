@@ -39,6 +39,8 @@ The second check uses a temporary host and cycles the six views. It writes wallp
 
 ## Android ARM64
 
+The signed release builds [precomputed geometry](../tools/ANDROID-GEOMETRY.md) in a clean copy after exporting Windows. The build compares each mesh with the procedural model. For a local Android build, run `godot --headless --script res://tools/bake_android.gd` once after import in a fresh build folder to include those resources. Without them the simulator generates the geometry at launch.
+
 Install the Android export template, Android SDK and a compatible JDK. Set the Android SDK and Java SDK paths in Godot Editor Settings. Use your own debug keystore for development.
 
 ```sh

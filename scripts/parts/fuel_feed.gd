@@ -1,6 +1,6 @@
 ## 2004 VIN S, PL 14 Figs. 16 and 30, EDV rail plate items 8–9.
 ## Mopar 5278963AC (three product views), 4762643 and installed
-## refs/00-engine-bay/01,08. The S curve passes outside the timing
+## refs/00-engine-bay/01,05,08. The S curve passes outside the timing
 ## guard. Shapes and tube sizes are photo estimates in engine mm.
 extends RefCounted
 
@@ -9,16 +9,18 @@ const F = preload("res://scripts/parts/fuel_system.gd")
 const Y := Vector3.UP
 const STEM := F.FEED_STEM
 const AX := F.FEED_AXIS
-const FIREWALL := Vector3(-224,331,373)
+# 00/05 shows the black quick connector up by the cowl on the
+# strut-tower side of the yellow filler. Estimated from the installed view.
+const FIREWALL := Vector3(-258,442,406)
 const EXIT := Vector3(-.9,.348711915,-.261533936)
 const TRAVEL := Vector3(-.41,.255,-.046)
 
 
 static func offset(travel:Vector3,t:float,intake:Vector3) -> Vector3:
 	# Follow the moving intake until the coupling clears the upset bead.
-	var release:=minf(t/.042,1.)
-	var pull:=intake*(1.-smoothstep(.042,.09,t))+AX*.0166*release
-	return pull+Y*.022*smoothstep(.042,.11,t)+travel*smoothstep(.042,.38,t)
+	var release:=minf(t/.084,1.)
+	var pull:=intake*(1.-smoothstep(.084,.18,t))+AX*.0166*release
+	return pull+Y*.022*smoothstep(.084,.16,t)+travel*smoothstep(.084,.28,t)
 
 
 ## Straight and elbow sockets have the same shoulder. Leave a bore
@@ -54,7 +56,7 @@ static func build() -> Dictionary:
 	_socket(elbow,locks,STEM,F.aim(AX))
 	# Socket on the body end faces the chassis line on the passenger
 	# side of the firewall. The chassis and fuel tank are off-model.
-	var back:=Vector3(-.6,.0,-.8)
+	var back:=Vector3(.14,.17,-.97).normalized()
 	_socket(straight,rear_locks,FIREWALL,Basis(Quaternion(Y,back)))
 	var center:=STEM+AX*13
 	var knee:=PackedVector3Array([STEM+AX*6.3])
@@ -67,9 +69,12 @@ static func build() -> Dictionary:
 	var p:=knee[-1]+EXIT*5.62
 	var q:=rear+back*5.62
 	var path:=PackedVector3Array([p,p+EXIT*3])
-	K.append_bend(path,path[-1]+EXIT*28,Vector3(-223,383,-166),Vector3(-260,383,-166))
-	K.append_bend(path,Vector3(-318,383,-166),Vector3(-343,377,-91),Vector3(-343,376,-10))
-	K.append_bend(path,Vector3(-343,375,177),q+back*99,q+back*3)
+	# Pass behind the filler neck. The smaller recovery line crosses
+	# on the timing side, below the protected fuel supply.
+	K.append_bend(path,path[-1]+EXIT*11,Vector3(-216,400,-146),Vector3(-283,398,-150))
+	K.append_bend(path,Vector3(-329,397,-151),Vector3(-343,377,-91),Vector3(-343,376,-10))
+	K.append_bend(path,Vector3(-343,426,107),Vector3(-256,465,172),Vector3(-250,462,247))
+	K.append_bend(path,Vector3(-247,460.5,284.5),q+back*55,q+back*3)
 	path.append(q)
 	var sizes:=PackedFloat32Array()
 	for v in path:

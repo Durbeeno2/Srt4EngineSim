@@ -66,7 +66,7 @@ const SPRING_WIRE := 3.61
 const SPRING_TURNS := 7.8
 const ROCKER: StringName = &"roller finger follower, hydraulic lash adjuster"
 const CAM_DRIVE: StringName = &"timing belt"
-const HEAD_HEIGHT := 149.29                  # model estimate, deck to cam cover parting line
+const HEAD_HEIGHT := 137.60                  # registered head rail 376.45 minus deck and crushed gasket
 const CAM_CENTER_SPACING := 118.0           # model estimate, intake cam to exhaust cam
 
 # --- induction / turbo ---

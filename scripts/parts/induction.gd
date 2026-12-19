@@ -6,8 +6,10 @@ class_name InductionParts
 const S = preload("res://scripts/engine_specs.gd")
 
 const Fuel = preload("res://scripts/parts/fuel_system.gd")
-const HEAD_FACE_Z := -125.0
-const PORT_Y := 290.0
+## Registered Cylinder_Head scan. The flat intake land peaks at -94.0
+## to -94.1 mm. The oval centre excludes the raised injector notch.
+const HEAD_FACE_Z := -94.05
+const PORT_Y := 288.0
 const PLENUM_Y := 154.0
 const PLENUM_Z := -238.0
 const PLENUM_X0 := -180.0
@@ -41,6 +43,8 @@ static func runner_path(c: int) -> PackedVector3Array:
 	return MeshKit.spline(PackedVector3Array([
 		Vector3(cx, PORT_Y, HEAD_FACE_Z),
 		Vector3(cx, PORT_Y, HEAD_FACE_Z - 12.0),
+		Vector3(cx, PORT_Y, -124),
+		Vector3(cx, 287.8, -137),
 		Vector3(cx, 286.7, -148),
 		Vector3(cx, 278.2, -163),
 		Vector3(cx, 268.2, -183),
@@ -55,6 +59,50 @@ static func _plenum_center(x: float) -> Vector3:
 	return Vector3(x, PLENUM_Y - (x - PLENUM_X0) * 0.052, PLENUM_Z)
 
 
+## Closed sections of the cast foot. The top follows the elbow and the
+## inboard cheek rolls under the overhang into the runner sidewall.
+static func _rail_web(path: PackedVector3Array, width: PackedFloat32Array,
+		height: PackedFloat32Array, shape: PackedFloat32Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var across := Vector3.LEFT*signf(path[0].x)
+	var offset := absf(path[0].x)-Fuel.EAR_X
+	var prev := PackedVector3Array()
+	for i in path.size()-1:
+		var tangent := (path[i+1]-path[maxi(i-1,0)]).normalized()
+		var up := Vector3.RIGHT.cross(tangent)
+		var radius := height[i]*pow(1.0-pow((offset-10.5)/width[i],shape[i]),1.0/shape[i])
+		var roof := path[i]+up*radius
+		var d := -roof.z
+		var crown := roof.y+4.6+12.2*smoothstep(107,149,d)*(1.0-smoothstep(160,188,d))
+		var toe := smoothstep(192,210,d)
+		var lip := offset+10.6-toe
+		var root := width[i]-1.6
+		var low := roof.y-11.0
+		# Root lands inside the casting at both corners. Keep the
+		# exposed toe square and soften the arrises along the crown.
+		var section := PackedVector2Array([
+			Vector2(offset-12,roof.y-1),Vector2(offset-10.6,crown-1.4),
+			Vector2(offset-10.15,crown-.4),Vector2(offset-9.1,crown),
+			Vector2(lip-1.4,crown),Vector2(lip-.4,crown-.4),
+			Vector2(lip,crown-1.4),Vector2(lip,roof.y-1.8),
+			Vector2(lip-.7,roof.y-3.2),Vector2(root+4,roof.y-5.3),
+			Vector2(root+2,roof.y-7.4),Vector2(root,low)])
+		var ring := PackedVector3Array()
+		for pt in section:
+			ring.append(Vector3(roof.x,pt.y,roof.z)+across*pt.x)
+		if not prev.is_empty(): BlockHead._strip(st,prev,ring)
+		if prev.is_empty() or d>=208:
+			st.set_smooth_group(-1)
+			var indices := Geometry2D.triangulate_polygon(section)
+			if prev.is_empty(): indices.reverse()
+			for j in indices: st.add_vertex(ring[j]*MeshKit.MM)
+			st.set_smooth_group(0)
+		if d>=208: break
+		prev = ring
+	return MeshKit._finish(st)
+
+
 ## Black bench casting, bare casting 20/07 and PL Figs. 122–125. The two rail
 ## ears grow out of the inboard edges of runners 1 and 4. Their offset, depth
 ## and drilling are scaled from photos, not dimensioned by the service manual.
@@ -66,20 +114,7 @@ static func _runner_webs(parts: Array, c: int, path: PackedVector3Array,
 		if (c==0 and side>0) or (c==3 and side<0):
 			# Broad curved strap with a square toe, a flat seat above the
 			# injector boss and a through-drilled, round-ended upright.
-			var x := signf(cx)*Fuel.EAR_X
-			var strap := PackedVector2Array([Vector2(137,316),Vector2(142,320),Vector2(159,320)])
-			var arch := MeshKit.spline(PackedVector3Array([
-				Vector3(163,318,0),Vector3(167,312,0),Vector3(175,305,0),
-				Vector3(190,296,0),Vector3(202,286,0),Vector3(212,275,0)]),7)
-			for p in arch: strap.append(Vector2(p.x,p.y))
-			# Follow the roof just inside the inboard edge of the strap.
-			# A straight chord here cuts the upper corner of the mouth.
-			for i in range(path.size()-2,-1,-1):
-				var tangent := (path[i+1]-path[maxi(i-1,0)]).normalized()
-				var radius := height[i]*pow(1.0-pow(16.0/width[i],shape[i]),1.0/shape[i])
-				var roof := path[i]+Vector3.RIGHT.cross(tangent)*(radius-.85)
-				if -roof.z<211: strap.append(Vector2(-roof.z,roof.y))
-			parts.append([MeshKit.extrude(strap,20.5),Transform3D(yz,Vector3(x,0,0)*MeshKit.MM)])
+			parts.append(Fuel.piece(_rail_web(path,width,height,shape)))
 			var ear := MeshKit.circle(10.25,Vector2.ZERO,24,0,PI)
 			ear.append_array(PackedVector2Array([Vector2(-10.25,-27.5),Vector2(10.25,-27.5)]))
 			var bore := MeshKit.circle(4.05)
@@ -110,7 +145,7 @@ static func _runner_webs(parts: Array, c: int, path: PackedVector3Array,
 		if d>197: break
 		if not gusset.is_empty() and d<=gusset[-1].x: continue
 		gusset.append(Vector2(d,base.y))
-		foot.append(Vector2(d,base.y-1.5-13.0*(1.0-smoothstep(137,198,d))))
+		foot.append(Vector2(d,base.y-1.5-13.0*(1.0-smoothstep(12-HEAD_FACE_Z,198,d))))
 	foot.reverse()
 	gusset.append_array(foot)
 	parts.append([MeshKit.extrude(gusset,3.6),Transform3D(yz,Vector3(cx,0,0)*MeshKit.MM)])

@@ -1,4 +1,6 @@
 .godot/
+assets/compiled/
+assets/scans/
 export/*
 !export/.gdignore
 refs/

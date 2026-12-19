@@ -5,6 +5,7 @@
 ## Shape fitted to MoparPartsGiant 4660925AA and 4891641AA product
 ## photos, not production drawings. Thickness, webs and bosses estimated.
 extends RefCounted
+const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
@@ -147,7 +148,7 @@ static func _bridge(parts:Array,bolts:Array) -> void:
 static func build() -> Dictionary:
 	var plate:=F.piece(_shield(),X*(FACE-THICK*.5),FRONT)
 	var seat:=Vector3(FACE+.02,SCREW.y,-SCREW.x)
-	var retain:=_flange(seat,X,2.97,16)
+	var retain:=[Fastener.place(Fastener.make(6,1,16,5.3,6.55),seat,X)]
 	var casting: Array = []
 	var bolts: Array = []
 	_wall(casting,bolts)

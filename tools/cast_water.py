@@ -7,9 +7,9 @@ Flange planes, screws and valve hardware are built in BlockHead.
 from cast_mesh import write_mesh
 import numpy as np
 
-origin = np.array([-268.3,235.6,-237.3])
-pitch = 1.22
-shape = (89,99,111)
+origin = np.array([-274.4,228.3,-236.6])
+pitch = 1.0
+shape = (148,182,155)
 X,Y,Z = np.ix_(*[origin[i]+np.arange(n,dtype='f')*pitch for i,n in enumerate(shape)])
 metal = np.full(shape,99,dtype='f')
 core = metal.copy()
@@ -28,29 +28,36 @@ def branch(p,axis,start,end,r,inside,k=3):
     join(core,np.maximum(radial-inside,np.maximum(start-2-t,t-end-3)),k)
 
 
-# Rectangular water jacket exit with generous corner radii. The transition
-# sweeps toward the timing end under the poppet, clear of the bolt lugs.
-u = np.clip((-Z-135)/32,0,1)
+# PL cooling Figs 16, 23. Measured joint positions in BlockHead:
+# head port (-203.5,284,-93.8), valve (-224,309,-167). The wall
+# transitions below are fitted sections, free of scan triangulation.
+u = np.clip((-Z-107)/60,0,1)
+u = u*u*(3-2*u)
 for field, allowance in [(metal,5.0),(core,0)]:
-    dx = abs(X+199+21*u*u*(3-2*u))-(10.8+4*u+allowance)
-    dy = abs(Y-277+u)-(16.7-2.4*u+allowance)
+    dx = abs(X+203.5+20.5*u)-(12+2.8*u+allowance)
+    dy = abs(Y-284+4*u)-(19.5-5.2*u+allowance)
     corner = 5+7*u+allowance
     box = np.hypot(np.maximum(dx+corner,0),np.maximum(dy+corner,0))-corner
     join(field,np.maximum(box,-170-Z),3)
-    bowl = np.hypot(X+223,Z+167)
-    join(field,np.hypot(bowl,np.maximum(277-Y,0))-18.6-allowance,6)
-# ECT boss, heater connection and bleed screw tower.
-branch((-223,277,-161),(-1,0,0),5,29,11,6.4)
-branch((-215,270,-171),(.76,-.65,.04),4,28,12,7.5)
-branch((-235,277,-180),(-.38,.85,-.35),1,24,6,2)
-# Trim for the perpendicular flanges.
-metal[:] = np.maximum(metal,np.maximum(Y-293.5,Z+134.8))
-write_mesh('export/waterbox.raw',metal,core,np.maximum(metal,-core),origin,pitch,0.46)
+    bowl = np.hypot(X+224,Z+167)
+    join(field,np.hypot(bowl,np.maximum(280-Y,0))-18.6-allowance,6)
+# Sender bore enters the lower elbow. The heater branch meets the
+# passage behind the three-hole flange and ends under a rolled spigot.
+branch((-241,272,-135),(1,0,0),0,28,10.5,6.25)
+branch((-145,248,-155),(-.84,.54,-.055),18,76,11.2,7.35)
+metal[:] = np.maximum(metal,np.maximum(Y-302.65,Z+106.15))
+write_mesh('export/waterbox.raw',metal,core,np.maximum(metal,-core),origin,pitch,0.46,reduce=.78)
 
 metal.fill(99)
 core.fill(99)
-# Intersect the radiator branch and filler bore before cutting either opening.
-branch((-223,308,-167),(-.15,1,-.13),-9,34,21.5,16.5)
-branch((-224,319,-168),(.55,-.09,-.835),0,34,18.2,13.6)
-metal[:] = np.maximum(metal,307.5-Y)
-write_mesh('export/filler.raw',metal,core,np.maximum(metal,-core),origin,pitch,0.40)
+# Tapered lower register, angled filler, radiator outlet and the
+# small transverse recovery passage behind the cap's pressure valve.
+branch((-224,309,-167),(0,1,0),0,21,23.7,16.5)
+branch((-222,395,-182),(0,-1,.18),7,72,22.6,16.5)
+branch((-222,395,-182),(0,-1,.18),7,19.6,22.6,20.15,.55)
+# Match the upper spigot in BlockHead. Clock it toward the radiator
+# to clear the end of the fuel rail with the spring band installed.
+branch((-180,341,-224),(-.64,.06,.766),20,67,19.4,14.3)
+branch((-222,385,-164),(-1,0,0),0,28,5.9,3.15,1.1)
+metal[:] = np.maximum(metal,316.35-Y)
+write_mesh('export/filler.raw',metal,core,np.maximum(metal,-core),origin,pitch,0.40,reduce=.78)

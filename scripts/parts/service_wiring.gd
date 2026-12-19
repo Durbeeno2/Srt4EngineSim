@@ -143,7 +143,7 @@ static func _feeds(parent:Node3D) -> void:
 	_route(ground,[NEG+X*10,Vector3(674,416,9),Vector3(689,389,32),Vector3(679,310,83),
 		Vector3(684,229,111),Vector3(655,195,144),Vector3(477,180,130),
 		Vector3(378,252,-91),Vector3(369,199,-155),Vector3(300,164,-168),
-		Vector3(220,158,-161),Vector3(201,142,-112),eye],5.7,false)
+		Vector3(197,158,-161),Vector3(181,142,-112),eye],5.7,false)
 	_route(ground,[NEG+Z*11,Vector3(642,408,47),Vector3(604,341,77),body],3.7,false)
 	copper.append(F.turn([[4.1,-1.5],[10,-1.5],[10,1.5],[4.1,1.5],[4.1,-1.5]],body))
 	copper.append(_bolt(body+Y*1.5))
@@ -153,7 +153,7 @@ static func _feeds(parent:Node3D) -> void:
 	# Generator output joins the B+ cable at the starter terminal.
 	_route(ground,[alternator-Z*14,Vector3(-116,111,222),Vector3(-63,66,214),
 		Vector3(28,50,192),Vector3(166,96,178),Vector3(238,162,135),
-		Vector3(260,196,28),Vector3(259,190,-115),Vector3(219,172,-183),
+		Vector3(271,201,28),Vector3(259,190,-115),Vector3(219,172,-183),
 		Vector3(114,157,-180),starter-Z*16],4.8)
 	var pull := Vector3(-.18,.87,.16)
 	_add(parent,"BatteryFeeds",positive,Color("#862322"),pull)
@@ -430,7 +430,12 @@ static func _engine(parent:Node3D,loom:Array) -> void:
 		Vector3(-129,57,-267),Vector3(-191,53,-278),clutch+Y*23,clutch],4.5)
 	_route(loom,[pressure,pressure+X*22-Z*18,Vector3(-72,1,-267),Vector3(-129,57,-267)],3.2)
 	_rail(parent,loom)
-	Temperature.build(loom,JUNCTION,ECT_TAP)
+	var ect := []
+	Temperature.build(loom,JUNCTION,ect)
+	var lead:=_add(parent,"CoolantSensorLead",ect,Color("#262729"),ENGINE_PULL)
+	var sleeve:=K.tube(PackedVector3Array([-Y,Y*46]),3.6,16)
+	var wrap:=_add(parent,"CoolantSensorWrap",[[sleeve]],Color("#262729"),ENGINE_PULL)
+	Temperature.pose(lead,wrap,ECT_TAP*K.MM,0,Vector3.ZERO,Vector3.ZERO)
 	_oxygen(parent,loom)
 	_route(loom,[RAIL_END,Vector3(239,331,-169),CAM_TAP,cmp+out*14+X*6,cmp],4.7)
 	_route(loom,[CAM_TAP,Vector3(272,336,-56),Vector3(275,377,14),

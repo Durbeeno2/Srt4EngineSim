@@ -14,17 +14,39 @@ const Y := Vector3.UP
 const Z := Vector3.BACK
 const CENTER := Vector3(-116,335,393)
 const CAP := CENTER + Vector3(-32,120,0)
-const PORT := CENTER + Vector3(-73,5,-5)
+const PORT := CENTER + Vector3(-73,5,-16)
+const START := Block.RECOVERY_ROOT-X*3
 const PULL := Vector3(-.05,.19,.22)
 
 static func route() -> PackedVector3Array:
-	var origin := Block.FILLER_LIP - Block.FILLER_AXIS*14
-	var path := PackedVector3Array([origin-X*34, origin-X*43])
+	# PL 9-99 step 14 and 9-102 step 30. One reversible hose
+	# slips over the rolled lip, leaving the bottle vent open.
+	var tip := Block.RECOVERY_ROOT-X*Block.RECOVERY_LENGTH
+	var path := PackedVector3Array([START,tip-X*4])
 	K.append_bend(path,path[-1]-X*59,Vector3(-366,350,-135),Vector3(-366,350,-65))
 	K.append_bend(path,Vector3(-366,350,105),Vector3(-355,355,314),Vector3(-276,362,364))
-	K.append_bend(path,Vector3(-243,365,384),PORT+Y*66,PORT+Y*20)
+	K.append_bend(path,Vector3(-243,365,370),PORT+Y*56,PORT+Y*20)
+	path.append(PORT+Y*10)
 	path.append(PORT)
 	return path
+
+## First withdraw along the two nonparallel nipples. Apply the small
+## change in offset along the span. Both collars retain their own axes.
+static func withdrawal(t:float, neck:Vector3) -> Transform3D:
+	if t<=0: return Transform3D.IDENTITY
+	var free := smoothstep(0,.007,t)
+	var aside := smoothstep(.007,.073,t)
+	var follow := 1.0-smoothstep(.007,.04,t)
+	var start_delta := neck*follow-X*.016*free
+	var end_delta := PULL*t*follow+Y*.023*free
+	var span := (PORT-START)*K.MM
+	var swivel := Basis(X,Y,Z+(end_delta-start_delta)/span.z)
+	var pivot := PORT*K.MM
+	var shift := -X*.19*aside+Vector3(-.17,.40,-.06)*smoothstep(.055,.23,t)
+	shift.x-=.031*smoothstep(.007,.014,t)
+	shift.z-=.06*smoothstep(.014,.06,t)*(1-smoothstep(.09,.2,t))
+	return Transform3D(swivel,pivot-swivel*pivot+end_delta+shift)
+
 
 static func _add(parent:Node3D,id:String,parts:Array,color:Color,metal:float,pull:Vector3) -> void:
 	var node:=MeshInstance3D.new()
@@ -57,7 +79,7 @@ static func build(parent:Node3D) -> void:
 	plastic.append(F.turn([[4.6,-.2],[6.4,-.2],[6.4,.5],[4.6,.5],[4.6,-.2]],vent[-1]))
 	var foot:=PORT-Y*49
 	plastic.append(F.plate(22,30,7,25,foot+X*9))
-	plastic.append(F.turn([[0,-41],[7,-41],[6,-6],[4,-3],[4,10],[4.7,11],[4,14],[0,14]],PORT))
+	plastic.append(F.turn([[0,-41],[7,-41],[6,-6],[4,-3],[4,10],[4.7,11],[4,14],[3,14],[3,-30],[0,-30]],PORT))
 	# Embossed level window faces the engine on the unshielded side.
 	var face:=Basis(X,-Z,Y)
 	for level in [39,-22]:
@@ -95,14 +117,23 @@ static func build(parent:Node3D) -> void:
 	_add(parent,"RecoveryCap",cap,Color("#ffcc14"),.02,PULL+Y*.08)
 	_add(parent,"RecoveryCapPrint",ink,Color("#272621"),0,PULL+Y*.08)
 	var path:=route()
-	var liner:=[F.piece(K.tube(path,6.6,20,false)),F.piece(K.tube(path,4.15,20,false))]
+	var bore:=PackedFloat32Array()
+	bore.resize(path.size())
+	bore.fill(4.15)
+	# Seat the rubber around both retaining beads.
+	bore[0]=5.45
+	bore[1]=5.45
+	bore[-1]=5.85
+	bore[-2]=5.85
+	bore[-3]=5.55
+	var liner:=[F.piece(K.tube(path,6.6,28,false)),F.piece(K.tube(path,bore,28,false))]
 	var clips:=[]
 	for i in [0,-1]:
 		var axis:=-X if i==0 else Y
 		var base:=path[i]
 		var basis:=Basis(Quaternion(Y,axis))
-		liner.append(F.turn([[4.15,0],[6.6,0],[6.6,.4],[4.15,.4],[4.15,0]],base,basis))
-		clips.append(F.turn([[6.5,2],[7.3,2],[7.3,7],[6.5,7],[6.5,2]],base,basis))
+		liner.append(F.turn([[bore[i],0],[6.6,0],[6.6,.4],[bore[i],.4],[bore[i],0]],base,basis,28))
+		clips.append(F.turn([[6.7,2],[7.3,2],[7.3,7],[6.7,7],[6.7,2]],base,basis))
 		for s in [-1,1]:
 			clips.append(F.plate(1.2,5,.3,5,base+axis*4.5+basis.x*s*1.8-Z*9,basis))
 	var pull:=Vector3(-.22,.05,0)

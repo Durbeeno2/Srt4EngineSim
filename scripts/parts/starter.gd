@@ -4,6 +4,7 @@
 ## offset and casting dimensions are model fits, not surveyed datums.
 ## The drive is shown at rest. There is no starter torque or electrical model.
 extends RefCounted
+const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const R = preload("res://scripts/parts/rotating.gd")
@@ -87,6 +88,7 @@ static func _flange(parts: Array, bolts: Array, copper: Array) -> void:
 	var p := axis()
 	var outline := K.circle(32.5,Vector2(-p.z,p.y),48)
 	var bores := [K.circle(28,Vector2(-p.z,p.y),48)]
+	var screw:=Fastener.make(10,1.5,MOUNT_LENGTH,8.6,9.8)
 	for eye in MOUNTS:
 		outline.append_array(K.circle(11.5,eye))
 		bores.append(K.circle(5.5,eye))
@@ -100,7 +102,7 @@ static func _flange(parts: Array, bolts: Array, copper: Array) -> void:
 				Vector2(10,-28),Vector2(5.4,-28),Vector2(5.4,-30)]))
 			copper.append(F.plate(5,13,1.5,1.85,o+Vector3(-29,10,8),R.yz_plane()))
 			depth += 2
-		BlockHead._water_bolt(bolts,o-Vector3.RIGHT*depth,Vector3.LEFT,5,MOUNT_LENGTH)
+		bolts.append(Fastener.place(screw,o-Vector3.RIGHT*depth,Vector3.LEFT))
 	var edge := Geometry2D.convex_hull(outline)
 	edge.resize(edge.size()-1)
 	parts.append([BlockHead._drilled(edge,bores,10),Transform3D(R.yz_plane(),Vector3.RIGHT*(FACE-5)*K.MM)])

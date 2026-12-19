@@ -4,7 +4,7 @@
 const Gear = preload("res://scripts/parts/gerotor.gd")
 const MM := MeshKit.MM
 const DISCHARGE := Vector2(-61,52)
-const RELIEF := Vector3(-236.95,-64,49.5)
+const RELIEF := Vector3(-236.95,BlockHead.BEDPLATE_BOTTOM,49.5)
 const SCREWS := [Vector2(23,45),Vector2(-43,41),Vector2(-62,-18),
 	Vector2(-33,-53),Vector2(17,-53),Vector2(55,-9)]
 const MOUNTS := BlockHead.OIL_PUMP_MOUNTS
@@ -86,9 +86,11 @@ static func build() -> Dictionary:
 	casting.append(_sheet(plate,[well],FRONT,FRONT+.65))
 	# Peripheral rail, bosses and the discharge register are separate
 	# from the iron cover. The oil ports and fastener holes stay open.
-	var perimeter := _hull(MOUNTS+[Vector2(-88,-56.3),Vector2(82,-56.3),
+	var rail_y := BlockHead.BEDPLATE_BOTTOM
+	var perimeter := _hull(MOUNTS+[Vector2(-88,rail_y+8),Vector2(82,rail_y+8),
 		Vector2(28,47),Vector2(63,-14),Vector2(-14,61)],8)
 	var rim: PackedVector2Array = Geometry2D.offset_polygon(plate,1.35,Geometry2D.JOIN_ROUND)[0]
+	for i in rim.size(): rim[i].y = maxf(rim[i].y,rail_y+.32)
 	var holes := [rim,MeshKit.circle(11.2,DISCHARGE,40)]
 	for pt in MOUNTS: holes.append(MeshKit.circle(3.55,pt,24))
 	casting.append(_sheet(perimeter,holes,-226,-215.02))
@@ -97,7 +99,7 @@ static func build() -> Dictionary:
 			[Vector2(13,42),Vector2(18,47),Vector2(23,52)],
 			[Vector2(45,3),Vector2(59,-20),Vector2(74,-34)],
 			[Vector2(-65,-11),Vector2(-76,-28),Vector2(-82,-41)],
-			[Vector2(3,-48),Vector2(3,-61)]]:
+			[Vector2(3,-48),Vector2(3,-59)]]:
 		var points := PackedVector3Array()
 		for pt in path: points.append(_where(pt,-228))
 		casting.append([MeshKit.sweep(points,1.9,3.15,3.6,14,true,null,Vector3.RIGHT)])
@@ -117,7 +119,7 @@ static func build() -> Dictionary:
 		arch.append(_where(p,FRONT+.35))
 	casting.append([MeshKit.sweep(arch,2.1,2.3,2.7,12,true,null,Vector3.RIGHT)])
 	for pair in [[Vector2(9,54),Vector2(6,35)],[Vector2(49,27),Vector2(33,18)],
-			[Vector2(78,-39),Vector2(36,-20)],[Vector2(1,-61),Vector2(9,-41)],
+			[Vector2(78,-39),Vector2(36,-20)],[Vector2(1,-59),Vector2(9,-41)],
 			[Vector2(-86,-47),Vector2(-56,-34)],[Vector2(-76,15),Vector2(-64,19)]]:
 		var a: Vector2 = pair[0]
 		var b: Vector2 = pair[1]
@@ -163,18 +165,26 @@ static func _lower_casting(parts: Array) -> void:
 		Vector2(8.3,71),Vector2(8.0,74),Vector2(6.7,76),Vector2(3.8,77),
 		Vector2(0,77.6),Vector2(0,72),Vector2(5.32,72),Vector2(5.32,0)])
 	parts.append([MeshKit.lathe(boss,40),Transform3D(Basis(),RELIEF*MM)])
-	var trunk := Vector3(-236.9,-64,66)
+	var trunk := Vector3(-236.9,BlockHead.BEDPLATE_BOTTOM,66)
 	var duct := PackedVector2Array([Vector2(6.8,0),Vector2(9.5,0),Vector2(9,77),
 		Vector2(8.7,111),Vector2(8,116),Vector2(6.8,116),Vector2(6.8,0)])
 	parts.append([MeshKit.lathe(duct,40),Transform3D(Basis(),trunk*MM)])
 	parts.append([MeshKit.tube(PackedVector3Array([trunk+Vector3.UP*111,Vector3(-230,52,61),
 		Vector3(-225,52,61)]),9,24)])
-	var flange := MeshKit.rounded_rect(15.9,172,4)
+	var flange := PackedVector2Array([Vector2(8,-86),Vector2(-7,-86),Vector2(-8,-72),
+		Vector2(-8,-28),Vector2(-20,-23),Vector2(-21,-16),Vector2(-21,16),
+		Vector2(-20,23),Vector2(-8,28),Vector2(-8,86),Vector2(8,86)])
 	var bores := []
 	for p in [Vector2(.3,65),Vector2(0,-42),Vector2(0,-72),Vector2(0,82)]:
 		bores.append(MeshKit.circle(6.6 if absf(p.y)<70 else 2.6,p,28))
+	for station in BlockHead.PAN_PATTERN:
+		if station.x> -215: continue
+		bores.append(MeshKit.circle(3.05,station+Vector2(223.2,0),24))
+		var tap := MeshKit.lathe(PackedVector2Array([Vector2(3.05,4),Vector2(7.7,4),
+			Vector2(6.1,15),Vector2(0,15),Vector2(0,13.8),Vector2(3.05,13.1),Vector2(3.05,4)]),24)
+		parts.append([tap,Transform3D(Basis(),Vector3(station.x,BlockHead.BEDPLATE_BOTTOM,station.y)*MM)])
 	parts.append([BlockHead._drilled(flange,bores,4.0),
-		Transform3D(BlockHead.FLAT,Vector3(-223.2,-62.2,0)*MM)])
+		Transform3D(BlockHead.FLAT,Vector3(-223.2,BlockHead.BEDPLATE_BOTTOM+2,0)*MM)])
 
 
 ## The pickup heel occupies a relieved seat in the bedplate. Keep that

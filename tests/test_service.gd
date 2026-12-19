@@ -104,6 +104,8 @@ func _initialize():
 		b.button_pressed=true
 		b.pressed.emit()
 		check(model.get_node("Factory/"+group).visible,group)
+	hud._switch_page("Tools")
+	await process_frame
 	hud._controls_scroll.ensure_control_visible(hud.find_child("VacuumFlow",true,false))
 	await shot("hardware")
 	check_bay(model)
@@ -141,6 +143,9 @@ func _initialize():
 		check(cam.inspection==key,key)
 		check(guide.chosen==null,"clear previous pin")
 		var included = cam._anchors.map(func(n):return n.name)
+		if key=="Recovery":
+			check("RecoveryHose" in included and "ThermostatNeck" in included and "RadiatorCap" in included,
+				"recovery inspection includes the pressure cap and filler connection")
 		if key in ["TIPSensor","EngineLoom"]:
 			check("TIPLeads" in included and model.get_node("Factory/wiring/TIPLeads").is_visible_in_tree(),"three lead branch visible in "+key)
 		if key=="EngineLoom":

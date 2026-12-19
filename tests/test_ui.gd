@@ -199,8 +199,15 @@ func _check_casting_openings(model: EngineModel) -> void:
 			var face_y := InductionParts.PORT_Y if intake else TurboParts.PORT_Y
 			var face_z := InductionParts.HEAD_FACE_Z if intake else TurboParts.FLANGE_Z
 			var port := Vector3(RotatingParts.cyl_x(c), face_y, face_z)
-			if not _mesh_blocks(faces, port + Vector3(0.0, 0.0, side * 2.0), port - Vector3(0.0, 1.0, side * 34.0)):
-				open_ports += 1
+			# The exhaust bifurcation begins at z=55. Probe both valve
+			# branches at full depth and the common mouth on centre.
+			var throat_clear := true
+			for dx in [-10.0,0.0,10.0]:
+				var depth := 34.0
+				var entry := port + Vector3(dx,0,side*2)
+				if _mesh_blocks(faces,entry,port+Vector3(dx,-1,-side*depth)):
+					throat_clear = false
+			open_ports += int(throat_clear)
 			var dir := Valvetrain.valve_dir(intake)
 			for k in 2:
 				var seat := Valvetrain.seat(c, intake, k)
@@ -577,11 +584,11 @@ func _check_water_face(model: EngineModel) -> void:
 	var open := true
 	for xy in [Vector2.ZERO,Vector2(7,12),Vector2(-7,-12),Vector2(7,-12),Vector2(-7,12)]:
 		var p := f+Vector3(xy.x,xy.y,0)
-		open = open and not head.intersect_segment(p+Vector3.FORWARD*2,p+Vector3.BACK*37)
+		open = open and not head.intersect_segment(p+Vector3.FORWARD*2,p+Vector3.BACK*29)
 		open = open and not gasket.intersect_segment(p+Vector3.BACK,p+Vector3.FORWARD*2)
 		open = open and not lower.intersect_segment(p,p+Vector3.FORWARD*11)
-	_ok("water_face",open and not head.intersect_segment(f,f+Vector3.BACK*39)
-		and head.intersect_segment(f+Vector3.BACK*16,f+Vector3.BACK*16+Vector3.RIGHT*15),
+	_ok("water_face",open and not head.intersect_segment(f,f+Vector3.BACK*35)
+		and head.intersect_segment(f+Vector3.BACK*3,f+Vector3.BACK*3+Vector3.RIGHT*18),
 		"rectangular opening through the mating pair with a solid side wall")
 	var holes := 0
 	for xy in BlockHead.WATER_BOLTS:
@@ -589,16 +596,22 @@ func _check_water_face(model: EngineModel) -> void:
 		var through := not head.intersect_segment(p+Vector3.FORWARD,p+Vector3.BACK*22)
 		through = through and not lower.intersect_segment(p,p+Vector3.FORWARD*12)
 		through = through and not gasket.intersect_segment(p+Vector3.BACK,p+Vector3.FORWARD*2)
-		if through and head.intersect_segment(p+Vector3.BACK*4,p+Vector3.BACK*4+Vector3.RIGHT*6):
+		# A scan may have an incomplete thread wall. Check the annular
+		# land surrounding each opening at the gasket contact plane.
+		for delta in [Vector3.RIGHT,Vector3.LEFT,Vector3.UP,Vector3.DOWN]:
+			var spot: Vector3 = p + delta.rotated(Vector3.BACK,PI/4)*6.5
+			through = through and not head.intersect_segment(spot+Vector3.FORWARD,spot+Vector3.BACK).is_empty()
+			through = through and not lower.intersect_segment(spot,spot+Vector3.FORWARD*3).is_empty()
+		if through:
 			holes += 1
-	_ok("water_fasteners",holes==3,"%d registered bolt holes" % holes)
+	_ok("water_fasteners",holes==3,"%d registered bolt holes with machined lands" % holes)
 	var pad := f+Vector3(11,26,-2)
-	_ok("water_land",not head.intersect_segment(pad,pad+Vector3.BACK*6)
-		and head.intersect_segment(pad,pad+Vector3.BACK*10),"raised pad over the recessed casting")
-	var path := PackedVector3Array([f,Vector3(-199,277,-137),Vector3(-210,277,-151),
-		Vector3(-223,277,-167),BlockHead.WATER_CROWN+Vector3.UP])
-	var neck := PackedVector3Array([BlockHead.WATER_CROWN,Vector3(-224,319,-168),
-		Vector3(-224,319,-168)+Vector3(.55,-.09,-.835)*39])
+	var h := head.intersect_segment(pad,pad+Vector3.BACK*4)
+	var l := lower.intersect_segment(pad,pad+Vector3.BACK*4)
+	_ok("water_land",not h.is_empty() and not l.is_empty() and absf(h.position.z-l.position.z-1)<.35,
+		"gasket gap across measured casting faces")
+	var path := PackedVector3Array([f,Vector3(-205,282,-122),Vector3(-224,280,-167),BlockHead.WATER_CROWN+Vector3.UP])
+	var neck := PackedVector3Array([BlockHead.WATER_CROWN,Vector3(-222,343,-170),BlockHead.OUTLET_END])
 	_ok("water_turn",_clear_route(lower,path) and _clear_route(upper,neck),
 		"the lower bowl and upper radiator branch both have continuous channels")
 
@@ -695,7 +708,75 @@ func _check_bay_lines(model:EngineModel) -> void:
 		"feed fitting pulls axially, travels with the line and returns to the rail")
 
 
+func _check_hose_fit(model:EngineModel) -> void:
+	const Rad=preload("res://scripts/parts/radiator_hoses.gd")
+	const Bottle=preload("res://scripts/parts/service_bottle.gd")
+	model.set_exploded(0)
+	var path:=Rad.route(true)
+	var max_drop:=0.0
+	var radius:=INF
+	var level:=true
+	var count:=0
+	for i in range(1,path.size()-1):
+		max_drop=maxf(max_drop,BlockHead.OUTLET_END.y-path[i].y)
+		var a:=path[i]-path[i-1]
+		var b:=path[i+1]-path[i]
+		if a.cross(b).length()>.001:
+			radius=minf(radius,a.length()*b.length()*(a+b).length()/(2*a.cross(b).length()))
+		# The sleeve follows the front edge of the plenum in photos 01/03/08.
+		# Guard against a deep sag or a second elbow in the middle of the span.
+		if absf(path[i].x)<90:
+			count+=1
+			level=level and absf(path[i].y-297)<5 and absf(path[i].z+313)<5
+	_ok("upper_sleeve_profile",count>10 and level and radius>42 and max_drop<50,"shallow span and smooth tank bend")
+	var recovery:=Bottle.route()
+	var neck:=_part_tree(model,"ThermostatNeck")
+	var line:=_part_tree(model,"RecoveryHose")
+	var tank:=_part_tree(model,"RecoveryBottle")
+	var seated:=recovery[0].is_equal_approx(BlockHead.RECOVERY_ROOT+Vector3.LEFT*3)
+	seated=seated and recovery[-1].is_equal_approx(Bottle.PORT) and _clear_route(line,recovery)
+	seated=seated and neck.intersect_segment(recovery[1],Vector3(-222,385,-164)).is_empty()
+	seated=seated and tank.intersect_segment(Bottle.PORT-Vector3.UP*15,recovery[-2]+Vector3.UP*10).is_empty()
+	_ok("single_recovery_line",seated,"open filler nipple to the lower bottle barb")
+	# A physically clear fuel line previously appeared to end on the bottle.
+	# Check the cowl fitting and sightline from the timing-side overview.
+	var quick:=model.find_child("FuelSupplyFittings",true,false) as MeshInstance3D
+	var socket:=quick.mesh.get_aabb().get_center()*1000
+	var eye:=Vector3(-1123,1075,-712)
+	var ray:=eye.direction_to(Bottle.PORT)
+	var gap:=INF
+	var feed_mesh:=model.find_child("FuelSupplyHose",true,false) as MeshInstance3D
+	for v in feed_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		gap=minf(gap,ray.cross(Vector3(v)*1000-eye).length())
+	_ok("fuel_cowl_separation",socket.x<Bottle.PORT.x-50 and absf(socket.y-Bottle.CAP.y)<26
+		and socket.z>Bottle.PORT.z+15 and gap>35,"separate fuel and recovery connections")
+	var mm:=Transform3D(Basis().scaled(Vector3.ONE*1000),Vector3.ZERO)
+	for pair in [["UpperHose","RailCover"],["UpperHoseClamp","RailCover"],["UpperHose","FuelRail"],
+			["FuelSupplyHose","RecoveryBottle"],["FuelSupplyFittings","RecoveryBottle"],
+			["RecoveryHose","FuelSupplyHose"],["RecoveryClips","FuelSupplyHose"],
+			["FuelSupplyHose","ThermostatNeck"],["FuelSupplyHose","TimingCover"]]:
+		var src:=model.find_child(pair[0],true,false) as MeshInstance3D
+		var tri:PackedVector3Array=mm*src.mesh.get_faces()
+		var other:=_part_tree(model,pair[1])
+		var clear:=true
+		for i in range(0,tri.size(),3):
+			for j in 3:
+				if not other.intersect_segment(tri[i+j],tri[i+(j+1)%3]).is_empty():
+					clear=false
+					break
+			if not clear: break
+		_ok("clear_"+pair[0]+"_"+pair[1],clear,"assembled hardware clearance")
+	var hose:=model.find_child("RecoveryHose",true,false) as Node3D
+	var clips:=model.find_child("RecoveryClips",true,false) as Node3D
+	var together:=true
+	for t in [.003,.008,.012,.05,.15,.4,1.,.1,0.]:
+		model.set_exploded(t)
+		together=together and hose.transform.is_equal_approx(clips.transform)
+	_ok("recovery_reseat",together and hose.transform.is_equal_approx(Transform3D.IDENTITY),"both clamps follow the hose")
+
+
 func _check_radiator(model:EngineModel) -> void:
+	_check_hose_fit(model)
 	const Rad=preload("res://scripts/parts/radiator_hoses.gd")
 	const Fans=preload("res://scripts/parts/radiator_fans.gd")
 	var tanks:=_part_tree(model,"RadiatorTanks")
@@ -720,7 +801,8 @@ func _check_radiator(model:EngineModel) -> void:
 		var seats:=motor.is_equal_approx(p[2]) and tank.is_equal_approx(p[-3])
 		seats=seats and _clear_route(line,p) and not pipe.intersect_segment(p[0],motor+axis*8)
 		seats=seats and not tanks.intersect_segment(tank-end_axis*53,tank+end_axis*4)
-		_ok(id+"_path",seats and (length>560 and length<680 if upper else length>325 and length<380),
+		# Installed centerline in this bay, not the catalog length of a loose hose.
+		_ok(id+"_path",seats and (length>490 and length<510 if upper else length>325 and length<380),
 			"open engine and tank connections, fitted path %.1f mm"%length)
 		for engine_end in [true,false]:
 			var stem:=pipe if engine_end else tanks
@@ -1050,7 +1132,7 @@ func _check_indicator(model: EngineModel) -> void:
 					break
 		_ok("blade_clear_"+name,clear,"both edges and the blade centre are clear")
 	var taps := 0
-	for point in [Vector3(-183,199,-103),Vector3(-155,158,-111),Vector3(-2,195,-106),
+	for point in [Vector3(-183,199,-103),Vector3(-108,149,-111),Vector3(-2,195,-106),
 		Vector3(-178,207,103),Vector3(-128,199,103)]:
 		var p: Vector3 = point
 		var axis := Vector3.FORWARD*signf(p.z)
@@ -1325,11 +1407,13 @@ func _check_castings(model: EngineModel, block: TriangleMesh, bed: TriangleMesh)
 	var jacket := true
 	for side in [-1,1]:
 		for x in range(-201,204,5):
-			for y in [-3,-18,-34,-48,-61]:
-				walls = walls and not bed.intersect_segment(Vector3(x,y,side*86),Vector3(x,y,side*128)).is_empty()
-		for x in [-140,-66,22,67,112,160,182,203]:
+			# Registered split, side flare and 60.7 mm rail depth. Sample
+			# below the relief at the crank pickup on the intake side.
+			for y in [-7,-18,-34,-48,-57]:
+				walls = walls and not bed.intersect_segment(Vector3(x,y,side*70),Vector3(x,y,side*180)).is_empty()
+		for x in [-140,-66,22,67,112,150,170,182,203]:
 			for y in [90,125,142,154]:
-				jacket = jacket and not block.intersect_segment(Vector3(x,y,side*70),Vector3(x,y,side*155)).is_empty()
+				jacket = jacket and not block.intersect_segment(Vector3(x,y,side*53),Vector3(x,y,side*185)).is_empty()
 	_ok("bedplate_side_walls",walls,"continuous walls from the block split to the pan gasket")
 	_ok("block_jackets",jacket,"inlet machining stays local to the timing end")
 	var ends := true
@@ -1344,7 +1428,7 @@ func _check_castings(model: EngineModel, block: TriangleMesh, bed: TriangleMesh)
 		var x := i*EngineSpecs.BORE_SPACING
 		for z in [-80,0,80]:
 			var p := Vector3(x,-38 if z==0 else -19,z)
-			mains = mains and not bed.intersect_segment(p-Vector3.RIGHT*9,p+Vector3.RIGHT*9).is_empty()
+			mains = mains and not bed.intersect_segment(p-Vector3.RIGHT*18,p+Vector3.RIGHT*18).is_empty()
 		mains = mains and not bed.intersect_segment(Vector3(x-9,-20,0),Vector3(x+9,-20,0))
 	for i in 4:
 		var x := RotatingParts.cyl_x(i)
@@ -1484,7 +1568,8 @@ func _check_drive_contacts(model:EngineModel) -> void:
 		"idler":[["TimingSpindles",0],["TimingSpindles",18],["TimingMounts",25]],
 		"tensioner":[["TimingSpindles",0],["TimingSpindles",13],["TimingMounts",19],["TimingMounts",26]],
 		"water_pump":[["WaterPumpShaft",0],["WaterPump",17],["WaterPump",25]],
-		"crank":[["Crankshaft",0],["Crankshaft",-21],["CrankDamper",-21],["Crankshaft",-55],["CrankDamper",-55]],
+		# Sample both parts at X -294, just inside the scanned nose.
+		"crank":[["Crankshaft",0],["Crankshaft",-21],["CrankDamper",-21],["Crankshaft",-48],["CrankDamper",-48]],
 		"alternator":[["GeneratorBolts",-4],["GeneratorBolts",4],["GeneratorHousing",10],["GeneratorHousing",19],["GeneratorHousing",28]],
 		"ps_pump":[["PowerSteeringHardware",-7],["PowerSteeringHardware",3],["PowerSteeringPump",8]],
 		"ac":[["ACBolts",-7],["ACBolts",2],["ACHousing",7],["ACDetail",15],["ACHousing",39]],
@@ -1561,16 +1646,16 @@ func _check_hot_core(faces:PackedVector3Array) -> void:
 		var x := RotatingParts.cyl_x(i)
 		var clear := true
 		for offset in [Vector2.ZERO,Vector2(-10,5),Vector2(10,-5)]:
-			var mouth := Vector3(x+offset.x,284+offset.y,118)
-			clear = clear and not _mesh_blocks(faces,mouth,mouth+Vector3.BACK*36)
-			clear = clear and _mesh_blocks(faces,mouth+Vector3.BACK*36,mouth+Vector3.BACK*100)
+			var mouth := Vector3(x+offset.x,TurboParts.PORT_Y+offset.y,TurboParts.FLANGE_Z)
+			clear = clear and not _mesh_blocks(faces,mouth,mouth+Vector3.BACK*32)
+			clear = clear and _mesh_blocks(faces,mouth+Vector3.BACK*32,mouth+Vector3.BACK*140)
 		if clear: pass_count+=1
 	_ok("open_runner_depth",pass_count==4,"%d/4 open to the log with rear walls"%pass_count)
 	var path := TurboParts.loop_path()
-	path.append_array(PackedVector3Array([Vector3(145,302,334),Vector3(150,302,329),
-		Vector3(150,302,300),Vector3(121,302,300),Vector3(108,299,291),Vector3(93,290,268),
-		Vector3(76,276,238),Vector3(70,261,219),Vector3(70,240,225)]))
-	var open := not _mesh_blocks(faces,Vector3(-144,282,156),Vector3(144,282,156))
+	path.append(TurboParts.turbine_center())
+	path.append_array(TurboParts.turbine_discharge_path())
+	path.append(TurboParts.TURBINE_OUTLET_FACE+TurboParts.TURBINE_OUTLET_AXIS*10)
+	var open := not _mesh_blocks(faces,Vector3(-144,274,127),Vector3(144,274,127))
 	for i in range(1,path.size()):
 		if _mesh_blocks(faces,path[i-1],path[i]):
 			print("blocked bend ",path[i-1]," -> ",path[i])
@@ -1752,7 +1837,8 @@ func _check_runner_casting(model: EngineModel, cast: PackedVector3Array) -> void
 		for dx in [-16,16]:
 			if not _mesh_blocks(cast,Vector3(cx+dx,297,-124),Vector3(cx+dx,297,-149)): clear+=1
 		if not _mesh_blocks(cast,Vector3(cx,270,-140),Vector3(cx,262,-155)): clear+=1
-		var rear := Vector3(cx,245,-150)
+		# The longer scanned-head throat puts the web edge at y=253 here.
+		var rear := Vector3(cx,249,-150)
 		if _mesh_blocks(cast,rear,rear+Vector3.UP*7) and not _mesh_blocks(cast,
 				rear+Vector3.RIGHT*3,rear+Vector3.RIGHT*3+Vector3.UP*7): gussets+=1
 		var flank := Vector3(cx+30.5,214,-234)

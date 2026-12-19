@@ -21,10 +21,12 @@ static func route(upper:bool) -> PackedVector3Array:
 	var normal:=Core.INLET_DIR if upper else Core.OUTLET_DIR
 	var p:=PackedVector3Array([tip-axis*(18.5 if upper else SEAT),tip-axis*12,tip,tip+axis*12])
 	if upper:
-		K.append_bend(p,p[-1]+axis*46,Vector3(-133,255,-260),Vector3(-126,235,-298))
-		K.append_bend(p,Vector3(-121,219,-325),Vector3(-93,216,-331),Vector3(-63,216,-331))
-		K.append_bend(p,Vector3(-6,216,-331),Vector3(54,216,-320),Vector3(105,226,-317))
-		K.append_bend(p,Vector3(159,237,-314),end+normal*96,end+normal*13)
+		# Installed 00/01,03,05,08,10. The molded turns are mainly in
+		# plan. Keep the No. 1 shoulder high and the sleeved run level.
+		K.append_bend(p,p[-1]+axis*23,Vector3(-145,319,-265),Vector3(-134,308,-282))
+		K.append_bend(p,Vector3(-123,297,-299),Vector3(-103,296,-314),Vector3(-76,296,-314))
+		K.append_bend(p,Vector3(-10,296,-314),Vector3(68,296,-311),Vector3(130,301,-311))
+		K.append_bend(p,Vector3(159,303.34,-311),end+normal*42,end+normal*13)
 	else:
 		K.append_bend(p,p[-1]+axis*53,Vector3(-88,-96,-164),Vector3(-109.75,-96,-220))
 		K.append_bend(p,Vector3(-123.5,-96,-266),end+normal*77,end+normal*13)
@@ -41,7 +43,7 @@ static func _rubber(p:PackedVector3Array,upper:bool) -> ArrayMesh:
 	for i in p.size():
 		var s:=1.0-smoothstep(2,4,i)
 		var t:=smoothstep(p.size()-5,p.size()-3,i)
-		var r:=lerpf(size,18.65 if upper else 16.95,s)
+		var r:=lerpf(size,19.85 if upper else 16.95,s)
 		r=lerpf(r,(Core.INLET_R if upper else Core.OUTLET_R)+1.75,t)
 		inner.append(r)
 		outer.append(lerpf(size+3.85,21.5 if upper else 20.55,s)+t*1.6)

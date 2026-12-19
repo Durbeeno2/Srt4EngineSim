@@ -52,6 +52,12 @@ try {
     foreach ($shot in 'Open','Core','Full','Top','Valve','Exploded') {
         Copy-Item "export/social/$shot.png" $out
     }
+    # Bake only in the fresh archive, after the desktop package is complete.
+    $bake = & $Godot --headless --script res://tools/bake_android.gd 2>&1
+    $bake | Write-Output
+    if ($LASTEXITCODE -or ($bake -match '^(SCRIPT ERROR|ERROR:)') -or !($bake -match 'match=true')) {
+        throw 'Android geometry verification failed'
+    }
     $apk="$out/SRT4-Android-arm64.apk"
     $key=(Resolve-Path "$SigningDirectory/srt4.p12").Path
     $pass=Import-Clixml "$SigningDirectory/signing.clixml"

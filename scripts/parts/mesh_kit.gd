@@ -2,6 +2,8 @@
 class_name MeshKit
 
 const MM := 0.001
+# Optional launch-only draw hook for long synchronous mesh batches.
+static var loading_draw: Callable
 
 
 ## Add a cubic bend in millimetres to an existing path using absolute control points.
@@ -12,6 +14,7 @@ static func append_bend(path: PackedVector3Array, out_handle: Vector3, in_handle
 
 
 static func _finish(st: SurfaceTool) -> ArrayMesh:
+	if not loading_draw.is_null(): loading_draw.call()
 	st.generate_normals()
 	st.index()
 	return st.commit()
@@ -427,6 +430,7 @@ static func impeller(blades: int, r_back: float, r_nose: float, r_axial_tip: flo
 
 ## Merge several meshes (each with its own transform) into one ArrayMesh to save draw calls.
 static func merge(parts: Array) -> ArrayMesh:
+	if not loading_draw.is_null(): loading_draw.call()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for p in parts:

@@ -24,8 +24,6 @@ static func cyl_x(i: int) -> float:
 static func crankshaft() -> ArrayMesh:
 	var parts := []
 	var r := S.CRANK_THROW
-	var main_r := S.MAIN_JOURNAL_D * 0.5
-	var pin_r := S.ROD_JOURNAL_D * 0.5
 	var web_t := 17.0
 	var pin_len := 24.0
 	for i in 4:
@@ -33,7 +31,7 @@ static func crankshaft() -> ArrayMesh:
 		var up := 1.0 if S.THROW_ANGLE_DEG[i] == 0.0 else -1.0
 		for side in [-1.0, 1.0]:
 			var wx: float = x + side * (pin_len * 0.5 + web_t * 0.5)
-			var poly := _web_polygon(r, pin_r + 9.0, main_r + 6.0, up)
+			var poly := _web_polygon(r, up, i in [1,2])
 			# web body plus a narrower chamfer layer on each face (forging draft)
 			parts.append([MeshKit.extrude(poly, web_t - 4.0), Transform3D(yz_plane(), Vector3(wx, 0, 0) * MeshKit.MM)])
 			var inner := Geometry2D.offset_polygon(poly, -3.0)
@@ -94,18 +92,28 @@ static func _cyl_profile(radius: float, length: float) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(0, -h), Vector2(radius - 1.0, -h), Vector2(radius, -h + 1.0), Vector2(radius, h - 1.0), Vector2(radius - 1.0, h), Vector2(0, h)])
 
 
-## Web outline in the crank's cross-section plane (u, v) with v = +Y: a pear from the main journal
-## to the crank pin plus a counterweight sector on the opposite side. `up` = +1 pin up, -1 pin down.
-static func _web_polygon(throw: float, pin_boss: float, main_boss: float, up: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	pts.append_array(MeshKit.circle(pin_boss, Vector2(0, up * throw), 20))
-	pts.append_array(MeshKit.circle(main_boss, Vector2.ZERO, 20))
-	var cw_r := 78.0
-	var c := -up * PI / 2
-	for k in 15:
-		var a := c - deg_to_rad(62.0) + deg_to_rad(124.0) * k / 14.0
-		pts.append(Vector2(cos(a), sin(a)) * cw_r)
-	return Geometry2D.convex_hull(pts)
+## Free sections of the registered crank (X about -165, -123, -69 and
+## -27 mm), refs/10-crankshaft. An 81 mm swing radius and a narrowed
+## waist behind the main distinguish the forged cheeks from a convex fan.
+## The faces are mirrored about the crankpin plane. Preserve the existing
+## axial journal clearances at the oil drive, shells and trigger wheel.
+static func _web_polygon(throw: float, up: float, inner: bool) -> PackedVector2Array:
+	var profile := PackedVector2Array()
+	var angle := deg_to_rad(70.0 if inner else 66.0)
+	for k in 41:
+		var a := lerpf(-angle,angle,k/40.0)
+		profile.append(Vector2(81*sin(a),-81*cos(a)))
+	var side := PackedVector2Array([Vector2(71,-26) if inner else Vector2(70,-30),
+		Vector2(47,-25) if inner else Vector2(43,-29),
+		Vector2(36,-21) if inner else Vector2(32,-22),Vector2(35.5,-10),
+		Vector2(40,0),Vector2(44,15),Vector2(44.6,25),Vector2(42,40),
+		Vector2(35,throw+4.5),Vector2(28,throw+14.5),Vector2(20,throw+21.5),
+		Vector2(13,throw+24.5),Vector2(0,throw+25.5)])
+	profile.append_array(side)
+	for i in range(side.size()-2,-1,-1):
+		profile.append(Vector2(-side[i].x,side[i].y))
+	for i in profile.size(): profile[i].y *= up
+	return profile
 
 
 ## Group 9, VIN S piston/rod description and refs/12-pistons/00,06.

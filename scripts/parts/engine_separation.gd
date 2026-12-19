@@ -30,4 +30,7 @@ static func adjust(child: Node3D, shift: Vector3, t: float) -> Vector3:
 	elif key.begins_with("Oil") and child.get_parent().name == &"block":
 		# Keep pickup, pan, cooler and filter clear of the carrier screws.
 		shift.y -= .150*t
+		# Lift free of the threads before passing the flywheel-end collar ears.
+		if key in [&"OilPanBolt06", &"OilPanBolt07"]:
+			shift.x += .018 * smoothstep(.30, .39, t)
 	return shift

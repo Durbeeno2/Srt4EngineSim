@@ -3,6 +3,7 @@
 ## gussets, cable bracket and weights. Three brass forks on two rails, needle cages,
 ## selector, crossover, detent and reverse blockout. Built at neutral for t850_motion.
 extends RefCounted
+const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const FACE := Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
@@ -10,8 +11,8 @@ const AX := Basis(Vector3.BACK,-PI/2)
 const FLAT := Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
 const C := Vector3(418,105,37)
 # PL 21-130 Fig. 208, viewed from above the other side of the deck.
-# Both the cover and the case drill from these same six coordinates.
-const BOLTS := [Vector2(-54,-37),Vector2(52,-37),Vector2(62,12),
+# Both the cover and the case drill from these same seven coordinates (underside, PL Fig. 201).
+const BOLTS := [Vector2(-54,-37),Vector2(7,-47),Vector2(52,-37),Vector2(62,12),
 	Vector2(25,50),Vector2(-26,50),Vector2(-63,12)]
 const CROSSOVER := C+Vector3(33,0,-23)
 const SELECTOR := C+Vector3(-12,0,10)
@@ -106,8 +107,12 @@ static func _rails(out:Dictionary) -> void:
 			links.append(F.plate(4,12,1,10,end+Vector3(8*side,6,0)))
 		var code := "12" if row[0]==381 else ("34" if row[0]==444 else "5R")
 		out["ShiftLinks"+code]=[K.merge(links),DARK,.64,Vector3(0,.162,.04)]
-	out["ShiftRails"]=[K.merge(shafts),ZINC,.81,Vector3(.104,0,0)]
-	out["RailClips"]=[K.merge(clips),DARK,.69,Vector3(.143,0,0)]
+	# PL 21-68 Fig. 36. The shared 1/2 and 5/R rail is removed
+	# before the 3/4 rail leaves with the lifted geartrain.
+	for i in 2:
+		var suffix := "15" if i==0 else "34"
+		out["ShiftRail"+suffix]=[K.merge([shafts[i]]),ZINC,.81,Vector3(.104,0,0)]
+		out["RailClip"+suffix]=[K.merge([clips[i]]),DARK,.69,Vector3(.143,0,0)]
 	_fork(out,"12",381,41,-.06)
 	_fork(out,"34",444,34,0)
 	_fork(out,"5R",505,32,.075)
@@ -146,7 +151,7 @@ static func _cable_support(out:Dictionary) -> void:
 	out["ShiftCableSeats"]=[K.merge(studs),Color("#88847e"),.62,Vector3.UP*.09]
 
 
-## Upper linkage from 1000639459, 1000639458 and the six-screw
+## Upper linkage from 1000639459, 1000639458 and the seven-screw
 ## exploded view 1000639456. The two arms point back toward the bell.
 ## The long lever steps up over the shorter crossover at the weight.
 static func _lever(out:Dictionary,weighted:bool) -> void:
@@ -195,12 +200,13 @@ static func _tower(out:Dictionary) -> void:
 	var bores := []
 	var ends := []
 	var internals := []
+	# PL Fig. 201, seven installed flange bolts. 6100298.
+	var screw:=Fastener.make(8,1.25,40,7.5,8)
 	for v in BOLTS:
-		bores.append(K.circle(3.6,v,16))
+		bores.append(K.circle(4.4,v,20))
 		var p := C+FLAT*Vector3(v.x,v.y,0)
-		plate.append(F.turn([[3.6,7],[9,7],[8,9],[3.6,9],[3.6,7]],p))
-		bolts.append(F.turn([[0,-12],[3,-12],[3,9],[6.5,9],[6.5,10],[0,10]],p))
-		bolts.append(F.turn([[0,10],[5.6,10],[5.6,14],[5,15],[0,15]],p,Basis.IDENTITY,6))
+		plate.append(F.turn([[4.4,7],[9,7],[8,9],[4.4,9],[4.4,7]],p))
+		bolts.append(Fastener.place(screw,p+Vector3.UP*9,Vector3.UP))
 	for p:Vector3 in [CROSSOVER,SELECTOR]:
 		bores.append(K.circle(7,Vector2(p.x-C.x,p.z-C.z)))
 		plate.append(F.turn([[7,7],[16,7],[14,12],[12,19],[12,22],[7,22],[7,7]],p))

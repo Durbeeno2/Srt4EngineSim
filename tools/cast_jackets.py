@@ -27,8 +27,8 @@ def join(a,b,k):
 for front in (True,False):
     # Keep the original sample phase on the jacket. Include the inboard
     # end of the transfer pocket and the outside of the inlet casting.
-    shape = (307,165,99 if front else 54)
-    origin = np.array([-221.6,-6.8,-152.45 if front else 68.7])
+    shape = (307,165,99 if front else 68)
+    origin = np.array([-221.6,-6.8,-152.45 if front else 48.4])
     X,Y,Z = np.ix_(*[origin[i]+np.arange(n,dtype='f')*pitch for i,n in enumerate(shape)])
     D = -Z if front else Z
     base = span(Y)
@@ -48,12 +48,10 @@ for front in (True,False):
         dx = abs(X-x+(1-fade)*(6 if x>0 else -6))
         rib = np.maximum(dx-width+0.23*(D-base-10),D-base-6-12*fade)
         join(metal,np.maximum(np.maximum(rib,base+2-D),10-Y),5)
-    # Machined plug counterbores and the surrounding drafted rims.
-    plugs = [(-118,142),(126,142)] if front else [(-143,148),(52,149),(155,137)]
-    for x,y in plugs:
-        r = np.hypot(X-x,Y-y)
-        join(metal,np.maximum(r-22.6+0.25*(D-100),abs(D-92.5)-8.0),6)
-        core[:] = np.minimum(core,np.maximum(r-18.05-np.maximum(D-98.7,0)*.65,87-D))
+    # Measured cup centres and face depths in the registered block.
+    # Keep the final machined counterbores in BlockHead so the ring
+    # thickness and shoulder are independent of the casting LOD.
+    plugs = [(-144.4,140,84.2),(144,140,83.8)] if front else [(-48,140,78),(144,140,74)]
     # The upper and lower halves of the side wall have different draft.
     # Shallow shelves frame the paired recessed areas by the centre web.
     for x in [-145,-48,48,145]:
@@ -66,7 +64,7 @@ for front in (True,False):
     if front:
         # Pump inlet, steering bracket, indicator stay, manifold support and
         # accessory lands. The 155 mm station receives the stamped retainer.
-        bosses = [(-183,199,103),(-159,79,span(79)+20),(-155,158,111),
+        bosses = [(-183,199,103),(-159,79,span(79)+20),(-108,149,111),
                   (-123,204,106),(-2,195,106),(0,96,105),(173,209,108),
                   (190,157,108),(-89,89,106),(179,42,119)]
         # PL 14-30/31 Figs 14,17,19. A through socket below the starter,
@@ -144,5 +142,18 @@ for front in (True,False):
         metal[:] = np.maximum(metal,np.minimum(-206.15-X, np.minimum(bowl-4,socket-26)))
     else:
         metal[:] = np.maximum(metal,base-D)
+    for x,y,seat in plugs:
+        r = np.hypot(X-x,Y-y)
+        # Blend the depressed shell into the existing webs. Retain a
+        # closed back behind the cups and a neck for the turned rings.
+        weight = smooth((r-23)/17)
+        depth = (seat-7)*(1-weight)+(base+11)*weight
+        pocket = np.maximum(D-depth,depth-11-D)
+        join(metal,np.maximum(pocket,r-39),2.3)
+        # Keep the adjacent upper accessory tap outside the cutting tool.
+        # A concentric 33 mm spotface would break through the boss wall.
+        clearance = np.hypot(X+108,Y-149)-11.9 if front and x<0 else 99
+        metal[:] = np.maximum(metal, np.minimum(D-depth,np.minimum(33-r,clearance)))
+        core[:] = np.minimum(core,np.maximum(r-16.1,seat-11-D))
     key = 'intake_wall' if front else 'exhaust_wall'
     write_mesh('export/'+key+'.raw',metal,core,np.maximum(metal,-core),origin,pitch,.78,.84)

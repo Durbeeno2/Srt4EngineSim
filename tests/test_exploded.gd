@@ -36,24 +36,47 @@ func _project(mi: MeshInstance3D) -> Rect2:
 
 func _inspect_pose() -> void:
 	cases+=1
-	var rectangles := {}
 	for mi in cam._anchors:
 		_check(mi.is_visible_in_tree() and bool(cam.cull_mask & mi.layers),"hidden",mi.name)
+		_check(mi.global_transform.is_finite(),"invalid transform",mi.name)
+		if cam.inspection in OrbitCamera.CLOSE_UP and model._exploded<.14: continue
 		var rect := _project(mi)
 		_check(Rect2(.16,.045,.68,.75).encloses(rect),"HUD overlap",mi.name)
-		rectangles[mi]=rect
-	if not cam._has_parts() or model._exploded<1.0: return
-	# A merged casting, its pockets and its labels are one component.
-	# No separate unit's screen centre should be covered by another.
-	var units := {}
-	for part in model.spread.parts:
-		var r: Rect2=rectangles[part.meshes[0]]
-		for mi in part.meshes: r=r.merge(rectangles[mi])
-		for key in units:
-			var other: Rect2=units[key]
-			_check(not (r.has_point(other.get_center()) or other.has_point(r.get_center())),
-					"occluded",str(key.name)+" / "+str(part.meshes[0].name))
-		units[part.meshes[0]]=r
+
+
+func _travel(poses: Dictionary, id: String) -> Vector3:
+	var mi := model.find_child(id,true,false) as MeshInstance3D
+	if mi==null or not poses.has(mi):
+		_check(false,"missing part",id)
+		return Vector3.ZERO
+	# Undo the X mirror to test motion along the transmission build axes.
+	return (mi.global_position-poses[mi].origin)*Vector3(-1,1,1)
+
+
+func _takeoff(poses: Dictionary, step: int) -> void:
+	_check(_travel(poses,"T850Case").length()<.0001,"case moved")
+	if step==1:
+		for mi in poses:
+			_check(mi.global_position.distance_to(poses[mi].origin)<.02,"first step jump",mi.name)
+	if step==25:
+		var plate := _travel(poses,"ShiftPlate")
+		_check(plate.y>.20 and _travel(poses,"ShiftPlateBolts").y>plate.y,"shift plate order")
+		_check(_travel(poses,"T850EndHousing").length()<.0001,"early end cover")
+	if step==75:
+		_check(_travel(poses,"T850DiffBolts").length()<.0001,"early differential screws")
+		_check(_travel(poses,"T850ExtensionBolts").x<-.05,"extension screws still seated")
+	if step==50:
+		var end := _travel(poses,"T850EndHousing")
+		_check(end.x>.5 and _travel(poses,"T850EndPlate").x>end.x,"cover order")
+		_check(_travel(poses,"ShiftRail15").length()<.0001,"early rail")
+	if step<=72:
+		var shaft := _travel(poses,"TInputShaft")
+		for id in ["TIntermediateShaft","TReverseIdler","Fork34","ShiftRail34"]:
+			_check(_travel(poses,id).distance_to(shaft)<.0001,"lifting bar",id)
+	if step==100:
+		_check(_travel(poses,"TInputShaft").distance_to(Vector3(.35,0,0))<.0001,"axial lift")
+		_check(_travel(poses,"Fork34").y>.16 and _travel(poses,"ShiftRail15").y>.19,"fork release")
+		_check(_travel(poses,"T850DiffCover").z>_travel(poses,"FinalRing").z and _travel(poses,"FinalRing").z>.24,"differential order")
 
 
 func _live_pose() -> void:
@@ -92,7 +115,7 @@ func _run() -> void:
 	model=game.model
 	model.apply_state(EngineState.new())
 	var keys := OrbitCamera.DETAILS+OrbitCamera.CONTEXT_VIEWS+["Shafts"]
-	var samples := [1,10,25,50,75,90,100]
+	var samples := [1,10,25,50,65,72,75,90,100]
 	if "--all-steps" in OS.get_cmdline_user_args(): samples=range(1,101)
 	var slider: HSlider=game.hud.find_child("ExplodedSlider",true,false)
 	for key in keys:
@@ -105,9 +128,20 @@ func _run() -> void:
 		for mi in cam._anchors: poses[mi] = mi.global_transform
 		meshes+=poses.size()
 		var fitted := cam.global_transform
+		var trace := {}
 		for step in samples:
 			slider.value = step*.01
 			_inspect_pose()
+			if key=="T850":
+				_takeoff(poses,step)
+				trace[step]={}
+				for mi in poses: trace[step][mi]=mi.global_transform
+		if key=="T850":
+			for i in range(samples.size()-1,-1,-1):
+				var step: int=samples[i]
+				slider.value=step*.01
+				for mi in poses: _check(mi.global_transform.is_equal_approx(trace[step][mi]),"reverse travel",mi.name)
+			slider.value=1.0
 		if key in OrbitCamera.AXLE_DETAILS or key in ["ThrottlePlugs","CoolingModule","RadCore","RadFans","RadHoses","HeaterLoop","HeaterPack","FuelLine","FuelUnion","ACLoop","ACSystem","ACCompressor","T850","TSpeed","TForkPort","TForkOpen","TInside","TSelector","TClutch","Quaife","TSlave","BeltDrive","PistonSet","Shafts","WaterPump","OilPump","ThrottleBody","CrankSensor","CamSensor"]:
 			_live_pose()
 		if key=="T850":

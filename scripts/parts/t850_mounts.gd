@@ -234,8 +234,10 @@ static func _left(out:Dictionary) -> void:
 		for z:float in [-42,42]:
 			bracket.append(F.plate(9,84,2,7,c+Vector3(side*27,2,z)))
 	bracket.append(_pad(c+Y*46,71,97,5,XZ,[Vector2(0,-28),Vector2(0,28)],5.4))
+	const Fastener = preload("res://scripts/parts/flange_bolt.gd")
+	var frame_screw:=Fastener.make(8,1.25,35,7.5,8)
 	for z:float in [-28,28]:
-		_bolt(bolts,c+Vector3(0,48.5,z),Y,23,5)
+		bolts.append(Fastener.place(frame_screw,c+Vector3(0,48.5,z),Y))
 	_bolt(bolts,c-X*36,-X,91,6)
 	_pack(out,"TransMountArm",plate,BLK,Y*78)
 	_pack(out,"TransMountFrame",bracket,BLK,Vector3(142,139,0))

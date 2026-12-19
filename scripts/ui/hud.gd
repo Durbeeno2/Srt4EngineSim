@@ -89,6 +89,7 @@ const ROUTE_NOTES := {
 	"Electrical":"The loom follows the modeled components. Select PDC open and tap a fuse to see its circuit.",
 	"OilPressureSwitch":"A low-pressure switch provides a warning signal rather than a continuous pressure reading.",
 	"KnockSensor":"The sensor detects block vibrations associated with knock.",
+	"PanBolts":"Tap a bolt to see its size. Rotate to the back for the drain plug.",
 	"UpstreamO2":"The upstream oxygen sensor samples exhaust before the catalyst for mixture feedback.",
 	"DownstreamO2":"The downstream sensor monitors oxygen after the catalyst.",
 	"CoolingModule":"Coolant enters the top tank, flows down through the radiator and returns to the pump through the lower hose.",
@@ -110,7 +111,7 @@ const ROUTE_NOTES := {
 	"PSCooler":"The cooler sits on two crossmember pads. The short hose connects the rack outlet to the cooler.",
 	"HotMounts":"The studs capture both steering clamps. Two M8 nuts secure the lower charge pipe beneath them.",
 	"TExterior":"The short slave line rises to the quick connector. The master side is hidden here. Choose Hydraulics for both halves.",
-	"TTop":"End housing and stamped cover. Operate the clutch and shift to watch the weighted selector and shorter crossover.",
+	"TTop":"Tap a bolt for size and torque where known. Shift to watch the selector and crossover move.",
 	"TCase":"Use Exploded view to lift the shift cover and separate the end housing from the stamped cover.",
 	"Starter":"Three bolts attach the starter to the T850. The pinion is shown retracted.",
 	"StarterFit":"Starter nose through the upper shield. The cast collar closes the lower edge of the bellhousing.",
@@ -159,6 +160,15 @@ var fuel_gauge: Control
 var _left_panel: PanelContainer
 var _right_panel: PanelContainer
 var _controls_scroll: ScrollContainer
+var _pages := {}
+var _tabs := {}
+var _view_controls := VBoxContainer.new()
+var _systems := GridContainer.new()
+var _detail_grids := {}
+var _back_button: Button
+var _view_status: Label
+var _explode_title: Label
+var _active_page := "Run"
 var _scroll_finger := -1
 var _scroll_origin := Vector2.ZERO
 var _scroll_initial := 0
@@ -254,8 +264,8 @@ func set_model(m: Node) -> void:
 
 
 const TEMPORARY_DETAILS := ["BeltDrive","ThrottleBody","ThrottlePlugs"]+OrbitCamera.AXLE_DETAILS+OrbitCamera.LINE_DETAILS+OrbitCamera.CLIMATE_DETAILS+OrbitCamera.STEERING_DETAILS+OrbitCamera.MOUNT_DETAILS+OrbitCamera.TRANS_DETAILS+OrbitCamera.WATER_DETAILS+OrbitCamera.AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCap","PowerSteeringCap","DipstickHandle","DipstickTube",
-	"DipstickRange","CoverPCV","OilCoolerCore","OilFilter"]
-const INSPECT_SECONDARY := {"TIPSensor":&"wiring","FrontDrive":&"transmission","ThrottlePlugs":&"wiring","ThrottleBody":&"wiring","RadHoses":&"head","HeaterLoop":&"block","FuelLine":&"intake","FuelUnion":&"intake",
+	"DipstickRange","CoverPCV","OilCoolerCore","OilFilter","PanBolts"]
+const INSPECT_SECONDARY := {"Recovery":&"head","TIPSensor":&"wiring","FrontDrive":&"transmission","ThrottlePlugs":&"wiring","ThrottleBody":&"wiring","RadHoses":&"head","HeaterLoop":&"block","FuelLine":&"intake","FuelUnion":&"intake",
 	"ACLoop":&"ac_compressor","ACSystem":&"ac_compressor","ACDrier":&"ac_lines","BeltDrive":&"ac_compressor",
 	"HotMounts":&"belt","TBare":&"trans_mount","PCVHose":&"covers","ChargeInsert":&"solenoids","PurgeTee":&"intake","PistonSet":&"block","CrankSensor":&"rotating","CamSensor":&"cams"}
 const INSPECT_GROUP := {
@@ -285,7 +295,7 @@ const INSPECT_GROUP := {
 	"DipstickHandle":&"block","DipstickTube":&"block","DipstickRange":&"block",
 	"OilCoolerCore":&"block","OilFilter":&"block",
 	"CrankSensor":&"block","CamSensor":&"head",
-	"Shafts": &"block", "OilPan": &"block", "OilCooler": &"block",
+	"Shafts": &"block", "OilPan": &"block", "PanBolts": &"block", "OilCooler": &"block",
 	"GeneratorBracket": &"belt", "Intercooler": &"intercooler",
 	"IntakeManifold": &"intake", "ExhaustManifold": &"exhaust",
 	"ThrottleBody": &"intake", "MAPSensor": &"intake", "FuelRail": &"intake", "BeltDrive": &"belt", "PistonSet": &"rotating"}
@@ -312,6 +322,7 @@ func _inspection_changed(part: String) -> void:
 	_legend.visible = _stroke_btn.button_pressed and not isolated
 	if part == "":
 		_pan_button.set_pressed_no_signal(false)
+	_view_status.text = "VIEWING  •  " + _camera_buttons[part].text if part in _camera_buttons else "CHOOSE A SYSTEM"
 	for key in _camera_buttons:
 		_camera_buttons[key].set_pressed_no_signal(key == part)
 
@@ -531,7 +542,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed and _scroll_finger == -1 and _controls_scroll.is_visible_in_tree():
-			if _controls_scroll.get_global_rect().has_point(event.position) and not _throttle_slider.get_global_rect().has_point(event.position) and not _drive.pedal.get_global_rect().has_point(event.position):
+			if _controls_scroll.get_global_rect().has_point(event.position) and not _touching_pedal(event.position):
 				_scroll_finger = event.index
 				_scroll_origin = event.position
 				_scroll_initial = _controls_scroll.scroll_vertical
@@ -552,6 +563,127 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+const INSPECTIONS := {
+	"Engine": [
+		["PistonSet","Piston + rod"],["Shafts","Shafts only"],["BeltDrive","Pulleys"],
+		["OilCap","Oil cap"],["CoverPCV","PCV valve"],["GeneratorBracket","Alt. mount"],
+		["Alternator","Alternator"],["Starter","Starter only"],["StarterFit","Starter fit"],
+		["FlywheelCover","Flywheel cover"],["EngineMounts","Engine mount"],["TransMounts","Trans mount"],
+		["UpperStrut","Upper strut"],["LowerStrut","Lower strut"]],
+	"Intake & fuel": [
+		["IntakeManifold","Intake manifold"],["ThrottleBody","Throttle body"],["ThrottlePlugs","Throttle plugs"],
+		["MAPSensor","MAP sensor"],["FuelRail","Injectors"],["FuelLine","Fuel line"],
+		["FuelUnion","Rail fitting"],["Airbox","Airbox"],["Intercooler","Intercooler"],
+		["ExhaustManifold","Exh. manifold"]],
+	"Boost & vacuum": [
+		["TIPSensor","TIP sensor"],["ChargeInsert","IAT / TIP"],["Solenoids","Solenoids"],
+		["VacuumLines","Vacuum lines"],["PCVHose","PCV hose"],["PurgeTee","Purge tee"],
+		["PurgeValve","Purge valve"],["HotMounts","Pipe mounts"]],
+	"Lubrication": [
+		["OilPump","Oil pump"],["OilRotors","Oil rotors"],["OilRelief","Relief valve"],
+		["OilChamber","Rotor seat"],["OilPan","Oil pan"],["PanBolts","Pan bolts"],["OilCooler","Filter stack"],
+		["OilCoolerCore","Oil cooler"],["OilFilter","Oil filter"],["DipstickHandle","Dipstick"],
+		["DipstickTube","Guide tube"],["DipstickRange","MIN / MAX"]],
+	"Cooling": [
+		["CoolingModule","Rad assembly"],["RadCore","Radiator"],["RadFans","Rad fans"],
+		["RadHoses","Rad hoses"],["Recovery","Coolant bottle"],["WaterPump","Water pump"],
+		["WaterImpeller","Impeller"],["WaterSpindle","Pump shaft"],["WaterFlange","Pump seal"],
+		["HeaterLoop","Heater hoses"],["HeaterPack","Heater core"]],
+	"A/C & steering": [
+		["ACSystem","A/C system"],["ACCompressor","A/C clutch"],["ACLines","Lines only"],
+		["ACLoop","Lines + comp."],["ACDrier","A/C drier"],["ACFront","Condenser"],
+		["ACRear","Evap + TXV"],["PSPump","P/S pump"],["PSLines","P/S lines"],
+		["PSCooler","P/S cooler"],["PowerSteeringCap","Steering cap"]],
+	"Sensors": [
+		["CrankSensor","Crank sensor"],["CamSensor","Cam sensor"],["UpstreamO2","O₂ upstream"],
+		["DownstreamO2","O₂ downstream"],["KnockSensor","Knock sensor"],["OilPressureSwitch","Oil switch"]],
+	"Electrical": [
+		["Electrical","Electrical"],["Controller","PCM"],["PCMFace","PCM face"],
+		["BatteryPack","Battery"],["PowerCenter","PDC"],["OpenPDC","PDC open"],
+		["EngineLoom","Engine loom"],["TransLoom","Trans loom"],["MainCables","Power feeds"]],
+	"T850 case": [
+		["T850","T850"],["TInside","T850 open"],["TExterior","Slave side"],
+		["TTop","End case"],["TBare","Case face"],["TEnd","End cover off"],
+		["TBell","Bellhousing"],["TCase","Housing"],["TFill","Fill plug"],
+		["TDrain","Drain socket"],["TSpeed","Speed sensor"],["TBackUp","Reverse light"]],
+	"Gears & LSD": [
+		["TPair","Shaft pair"],["TInputView","Input shaft"],["GearTrain","Gear train"],
+		["TSelector","Engagement"],["Synchros","Synchros"],["TReverseView","Reverse"],
+		["Quaife","Quaife LSD"],["QuaifeCore","LSD internals"],["ShiftTower","Shift plate"],
+		["ShiftForks","Shift forks"]],
+	"Clutch": [
+		["TClutch","Clutch"],["TRelease","Fork / pivot"],["THydraulics","Hydraulics"],
+		["TSlave","Slave"],["TForkPort","Fork plug"],["TForkOpen","Fork window"]],
+	"Axles & CV": [
+		["FrontDrive","Front drive"],["IntermediateDrive","Intermediate"],["LeftAxleView","Left axle"],
+		["RightAxleView","Right axle"],["InnerCV","Inner CV"],["OuterCV","Outer CV"],
+		["TripodOpen","Tripod open"],["RzeppaOpen","Rzeppa open"],["CarrierView","Carrier bearing"]],
+}
+
+
+func _touching_pedal(point: Vector2) -> bool:
+	return _active_page == "Run" and (_throttle_slider.get_global_rect().has_point(point)
+		or _drive.pedal.get_global_rect().has_point(point))
+
+
+func _switch_page(title: String) -> void:
+	if _active_page == "Run" and _rev_btn.button_pressed:
+		_on_rev_up()
+	_active_page = title
+	for key in _pages:
+		_pages[key].visible = key == title
+		_tabs[key].set_pressed_no_signal(key == title)
+	_view_controls.visible = title in ["Inspect", "Parts"]
+	_controls_scroll.scroll_vertical = 0
+
+
+func _choose_system(title: String) -> void:
+	_systems.visible = title.is_empty()
+	_back_button.visible = not title.is_empty()
+	_back_button.text = "<  Systems    /    " + title
+	for key in _detail_grids:
+		_detail_grids[key].visible = key == title
+	_controls_scroll.scroll_vertical = 0
+
+
+func _compact_button(id: String, title: String) -> Button:
+	var b := Button.new()
+	b.name = id
+	b.text = title
+	_style_button(b,true)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 58
+	b.add_theme_font_size_override("font_size",17)
+	return b
+
+
+func _build_inspection_picker(page: VBoxContainer) -> void:
+	_view_status = _label("CHOOSE A SYSTEM",ACCENT,16)
+	page.add_child(_view_status)
+	_back_button = _compact_button("AllSystems","")
+	_back_button.pressed.connect(_choose_system.bind(""))
+	_back_button.add_theme_color_override("font_color",ACCENT)
+	page.add_child(_back_button)
+	_systems.columns = 2
+	page.add_child(_systems)
+	for title in INSPECTIONS:
+		var system := _compact_button("System"+str(_systems.get_child_count()),title)
+		system.pressed.connect(_choose_system.bind(title))
+		system.custom_minimum_size.y = 69
+		_systems.add_child(system)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		_detail_grids[title] = grid
+		page.add_child(grid)
+		for item in INSPECTIONS[title]:
+			var button := _compact_button("Inspect"+item[0],item[1])
+			button.toggle_mode = true
+			button.pressed.connect(_inspect.bind(item[0]))
+			_camera_buttons[item[0]] = button
+			grid.add_child(button)
+	_choose_system("")
+
+
 func _build_right_panel() -> void:
 	var scroll := ScrollContainer.new()
 	_controls_scroll = scroll
@@ -560,13 +692,38 @@ func _build_right_panel() -> void:
 	scroll.scroll_started.connect(func():
 		if _rev_btn.button_pressed: _on_rev_up())
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_right_panel.add_child(scroll)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(v)
+	var stack := VBoxContainer.new()
+	_right_panel.add_child(stack)
+	var nav := HBoxContainer.new()
+	nav.add_theme_constant_override("separation",3)
+	stack.add_child(nav)
+	stack.add_child(_view_controls)
+	stack.add_child(scroll)
+	scroll.follow_focus = true
+	var pages := VBoxContainer.new()
+	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(pages)
+	for title in ["Run", "Parts", "Inspect", "Tools"]:
+		var tab := _compact_button("Tab"+title,title)
+		tab.toggle_mode = true
+		var active := StyleBoxFlat.new()
+		active.bg_color = Color("#ff9c45")
+		active.set_corner_radius_all(8)
+		tab.add_theme_stylebox_override("pressed",active)
+		tab.add_theme_stylebox_override("hover_pressed",active)
+		tab.add_theme_color_override("font_pressed_color",Color("#191e26"))
+		tab.add_theme_color_override("font_hover_pressed_color",Color("#191e26"))
+		tab.pressed.connect(_switch_page.bind(title))
+		_tabs[title] = tab
+		nav.add_child(tab)
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation",6)
+		page.name = title+"Page"
+		pages.add_child(page)
+		_pages[title] = page
+	var v: VBoxContainer = _pages["Run"]
 
-	v.add_child(_h_sect("ENGINE"))
+	v.add_theme_constant_override("separation",3)
 	_start_btn = Button.new()
 	_start_btn.name = "StartStop"
 	_start_btn.text = "RUNNING"
@@ -579,7 +736,7 @@ func _build_right_panel() -> void:
 	# throttle: vertical slider + hold-to-rev button
 	var thr_row := HBoxContainer.new()
 	thr_row.add_theme_constant_override("separation", 8)
-	thr_row.custom_minimum_size = Vector2(0, 112)
+	thr_row.custom_minimum_size = Vector2(0, 88)
 	var thr_col := VBoxContainer.new()
 	thr_col.add_theme_constant_override("separation", 2)
 	thr_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -602,7 +759,7 @@ func _build_right_panel() -> void:
 	_rev_btn.name = "HoldToRev"
 	_rev_btn.text = "HOLD\nTO REV"
 	_style_button(_rev_btn)
-	_rev_btn.custom_minimum_size = Vector2(0, 92)
+	_rev_btn.custom_minimum_size = Vector2(0, 86)
 	_rev_btn.button_down.connect(_on_rev_down)
 	_rev_btn.button_up.connect(_on_rev_up)
 	rev_col.add_child(_rev_btn)
@@ -611,7 +768,7 @@ func _build_right_panel() -> void:
 	_drive.setup(self)
 	v.add_child(_drive)
 
-	v.add_child(_h_sect("SPEED"))
+	v.add_child(_h_sect("PLAYBACK SPEED"))
 	var slow_row := HBoxContainer.new()
 	slow_row.add_theme_constant_override("separation", 4)
 	for f in [1.0, 0.25, 0.1, 0.02]:
@@ -659,6 +816,8 @@ func _build_right_panel() -> void:
 	step_row.add_child(_pause_btn)
 	v.add_child(step_row)
 
+	v = _pages["Tools"]
+	v.add_child(_h_sect("ENGINE VIEW"))
 	var xr_row := HBoxContainer.new()
 	xr_row.add_theme_constant_override("separation", 4)
 	_xray_btn = Button.new()
@@ -720,7 +879,28 @@ func _build_right_panel() -> void:
 			mode.add_theme_color_override(state,_guide.COLORS[key])
 		mode.toggled.connect(_guide.toggle.bind(key))
 		modes.add_child(mode)
-	v.add_child(_h_sect("VIEW GROUPS"))
+	v = _pages["Parts"]
+	v.add_child(_h_sect("VISIBLE PARTS  •  TAP TO TOGGLE"))
+	var filters := HBoxContainer.new()
+	v.add_child(filters)
+	var grids := {}
+	var tabs := {}
+	for title in ["Engine", "Vehicle"]:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.visible = title == "Engine"
+		grids[title] = grid
+		v.add_child(grid)
+		var tab := _compact_button("Parts"+title,title)
+		tab.toggle_mode = true
+		tab.button_pressed = grid.visible
+		tabs[title] = tab
+		tab.pressed.connect(func():
+			for key in grids:
+				grids[key].visible = key == title
+				tabs[key].set_pressed_no_signal(key == title)
+			_controls_scroll.scroll_vertical = 0)
+		filters.add_child(tab)
 	for g in GROUPS:
 		var b := Button.new()
 		b.name = "Toggle" + String(g).capitalize()
@@ -732,9 +912,18 @@ func _build_right_panel() -> void:
 		b.button_pressed = not GROUPS_OFF.has(g)
 		b.pressed.connect(_on_group_toggle.bind(g))
 		_group_buttons[g] = b
-		v.add_child(b)
+		b.custom_minimum_size.y = 54
+		b.add_theme_font_size_override("font_size",17)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.text = {&"ac_cores":"Cores & drier", &"ac_compressor":"Compressor",
+			&"heater":"Heater loop", &"radiator":"Radiator", &"wiring":"PCM & wiring",
+			&"engine_mount":"Engine mount", &"trans_mount":"Trans mount"}.get(g,b.text)
+		var engine_group: bool = g in [&"block",&"head",&"covers",&"cams",&"valvetrain",&"rotating",
+			&"belt",&"intake",&"exhaust",&"turbo",&"intercooler",&"airbox",&"solenoids",&"fuel_line"]
+		grids["Engine" if engine_group else "Vehicle"].add_child(b)
 
-	v.add_child(_h_sect("EXPLODED VIEW"))
+	_explode_title = _h_sect("EXPLODED VIEW    0%")
+	_view_controls.add_child(_explode_title)
 	_explode_slider = HSlider.new()
 	_explode_slider.name = "ExplodedSlider"
 	_explode_slider.min_value = 0.0
@@ -743,91 +932,26 @@ func _build_right_panel() -> void:
 	_explode_slider.custom_minimum_size = Vector2(0, BTN_MIN_Y)
 	_explode_slider.value_changed.connect(func(t: float) -> void:
 		if model != null:
-			model.set_exploded(t))
-	v.add_child(_explode_slider)
-	v.add_child(_h_sect("INSPECT"))
+			model.set_exploded(t)
+		_explode_title.text = "EXPLODED VIEW    %d%%" % roundi(t*100))
+	_view_controls.add_child(_explode_slider)
+	var camera_row := HBoxContainer.new()
+	_view_controls.add_child(camera_row)
 	_pan_button = Button.new()
 	_pan_button.name = "PanMode"
-	_pan_button.text = "Pan with one finger"
+	_pan_button.text = "Pan mode"
+	_pan_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pan_button.toggle_mode = true
 	_style_button(_pan_button,true)
 	_pan_button.toggled.connect(func(on: bool) -> void:
 		var cam := get_node_or_null("../Camera3D") as OrbitCamera
 		if cam: cam.pan_mode = on)
-	v.add_child(_pan_button)
-	for pair in [[["Shafts","Shafts only"],["","Reset view"]],
-			[["T850","T850"],["TInside","T850 open"]],
-			[["TExterior","Slave side"],["TTop","End case"]],
-			[["TBare","Case face"],["TEnd","End cover off"]],
-			[["TPair","Shaft pair"],["TInputView","Input shaft"]],
-			[["TBell","Bellhousing"],["TSelector","Engagement"]],
-			[["TCase","Housing"],["GearTrain","Gear train"]],
-			[["Synchros","Synchros"],["TReverseView","Reverse"]],
-			[["Quaife","Quaife LSD"],["QuaifeCore","LSD internals"]],
-			[["FrontDrive","Front drive"],["IntermediateDrive","Intermediate"]],
-			[["LeftAxleView","Left axle"],["RightAxleView","Right axle"]],
-			[["InnerCV","Inner CV"],["OuterCV","Outer CV"]],
-			[["TripodOpen","Tripod open"],["RzeppaOpen","Rzeppa open"]],
-			[["CarrierView","Carrier bearing"],["ThrottlePlugs","Throttle plugs"]],
-			[["ShiftTower","Shift plate"],["ShiftForks","Shift forks"]],
-			[["TClutch","Clutch"],["TRelease","Fork / pivot"]],
-			[["THydraulics","Hydraulics"],["TSlave","Slave"]],
-			[["TForkPort","Fork plug"],["TForkOpen","Fork window"]],
-			[["TFill","Fill plug"],["TDrain","Drain socket"]],
-			[["TSpeed","Speed sensor"],["TBackUp","Reverse light"]],
-			[["EngineMounts","Engine mount"],["TransMounts","Trans mount"]],
-			[["UpperStrut","Upper strut"],["LowerStrut","Lower strut"]],
-			[["OilPump","Oil pump"],["WaterPump","Water pump"]],
-			[["OilRotors","Oil rotors"],["WaterImpeller","Impeller"]],
-			[["OilRelief","Relief valve"],["WaterSpindle","Pump shaft"]],
-			[["OilChamber","Rotor seat"],["WaterFlange","Pump seal"]],
-			[["OilPan","Oil pan"],["OilCooler","Filter stack"]],
-			[["OilCoolerCore","Oil cooler"],["OilFilter","Oil filter"]],
-			[["DipstickHandle","Dipstick"],["DipstickTube","Guide tube"]],
-			[["DipstickRange","MIN / MAX"],["CoverPCV","PCV valve"]],
-			[["Alternator","Alternator"],["ACCompressor","A/C clutch"]],
-			[["ACLines","Lines only"],["ACLoop","Lines + comp."]],
-			[["ACSystem","A/C system"],["ACDrier","A/C drier"]],
-			[["ACFront","Condenser"],["ACRear","Evap + TXV"]],
-			[["UpstreamO2","O₂ upstream"],["DownstreamO2","O₂ downstream"]],
-			[["KnockSensor","Knock sensor"],["OilPressureSwitch","Oil switch"]],
-			[["Recovery","Coolant bottle"],["Controller","PCM"]],
-			[["PCMFace","PCM face"],["BatteryPack","Battery"]],
-			[["PowerCenter","PDC"],["OpenPDC","PDC open"]],
-			[["EngineLoom","Engine loom"],["TransLoom","Trans loom"]],
-			[["MainCables","Power feeds"],["Electrical","Electrical"]],
-			[["CoolingModule","Rad assembly"],["RadCore","Radiator"]],
-			[["RadFans","Rad fans"],["RadHoses","Rad hoses"]],
-			[["HeaterLoop","Heater hoses"],["HeaterPack","Heater core"]],
-			[["FuelLine","Fuel line"],["FuelUnion","Rail fitting"]],
-			[["GeneratorBracket","Alt. mount"],["Intercooler","Intercooler"]],
-			[["PistonSet","Piston + rod"],["BeltDrive","Pulleys"]],
-			[["FuelRail","Injectors"],["MAPSensor","MAP sensor"]],
-			[["Airbox","Airbox"],["Solenoids","Solenoids"]],
-			[["TIPSensor","TIP sensor"],["VacuumLines","Vacuum lines"]],
-			[["PCVHose","PCV hose"],["ChargeInsert","IAT / TIP"]],
-			[["PurgeTee","Purge tee"],["PurgeValve","Purge valve"]],
-			[["CrankSensor","Crank sensor"],["CamSensor","Cam sensor"]],
-			[["Starter","Starter only"],["StarterFit","Starter fit"]],
-			[["FlywheelCover","Flywheel cover"],["ThrottleBody","Throttle body"]],
-			[["OilCap","Oil cap"],["PowerSteeringCap","Steering cap"]],
-			[["IntakeManifold","Intake manifold"],["ExhaustManifold","Exh. manifold"]],
-			[["PSPump","P/S pump"],["PSLines","P/S lines"]],
-			[["PSCooler","P/S cooler"],["HotMounts","Pipe mounts"]]]:
-		var row := HBoxContainer.new()
-		for item in pair:
-			var button := Button.new()
-			button.name = "Inspect"+item[0] if item[0] else "ResetView"
-			button.text = item[1]
-			_style_button(button,true)
-			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			button.toggle_mode = not item[0].is_empty()
-			button.pressed.connect(_inspect.bind(item[0]))
-			if button.toggle_mode:
-				_camera_buttons[item[0]] = button
-			row.add_child(button)
-		v.add_child(row)
-
+	camera_row.add_child(_pan_button)
+	var reset := _compact_button("ResetView","Reset view")
+	reset.pressed.connect(_inspect.bind(""))
+	camera_row.add_child(reset)
+	_build_inspection_picker(_pages["Inspect"])
+	v = _pages["Tools"]
 	v.add_child(_h_sect("CYLINDER FOCUS"))
 	var focus_row := HBoxContainer.new()
 	focus_row.add_theme_constant_override("separation", 4)
@@ -872,6 +996,13 @@ func _build_right_panel() -> void:
 	graphics.name = "GraphicsOptions"
 	add_child(graphics)
 	graphics.build(self,v,scale_btn)
+	# Keep the gate, pedal and playback controls together on a 1080-unit
+	# landscape canvas. Taller graphics panels may still scroll.
+	for page in ["Run","Tools"]:
+		for b in _pages[page].find_children("*","Button",true,false):
+			if b != _rev_btn:
+				b.custom_minimum_size.y = 48 if page == "Run" else 52
+	_switch_page("Run")
 
 
 # ------------------------------------------------------------------ gauges
@@ -931,12 +1062,18 @@ func _update_layout() -> void:
 	_left_tab.visible = true
 	_right_tab.visible = true
 	_left_tab.position = Vector2(10, 8)
-	_right_tab.position = Vector2(vp.x - _right_tab.size.x - 10, 8)
 	_left_panel.visible = not _left_collapsed
 	_right_panel.visible = not _right_collapsed
 	var panel_height := vp.y - ROW_H - BTN_MIN_Y - 26
 	_left_panel.position = Vector2(10, BTN_MIN_Y + 14)
-	_right_panel.position = Vector2(vp.x - PANEL_W - 10, BTN_MIN_Y + 14)
+	var right_margin := 10.0
+	if OS.get_name() == "Android":
+		var area := DisplayServer.get_display_safe_area()
+		var window := DisplayServer.window_get_size()
+		if area.has_area() and window.x > 0:
+			right_margin += maxf(0,window.x-area.end.x)*vp.x/window.x
+	_right_tab.position = Vector2(vp.x - _right_tab.size.x - right_margin, 8)
+	_right_panel.position = Vector2(vp.x - PANEL_W - right_margin, BTN_MIN_Y + 14)
 	_left_panel.size = Vector2(PANEL_W, panel_height)
 	_right_panel.size = Vector2(PANEL_W, panel_height)
 	# Four factory dial positions and a physically separate boost pod.

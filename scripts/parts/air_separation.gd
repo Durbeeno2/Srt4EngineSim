@@ -58,7 +58,7 @@ static func wiring_offset(id:StringName,t:float) -> Vector3:
 		&"BatteryFeeds",&"BatteryGroundAndGenerator",&"BatteryCableEyes":
 			# Pull the disconnected leads outboard of the duct while the
 			# battery itself rises above the transmission mount.
-			return Vector3(.045*smoothstep(0,.025,t)*(1.0-smoothstep(.045,.08,t)),
+			return Vector3(.045*smoothstep(.016,.035,t)*(1.0-smoothstep(.045,.08,t)),
 				-.060*smoothstep(0,.028,t)*(1.0-smoothstep(.35,.6,t)),0)
 	return Vector3.ZERO
 

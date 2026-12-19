@@ -4,6 +4,9 @@ class_name OrbitCamera
 extends Camera3D
 
 signal part_tapped(at: Vector2)
+# The guide may resolve a small fastener more precisely than its
+# projected bounding box. Use that same mesh for exploded-view zoom.
+var tapped_mesh: MeshInstance3D
 
 const TARGET := Vector3(0, 0.2, 0)
 const DIST_MIN := 0.07
@@ -33,16 +36,16 @@ const CLIMATE_DETAILS := ["ACLines","ACLoop","ACSystem","ACDrier","ACFront","ACR
 const SERVICE_PARTS := {
 	"UpstreamO2":["UpstreamO2"], "DownstreamO2":["DownstreamO2"],
 	"KnockSensor":["KnockSensor"], "OilPressureSwitch":["OilPressureSwitch"],
-	"Recovery":["recovery"], "Controller":["PCM"], "PowerCenter":["PowerDistributionCenter"],
+	"Recovery":["recovery","ThermostatNeck","RadiatorCap","RadiatorCapLever","RadiatorCapSeals","RadiatorCapFace","RadiatorCapBlue","RadiatorCapWarning","RadiatorCapEmboss"], "Controller":["PCM"], "PowerCenter":["PowerDistributionCenter"],
 	"OpenPDC":["PowerDistributionCenter"], "PCMFace":["PCM"],
-	"BatteryPack":["Battery"], "EngineLoom":["EngineHarness","TIPLeads","InjectorLeads","OxygenLeads","ThrottleTPSPlug","ThrottleIACPlug","ThrottleBranch"], "TransLoom":["TransmissionHarness"],
+	"BatteryPack":["Battery"], "EngineLoom":["EngineHarness","CoolantSensorLead","CoolantSensorWrap","TIPLeads","InjectorLeads","OxygenLeads","ThrottleTPSPlug","ThrottleIACPlug","ThrottleBranch"], "TransLoom":["TransmissionHarness"],
 	"MainCables":["BatteryFeeds","BatteryGroundAndGenerator","BatteryCableEyes"],
 	"Electrical":["wiring"]
 }
 const LINE_DETAILS := ["UpstreamO2","DownstreamO2","KnockSensor","OilPressureSwitch","Recovery","Controller","PCMFace","PowerCenter","OpenPDC","BatteryPack","EngineLoom","TransLoom","MainCables","Electrical","CoolingModule","RadCore","RadFans","RadHoses","HeaterLoop","HeaterPack","FuelLine","FuelUnion"]
 const DETAILS := AXLE_DETAILS+LINE_DETAILS+CLIMATE_DETAILS+STEERING_DETAILS+MOUNT_DETAILS+TRANS_DETAILS+WATER_DETAILS+AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCoolerCore","OilFilter","DipstickHandle","DipstickTube","DipstickRange","CoverPCV",
 	"OilCap","PowerSteeringCap","FuelRail","MAPSensor","PistonSet","BeltDrive","CrankSensor","CamSensor","ThrottleBody","ThrottlePlugs",
-	"IntakeManifold","ExhaustManifold"]
+	"IntakeManifold","ExhaustManifold","PanBolts"]
 var _water_model: EngineModel
 var _moving_group: Node3D
 
@@ -68,6 +71,8 @@ var _full_meshes: Array[Node]
 var _full_distance := DIST_START
 var _full_centre := TARGET
 var _view_box := AABB()
+var _rest_distance := 0.0
+var _rest_center := Vector3.ZERO
 var _bias := Vector3.ZERO
 var pan_mode := false
 const DOUBLE_TAP_S := 0.3
@@ -81,6 +86,7 @@ var _target := TARGET
 var _touches := {}                # touch index -> last position (Vector2)
 var _last_tap_us := -1000000
 var _last_tap_pos := Vector2.ZERO
+var _pan_return_fov := 0.0
 
 
 func _ready() -> void:
@@ -92,6 +98,9 @@ func _ready() -> void:
 
 
 func _clear_anchors() -> void:
+	if _pan_return_fov>0:
+		fov = _pan_return_fov
+		_pan_return_fov = 0.0
 	_detail_zoom = false
 	_tap_origin = Vector2.INF
 	spread_hint.emit("")
@@ -311,9 +320,20 @@ func inspect(model: EngineModel, part: String) -> void:
 			names = ["OilCooler","OilFilterAdapter","OilFilter","OilCoolerBolt","OilCoolerSeal"]
 			yaw_deg = 24
 			pitch_deg = -14
-		"OilPan":
-			yaw_deg = 14
-			pitch_deg = -37
+		"OilPan","PanBolts":
+			names = ["OilPan","OilPanGasket","OilDrainPlug","OilDrainSeal"]
+			for bolt in model.find_children("OilPanBolt*","MeshInstance3D",true,false):
+				_anchors.append(bolt)
+			# The underside makes the flange bolt heads accessible even
+			# with the adjacent transmission and filter group installed.
+			yaw_deg = 0 if part=="PanBolts" else 14
+			pitch_deg = -87 if part=="PanBolts" else -37
+			if part=="PanBolts":
+				# A long lens keeps the deep sump from hiding the end bolts.
+				_pan_return_fov = fov
+				# Narrower screens need more perspective to see through the
+				# collar ear openings at the two flywheel bolt positions.
+				fov = 8.0 * clampf(1.85 / get_viewport().get_visible_rect().size.aspect(), 1.0, 2.0)
 		"GeneratorBracket":
 			yaw_deg = 24
 			pitch_deg = -27
@@ -412,6 +432,7 @@ func inspect(model: EngineModel, part: String) -> void:
 	if part in TRANS_DETAILS:
 		yaw_deg = -134 if part in ["T850","TCase","ShiftTower","TSlave"] else -155
 		pitch_deg = 24
+		if part=="T850": yaw_deg=-36
 		if part == "TReverseView": yaw_deg = -103
 
 		if part=="Starter":
@@ -472,7 +493,7 @@ func inspect(model: EngineModel, part: String) -> void:
 		for piece in model.get_node("Factory/transmission").get_children():
 			var section: String = piece.get_meta("section")
 			var id := String(piece.name)
-			var fork := id.begins_with("Fork") or id.begins_with("Shoes") or id.begins_with("Needles") or id in ["RailClips","ShiftRails"]
+			var fork := id.begins_with("Fork") or id.begins_with("Shoes") or id.begins_with("Needles") or id.begins_with("RailClip") or id.begins_with("ShiftRail")
 			var clutch := id.begins_with("ClutchCover") or id.begins_with("ClutchDisc")
 			var release := id.begins_with("ClutchRelease")
 			match part:
@@ -491,21 +512,21 @@ func inspect(model: EngineModel, part: String) -> void:
 				"TDrain":
 					if id not in ["T850DrainPlug","T850DrainSealant","T850Case","T850DiffCradle","T850DiffCover","T850DiffBolts"]: continue
 				"TSpeed":
-					if not id.begins_with("T850VSS") and id not in ["T850Bellhousing","T850Extension","T850AxleSeals","T850DiffCradle","T850DiffCover","T850DiffBolts","SpeedDrive"]: continue
+					if not id.begins_with("T850VSS") and id not in ["T850Bellhousing","T850Extension","T850ExtensionSeal","T850CradleSeal","T850DiffCradle","T850DiffCover","T850DiffBolts","SpeedDrive"]: continue
 				"TInside": if section not in ["gears","shift","quaife"] or id.begins_with("ShiftCable"): continue
 				"TCase","TExterior","TTop":
-					# External takeoff views include the six-bolt tower, with
+					# External takeoff views include the seven-bolt tower, with
 					# the chassis cables and master side disconnected.
 					var tower := section=="shift" and not fork and not id.begins_with("ShiftCable") and not id.begins_with("ShiftLinks")
 					var slave := id.begins_with("ClutchSlave") or id in ["ClutchHydraulicLine","ClutchHydraulicCoupling","ClutchHydraulicClip"]
 					if id=="T850BellFasteners": continue
 					if section!="case" and not tower and not (part=="TExterior" and slave): continue
 				"TBell":
-					if not release and not id.begins_with("T850VSS") and not (id.begins_with("T850Bell") and id!="T850BellFasteners") and id not in ["T850DiffCradle","T850Extension","T850AxleSeals","ClutchSlavePushrod","ClutchSlaveBoot"]: continue
+					if not release and not id.begins_with("T850VSS") and not (id.begins_with("T850Bell") and id!="T850BellFasteners") and id not in ["T850DiffCradle","T850Extension","T850ExtensionSeal","T850CradleSeal","ClutchSlavePushrod","ClutchSlaveBoot"]: continue
 				"TBare":
 					if id=="T850BellFasteners" or (section not in ["case","shift"] and id!="TInputShaft"): continue
 				"TEnd":
-					if section!="gears" and not fork and id not in ["T850Case","T850SplitFace","T850Bellhousing","T850DiffCover","T850DiffCradle","T850AxleSeals","T850Extension","ShiftPlate","ShiftPlateBolts"]: continue
+					if section!="gears" and not fork and id not in ["T850Case","T850SplitFace","T850Bellhousing","T850DiffCover","T850DiffCradle","T850ExtensionSeal","T850CradleSeal","T850Extension","ShiftPlate","ShiftPlateBolts"]: continue
 				"TPair":
 					if section!="gears" or id.begins_with("TReverseIdler") or "FrontBearing" in id: continue
 				"TInputView":
@@ -561,8 +582,8 @@ func inspect(model: EngineModel, part: String) -> void:
 	_fit_pitch = deg_to_rad(pitch_deg)
 	_fit_yaw = deg_to_rad(yaw_deg)
 	_inspected_model = model
-	var aspect := get_viewport().get_visible_rect().size.aspect()
-	model.inspect_parts(_anchors,_view_frame(_takeoff_turn()),aspect)
+	_rest_distance = 0.0
+	model.inspect_parts(_anchors,part,_remember_close_up if part in CLOSE_UP else Callable())
 	_context_layers()
 	var bounds := _bounds()
 	_centre = bounds.get_center()
@@ -575,12 +596,18 @@ func inspect(model: EngineModel, part: String) -> void:
 	_show_hint()
 
 
+func _remember_close_up() -> void:
+	var rest := _bounds()
+	_rest_center = rest.get_center()
+	_rest_distance = _framing(rest)
+
+
 func _expanded() -> bool:
 	return is_instance_valid(_inspected_model) and _inspected_model._exploded>0.0
 
 
 func _cluster_offset(distance: float) -> Vector3:
-	var up := _view_frame(_bell_angle()).y if _expanded() or inspection=="TPair" else Vector3.UP
+	var up := _view_frame(_bell_angle()).y
 	return -up*.13*distance*tan(deg_to_rad(fov/2))
 
 
@@ -597,6 +624,7 @@ func _view_frame(turn: float) -> Basis:
 # Reveal the faces of the stacked gears and the withdrawn release fork.
 func _takeoff_turn() -> float:
 	match inspection:
+		"T850": return deg_to_rad(19)
 		"TBell": return deg_to_rad(66)
 		"TBare": return deg_to_rad(-54)
 		"TPair": return deg_to_rad(26)
@@ -609,12 +637,20 @@ func _bell_angle() -> float:
 	return _takeoff_turn()*smoothstep(0.0,.95,_inspected_model._exploded)
 
 
+# These close-ups intentionally start cropped to the service point.
+const CLOSE_UP := ["FuelUnion","ACDrier","HotMounts","TForkPort","TForkOpen",
+	"TFill","TDrain","TSpeed","TBackUp","TEnd","Solenoids","PurgeTee",
+	"PurgeValve","ChargeInsert","DipstickHandle","DipstickRange","BeltDrive"]
+
+func _projected_fit() -> bool:
+	return _expanded() or inspection not in CLOSE_UP
+
 func _framing(bounds: AABB) -> float:
 	# Keep the part above the instrument cluster. Fit to the usable area
 	# between the side panels, allowing for depth and camera inclination.
 	var size := get_viewport().get_visible_rect().size
 	var tan_half := tan(deg_to_rad(fov/2))
-	if _expanded():
+	if _projected_fit():
 		var fit := maxf(_view_box.size.y/.62,_view_box.size.x*size.y/(size.x*.62))
 		return clampf(fit/(2*tan_half)+_view_box.size.z*.64,DIST_MIN,DETAIL_MAX)
 	var vertical := bounds.size.y*cos(_fit_pitch) + bounds.size.z*absf(sin(_fit_pitch))
@@ -641,15 +677,19 @@ func _framing(bounds: AABB) -> float:
 
 
 func _bounds() -> AABB:
-	if _expanded():
+	if _projected_fit():
 		# Include every anchor, including the ends normally cropped in a
 		# close-up. Evaluate in view space to avoid fitting empty corners of
-		# the world AABB when the separated assembly spans several rows.
+		# the world AABB when the assembly opens along several axes.
 		var frame := _view_frame(_bell_angle())
 		var to_view := Transform3D(frame.transposed(),Vector3.ZERO)
 		var first := true
 		for mi in _anchors:
 			var b := to_view*mi.global_transform*mi.get_aabb()
+			if mi.has_meta("axle_side"):
+				b = to_view*EngineModel.AxleDrive.envelope(mi)
+			elif inspection=="PistonSet" and mi!=_anchors.back():
+				b = to_view*_moving_group.global_transform*AABB(Vector3(_piston_x-.05,-.10,-.09),Vector3(.10,.36,.18))
 			_view_box = b if first else _view_box.merge(b)
 			first=false
 		return Transform3D(frame,Vector3.ZERO)*_view_box
@@ -702,7 +742,7 @@ func _bounds() -> AABB:
 		# whole continuous pipe and both lines when orbiting or spreading.
 		if inspection=="HotMounts" and mi.name in ["PSPressureLine","PSReturnLine","ChargePipes"]: continue
 		# Frame the open split face. The wider bell and diff are behind it.
-		if inspection=="TEnd" and mi.name in ["T850Bellhousing","T850DiffCover","T850DiffCradle","T850AxleSeals","T850Extension"]: continue
+		if inspection=="TEnd" and mi.name in ["T850Bellhousing","T850DiffCover","T850DiffCradle","T850ExtensionSeal","T850CradleSeal","T850Extension"]: continue
 		# Trace the connected lines beyond the crop without zooming away
 		# from the joint. Vacuum lines still frames the complete harness.
 		if inspection=="ChargeInsert" and mi.name in ["TIPHoseElbow","TIPSupply"]: continue
@@ -783,13 +823,22 @@ func follow_explosion() -> void:
 		return
 	var bounds := _bounds()
 	var new_fit := _framing(bounds)
+	var center := bounds.get_center()
+	if not _expanded():
+		_rest_center = center
+		_rest_distance = new_fit
+	elif _rest_distance>0 and inspection in CLOSE_UP:
+		# Ease the lens from the fitted detail into the full service view.
+		var transition := smoothstep(0,.14,_inspected_model._exploded)
+		new_fit = lerpf(_rest_distance,new_fit,transition)
+		center = _rest_center.lerp(center,transition)
 	var next := clampf(dist*new_fit/_fit_distance, DIST_MIN, DETAIL_MAX if _inspected_model or _full_distance>DIST_START else DIST_MAX)
 	var pan := (_target-_centre-_bias)*(next/dist)
 	_bias = _cluster_offset(next)
-	_target = bounds.get_center()+pan+_bias
+	_target = center+pan+_bias
 	dist = next
 	_fit_distance = new_fit
-	_centre = bounds.get_center()
+	_centre = center
 	_apply()
 
 
@@ -820,7 +869,10 @@ func _has_parts() -> bool:
 
 
 func _show_hint() -> void:
-	spread_hint.emit("Tap a part to zoom" if _has_parts() else "")
+	if inspection=="T850" and _has_parts():
+		spread_hint.emit(preload("res://scripts/parts/t850_inspection.gd").phase(_inspected_model._exploded))
+	else:
+		spread_hint.emit("Tap a part to zoom" if _has_parts() else "")
 
 
 func _overview() -> void:
@@ -836,6 +888,7 @@ func _overview() -> void:
 # Many T850 rings are smaller than a fingertip in the overview. Prefer a
 # projected box hit, then the nearest centre within a small finger allowance.
 func _pick_part(at: Vector2) -> void:
+	tapped_mesh = null
 	part_tapped.emit(at)
 	if not _has_parts(): return
 	if _detail_zoom:
@@ -844,8 +897,12 @@ func _pick_part(at: Vector2) -> void:
 	var best := INF
 	var chosen
 	for part in _inspected_model.spread.parts:
-		if is_position_behind(part.slot): continue
-		var centre := unproject_position(part.slot)
+		if tapped_mesh and tapped_mesh in part.meshes:
+			chosen = part
+			break
+		var pos: Vector3 = part.center()
+		if is_position_behind(pos): continue
+		var centre := unproject_position(pos)
 		var rect := Rect2(centre,Vector2.ZERO)
 		for mi in part.meshes:
 			var bounds := mi.get_aabb()
@@ -865,7 +922,7 @@ func _pick_part(at: Vector2) -> void:
 	_saved_target=_target
 	_detail_zoom=true
 	dist=clampf(chosen.box.size.length()/(1.19*tan(deg_to_rad(fov*.5))),DIST_MIN,dist)
-	_target=chosen.slot-global_basis.y*.13*dist*tan(deg_to_rad(fov*.5))
+	_target=chosen.center()-global_basis.y*.13*dist*tan(deg_to_rad(fov*.5))
 	_apply()
 	spread_hint.emit("Tap to return to all parts")
 

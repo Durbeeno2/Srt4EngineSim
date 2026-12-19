@@ -2,6 +2,7 @@
 ## 09-timing-cover/05 and 19-timing-belt/01. Figure 25 is viewed from
 ## the block. The extension points toward the crank, not the inlet tube.
 ## Local flange coordinates are (-Z,Y). Sizes scaled from the photographs.
+const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 const MM := MeshKit.MM
 const BOLTS := [Vector2(43,10),Vector2(39,-18),Vector2(-3,-43),Vector2(-57,-24)]
 const LAND_HEIGHT := .10
@@ -94,13 +95,11 @@ static func build() -> Dictionary:
 	var gasket := gasket_path()
 	var flange := mounting_face(gasket)
 	var bolts := []
+	var screw:=Fastener.make(6,1,22,5.5,6.85) # EDV 6503255
 	var holes := []
 	for p in BOLTS:
 		holes.append(MeshKit.circle(3.35,p,24))
-		bolts.append(_lathe([Vector2(0,-227.5),Vector2(5.15,-227.5),Vector2(5.75,-226.85),
-			Vector2(5.75,-223.4),Vector2(0,-223.4)],0,p,6))
-		bolts.append(_lathe([Vector2(0,-223.4),Vector2(6.85,-223.4),Vector2(6.85,-222),
-			Vector2(2.96,-222),Vector2(2.96,-200.7),Vector2(2.5,-200),Vector2(0,-200)],0,p,28))
+		bolts.append(Fastener.place(screw,_pose(-222,p).origin/MM,Vector3.LEFT))
 	# Machine the groove in two steps. The gasket projects above the lip.
 	var recess := _border(gasket,-3.65)
 	var housing := [[BlockHead._drilled(flange,holes+[MeshKit.circle(16,Vector2.ZERO,64)],

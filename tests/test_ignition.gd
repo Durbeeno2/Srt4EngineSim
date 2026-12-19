@@ -18,8 +18,28 @@ func _initialize():
 		root.size = Vector2i(1600,800)
 		DisplayServer.window_set_size(root.size)
 	var path: String = ProjectSettings.get_setting("application/run/main_scene")
-	var app = load(path).instantiate()
-	root.add_child(app)
+	var launcher = load(path).instantiate()
+	root.add_child(launcher)
+	var deadline := Time.get_ticks_msec()+90000
+	var frames := 0
+	var low := 1.0
+	var high := 0.0
+	while not launcher.has_node("Main"):
+		if Time.get_ticks_msec()>deadline:
+			check(false,"startup timed out")
+			quit(1)
+			return
+		await process_frame
+		if launcher.has_node("Main"): break
+		frames+=1
+		low = minf(low,launcher._rpm((launcher.last_draw-launcher.started)*.001)/8000.0)
+		high = maxf(high,launcher._rpm((launcher.last_draw-launcher.started)*.001)/8000.0)
+		if capture and frames==10:
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png("export/loading.png")
+		if DisplayServer.get_name()=="headless": OS.delay_msec(2)
+	check(frames>=2 and high>low,"loading dial animated with %d draws during %d ms" % [launcher.dial_frames,Time.get_ticks_msec()-launcher.started])
+	var app = launcher.get_node("Main")
 	for i in 5: await process_frame
 	var gate = app.get_node("Ignition")
 	var cam = app.get_node("Camera3D")
@@ -69,9 +89,8 @@ func _initialize():
 	await process_frame
 	OS.delay_msec(250)
 	await process_frame
-	app.queue_free()
+	launcher.queue_free()
 	await process_frame
 	OS.delay_msec(125)
 	await process_frame
 	quit(1 if errors else 0)
-

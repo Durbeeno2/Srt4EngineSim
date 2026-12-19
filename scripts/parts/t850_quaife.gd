@@ -2,6 +2,7 @@
 ## Counts follow the exploded plate. Pitch, helix, preload stack heights,
 ## spline and race profiles are fitted to the model, in millimetres.
 extends RefCounted
+const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 # The manual gives member counts, not tooth counts. Fit twelve pinions on
@@ -86,33 +87,37 @@ static func _plate(center:Vector3,r:float,inner:float,thick:float,holes:Array) -
 static func _carrier(out:Dictionary) -> void:
 	var bolts := []
 	var screws := []
+	var ring_screw:=Fastener.make(10,1,29,8.5,8.65) # EDV item 2, 6502034
 	var r := Vector2(2,131).length()*60.0/77
 	var ring := _wheel(60,r,18,84,-.32,atan2(-131,-2)+PI/60)
-	out["FinalRing"]=[K.merge([F.piece(ring,C),_plate(C-X*2,84,57,14,_bolt_circle(71,4.45))]),STEEL,.81,X*.238]
+	out["FinalRing"]=[K.merge([F.piece(ring,C),_plate(C-X*5,84,57,8,_bolt_circle(66,5.35))]),STEEL,.81,-X*.238]
 	for i in 12:
-		var p := C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*71)
-		bolts.append(_turn([[0,-20],[3.8,-20],[4,-19],[4,5],[7.4,5],[7.4,6.4],[0,6.4]],p,24))
-		bolts.append(_turn([[0,6.4],[7,6.4],[7,11],[6.2,12],[0,12]],p,6))
+		var p := C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*66)
+		bolts.append(Fastener.place(ring_screw,p+X*8,X))
 		p = C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*49)
 		if i==0:
 			out["BodyDowel"]=[K.merge([_turn([[0,-21],[2.95,-21],[2.95,18],[0,18]],p)]),LIGHT,.7,-X*.04]
 		else:
-			screws.append(_turn([[0,-30],[2.8,-30],[2.8,36],[5,36],[5,37],[0,37]],p,16))
-			screws.append(_turn([[0,37],[5,37],[5,41],[4,42],[0,42]],p,6))
-	out["RingBolts"]=[K.merge(bolts),LIGHT,.7,X*.288]
+			# PL 21-94 Fig. 98. Round socket heads on the same side
+			# as the twelve shouldered ring screws. The twelfth hole is a dowel.
+			screws.append(_turn([[0,-30],[2.8,-30],[2.8,36],[5,36],[5,38],
+				[0,38]],p,24))
+			screws.append(F.piece(BlockHead._drilled(K.circle(5,Vector2.ZERO,24),
+				[K.circle(2.9,Vector2.ZERO,6)],4),p+X*40,FACE))
+	out["RingBolts"]=[K.merge(bolts),DARK,.7,X*.288]
 	out["CarrierScrews"]=[K.merge(screws),DARK,.72,X*.18]
 	for side in [-1,1]:
 		var s := float(side)
-		var flange: bool = side==-1
+		var flange: bool = side==1
 		var shell := [_plate(C+X*(-5+17*s),55,43.3,34,_bolt_circle(49,3.1)),
 			_plate(C+X*(-5+37.5*s),55,17,7,_bolt_circle(49,3.1))]
 		var base := C-X*5
 		shell.append(_turn([[17,41*s],[42,41*s],[40,44*s],[28,48*s],[25,50*s],
 			[23,50*s],[23,73*s],[21,74*s],[17,74*s],[17,41*s]],base))
 		if flange:
-			shell.append(_plate(C-X*13.5,81,55,9,_bolt_circle(71,4.45)))
+			shell.append(_plate(C+X*3.5,81,55,9,_bolt_circle(66,5.35)))
 		out["CarrierFlange" if flange else "CarrierSmall"]=[K.merge(shell),STEEL,.71,X*s*.128]
-		var seat := Vector3(261 if flange else 384,C.y,C.z)
+		var seat := Vector3(261 if side<0 else 384,C.y,C.z)
 		var rollers := []
 		for j in 20:
 			var radial := Vector3.UP.rotated(X,j*TAU/20)

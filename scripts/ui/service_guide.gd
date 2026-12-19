@@ -17,8 +17,14 @@ const LABELS := {
 	"DownstreamO2":["Downstream O₂ sensor","Monitors exhaust oxygen after the catalyst."],
 	"OilPressureSwitch":["Oil pressure switch","Signals low oil pressure. It does not measure a continuous value."],
 	"KnockSensor":["Knock sensor","Senses block vibration used to identify combustion knock."],
-	"RecoveryBottle":["Coolant recovery bottle","Stores expanded coolant and returns it as the engine cools."],
-	"RecoveryHose":["Coolant recovery hose","Connects the pressure cap outlet to the recovery bottle."],
+	"ThermostatNeck":["Coolant outlet","The large outlet feeds the radiator. The small nipple under the cap connects to the recovery bottle."],
+	"CoolantSensorLead":["Coolant temperature lead","Connects the sensor in the lower thermostat housing to the engine loom."],
+	"UpperHose":["Upper radiator hose","Carries hot coolant from the thermostat outlet to the radiator inlet."],
+	"FuelSupplyHose":["Fuel supply hose","Feeds the fuel rail from the quick connector on the firewall."],
+	"FuelSupplyFittings":["Fuel line quick connector","Joins the fuel feed to the chassis line beside the coolant bottle."],
+	"FuelSupplyRetainer":["Fuel line retainer","Locks the firewall connector onto the chassis fuel line."],
+	"RecoveryBottle":["Coolant recovery bottle","The lower fitting takes the recovery hose. The short tube by the cap vents to atmosphere."],
+	"RecoveryHose":["Coolant recovery hose","One hose carries coolant to the bottle when hot and back as the engine cools."],
 	"PowerDistributionCenterLid":["Fuse and relay cover","Use PDC open to inspect the protected circuits."],
 	"PowerDistributionCenterFeed":["PDC battery feed","This stud receives the positive battery cable."],
 	"PowerDistributionCenter":["Power distribution center","Distributes battery power through fuses and relays."],
@@ -58,8 +64,13 @@ const LABELS := {
 	"TIPLeads":["TIP wiring","Connects the pressure signal, sensor ground and 5 V supply to the engine loom."],
 	"TIPSensor":["Throttle inlet pressure sensor","Measures charge pressure before the throttle."],
 	"OilPickup":["Oil pickup","Draws sump oil through a strainer to the pump."],
+	"OilPanGasket":["Oil pan gasket","Seals the pan to the bedplate."],
+	"OilPan":["Oil pan","Tap a flange bolt or the drain plug for dimensions."],
 	"OilFilter":["Oil filter","Removes particles from the circulating oil."],
 	"Crankshaft":["Crankshaft","Converts piston motion into rotation."],
+	"WaterPumpImpeller":["Water pump impeller","Circulates coolant through the engine."],
+	"WaterPumpSprocket":["Water pump sprocket",""],
+	"WaterPumpShaft":["Water pump shaft",""],
 	"WaterPump":["Water pump","Circulates coolant through the engine."],
 	"Intercooler":["Intercooler","Cools compressed air before it reaches the throttle."],
 	"ThrottleBody":["Throttle body","Regulates air entering the intake manifold."]
@@ -84,7 +95,7 @@ const AXLE_LABELS := {
 	"OuterRetainer":["Hub nut lock","A cotter pin holds the lock in place."]
 }
 
-var model: Node3D
+var model: EngineModel
 var cam: Camera3D
 var labels := false
 var chosen: MeshInstance3D
@@ -94,6 +105,25 @@ var enabled := {}
 var paths := {}
 var phase := 0.0
 var triangles := {}
+var _pan_focus := false
+const Hardware = preload("res://scripts/parts/fastener_guide.gd")
+var _fasteners: Array[MeshInstance3D] = [] # independent sump hardware
+var _bolt_heads: Dictionary = {} # also supports groups in a single draw call
+var _near_tip: Vector3
+var _hardware_selected := false
+
+enum PinFrame { SURFACE, PIVOT, SHAFT, TRANSAXLE }
+var _pin_frame := PinFrame.SURFACE
+var _tap_basis := Basis.IDENTITY
+var _tap_offset := Vector3.ZERO
+
+const WHEEL_NAMES := {
+	"crank":"Crankshaft sprocket", "intake_cam":"Intake cam sprocket", "exhaust_cam":"Exhaust cam sprocket",
+	"idler":"Timing belt idler", "tensioner":"Timing belt tensioner", "ps_pump":"Power steering pulley",
+	"alternator":"Alternator pulley", "acc_tensioner":"Accessory belt tensioner", "ac":"A/C compressor pulley",
+	"CompressorWheel":"Compressor wheel", "TurbineWheel":"Turbine wheel",
+	"IntakeCam":"Intake camshaft", "ExhaustCam":"Exhaust camshaft"
+}
 
 func _ready() -> void:
 	name = "ServiceGuide"
@@ -101,11 +131,22 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	set_process(false)
 
-func bind(engine: Node3D, camera: Camera3D) -> void:
+func bind(engine: EngineModel, camera: Camera3D) -> void:
 	model = engine
 	cam = camera
 	cam.connect("part_tapped",pick)
-	cam.connect("inspection_changed",func(_part): chosen = null)
+	cam.connect("inspection_changed",_on_inspection)
+	for mi in model.find_children("*","MeshInstance3D",true,false):
+		if mi.has_meta("pan_bolt_title"):
+			_fasteners.append(mi)
+			_bolt_heads[mi]=PackedVector3Array([mi.get_meta("pan_bolt_tip")])
+		elif Hardware.known(mi.name):
+			_bolt_heads[mi]=Hardware.tips(mi.name)
+
+func _on_inspection(part: String) -> void:
+	chosen = null
+	_pan_focus = part in ["OilPan","PanBolts"]
+	_refresh()
 
 func enable_labels(on: bool) -> void:
 	labels = on
@@ -122,7 +163,7 @@ func toggle(on: bool, key: String) -> void:
 	_refresh()
 
 func _refresh() -> void:
-	set_process(labels or not enabled.is_empty())
+	set_process(labels or _pan_focus or is_instance_valid(chosen) or not enabled.is_empty())
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -154,8 +195,7 @@ func _routes() -> void:
 		for p in row[1]: curve.add_point(Vector3(-p.x,p.y,p.z)*.001)
 		paths[row[0]].append(curve)
 
-func pick(at: Vector2) -> void:
-	if not labels or not is_instance_valid(model): return
+func _hit_test(at: Vector2) -> void:
 	chosen = null
 	var origin := cam.project_ray_origin(at)
 	var dir := cam.project_ray_normal(at)
@@ -173,14 +213,22 @@ func pick(at: Vector2) -> void:
 		var mi: MeshInstance3D = item[1]
 		var inv: Transform3D = item[2]
 		var id := mi.mesh.get_instance_id()
+		# Resolve shallow rays through bolt threads and seal lips at
+		# millimetre scale, away from the triangle solver's epsilon.
+		var units := 1000.0 if mi in _bolt_heads else 1.0
 		if not triangles.has(id):
 			if triangles.size()>=72: triangles.clear()
-			triangles[id] = mi.mesh.generate_triangle_mesh()
+			if units==1.0:
+				triangles[id] = mi.mesh.generate_triangle_mesh()
+			else:
+				var shape := TriangleMesh.new()
+				shape.create_from_faces(Transform3D(Basis().scaled(Vector3.ONE*units),Vector3.ZERO)*mi.mesh.get_faces())
+				triangles[id] = shape
 		var mesh: TriangleMesh = triangles[id]
 		if not mesh: continue
-		var hit := mesh.intersect_ray(inv*origin,(inv.basis*dir).normalized())
+		var hit := mesh.intersect_ray((inv*origin)*units,(inv.basis*dir).normalized())
 		if hit.is_empty(): continue
-		var point: Vector3 = hit.position
+		var point: Vector3 = hit.position/units
 		var world := mi.global_transform*point
 		if model._cutaway and world.z < 0 and mi.has_meta("opaque_mat") and mi.get_meta("opaque_mat").get_shader_parameter("cuttable"): continue
 		var d := world.distance_squared_to(origin)
@@ -188,8 +236,115 @@ func pick(at: Vector2) -> void:
 			best = d
 			chosen = mi
 			local_point = point
+
+# A small touch allowance compensates for projected bolt heads being
+# narrower than a fingertip. Verify visibility with the normal mesh picker
+# before accepting a snapped hit, including when the pan is upside down.
+func _nearest_fastener(at: Vector2) -> MeshInstance3D:
+	var nearest: MeshInstance3D
+	var limit := clampf(size.y*.037,19.0,38.0)
+	for mi: MeshInstance3D in _bolt_heads:
+		if not mi.is_visible_in_tree() or (mi.layers & cam.cull_mask)==0: continue
+		for tip:Vector3 in _bolt_heads[mi]:
+			var world := mi.global_transform*tip
+			if cam.is_position_behind(world): continue
+			var distance := at.distance_to(cam.unproject_position(world))
+			if distance<limit:
+				nearest=mi
+				_near_tip=tip
+				limit=distance
+	return nearest
+
+func _hardware_info() -> Dictionary:
+	if not chosen or chosen not in _bolt_heads: return {}
+	if chosen.has_meta("pan_bolt_title"):
+		return {"title":chosen.get_meta("pan_bolt_title"),"detail":chosen.get_meta("pan_bolt_detail")}
+	return Hardware.at_hit(chosen.name,local_point,_bolt_heads[chosen])
+
+# The T850 turns vertices about off-centre axes in a common build frame.
+# Its node origin can orbit even when the gear itself has not moved.
+func _transaxle_travel() -> Vector3:
+	var travel: Vector3 = chosen.get_meta("framing_offset",Vector3.ZERO)
+	if model.spread: travel += model.spread.offset_for(chosen)
+	# Preserve live sleeve and clutch travel along the shafts.
+	if chosen.name!=&"T850VSSpinion": travel.x=chosen.position.x
+	return travel
+
+
+func _capture_pin() -> void:
+	var parent := chosen.get_parent_node_3d()
+	var id := String(chosen.name)
+	_pin_frame = PinFrame.SURFACE
+	if parent.has_meta("spin_pivot"):
+		_pin_frame = PinFrame.PIVOT
+		_tap_basis = parent.basis
+	elif chosen.has_meta("axle_side") or id in ["OilPumpInner","OilPumpOuter"]:
+		_pin_frame = PinFrame.SHAFT
+		_tap_offset = chosen.basis*local_point
+	elif (chosen.get_meta("section","") in ["gears","quaife"]
+			or id in ["T850VSSpinion","ClutchReleaseBearing"]
+			or id.begins_with("ClutchCover") or id.begins_with("ClutchDisc")):
+		_pin_frame = PinFrame.TRANSAXLE
+		_tap_offset = chosen.transform*local_point-_transaxle_travel()
+
+
+func _pin_world() -> Vector3:
+	var parent := chosen.get_parent_node_3d()
+	match _pin_frame:
+		PinFrame.PIVOT:
+			return parent.get_parent_node_3d().to_global(parent.position+_tap_basis*(chosen.transform*local_point))
+		PinFrame.SHAFT:
+			return parent.to_global(chosen.position+_tap_offset)
+		PinFrame.TRANSAXLE:
+			return parent.to_global(_transaxle_travel()+_tap_offset)
+	return chosen.to_global(local_point)
+
+
+func pick(at: Vector2) -> void:
+	if not is_instance_valid(model): return
+	chosen = null
+	caption = []
+	_hardware_selected=false
+	var near := _nearest_fastener(at)
+	if not labels and not _pan_focus and not near and not _fastener_bounds_hit(at):
+		_refresh()
+		return
+	_hit_test(at)
+	var spec:=_hardware_info()
+	if near and spec.is_empty():
+		var original := chosen
+		var point := local_point
+		_hit_test(cam.unproject_position(near.global_transform*_near_tip))
+		if chosen!=near:
+			chosen=original
+			local_point=point
+		else:
+			spec=_hardware_info()
+	if chosen: _capture_pin()
+	if not spec.is_empty():
+		cam.tapped_mesh = chosen
+		caption = [spec.title,spec.detail]
+		_hardware_selected=true
+		_refresh()
+		return
+	if not labels and not _pan_focus:
+		chosen = null
+		_refresh()
+		return
 	if chosen:
 		var title := String(chosen.name)
+		var pivot := String(chosen.get_parent().name)
+		if title.begins_with("TIntermediateGear") or title.begins_with("TInputGear"):
+			title = title.trim_prefix("T")
+		if pivot in WHEEL_NAMES and chosen.get_index()==0:
+			caption = [WHEEL_NAMES[pivot],""]
+			return
+		if pivot in ["intake_cam","exhaust_cam"] and chosen.get_index()==1:
+			caption = ["Cam sprocket bolt",""]
+			return
+		if pivot=="ac" and chosen.get_index()==1:
+			caption = ["A/C clutch plate",""]
+			return
 		if title.begins_with("LeftAxle") or title.begins_with("RightAxle"):
 			var left := title.begins_with("LeftAxle")
 			var key := title.trim_prefix("LeftAxle" if left else "RightAxle")
@@ -216,6 +371,17 @@ func pick(at: Vector2) -> void:
 				caption = LABELS[prefix]
 				break
 
+func _fastener_bounds_hit(at: Vector2) -> bool:
+	# At high magnification the user can tap the thread well away
+	# from the head. Skip the full scene query on unrelated taps.
+	var origin := cam.project_ray_origin(at)
+	var ray := cam.project_ray_normal(at)
+	for mi: MeshInstance3D in _bolt_heads:
+		if not mi.is_visible_in_tree() or (mi.layers & cam.cull_mask)==0: continue
+		var inv := mi.global_transform.affine_inverse()
+		if mi.get_aabb().intersects_ray(inv*origin,inv.basis*ray)!=null: return true
+	return false
+
 func _draw() -> void:
 	if not is_instance_valid(cam) or not is_instance_valid(model): return
 	var y := 30.0
@@ -228,15 +394,21 @@ func _draw() -> void:
 			_badge(Vector2(size.x*.5,y),key+"  ·  "+NOTES[key],COLORS[key])
 			y+=38
 		if not enabled.is_empty(): _badge(Vector2(size.x*.5,y),"Schematic paths · arrows show direction only",Color.WHITE)
-	if not labels: return
+	if not labels and not _pan_focus and not is_instance_valid(chosen): return
 	if not is_instance_valid(chosen) or not chosen.is_visible_in_tree() or (chosen.layers & cam.cull_mask)==0:
-		_badge(Vector2(size.x*.5, size.y*.74),"Tap a part to identify it",Color.WHITE)
+		if _pan_focus:
+			_badge(Vector2(size.x*.5,size.y*.74),"Tap a bolt for its size",Color.WHITE)
+		elif labels:
+			_badge(Vector2(size.x*.5, size.y*.74),"Tap a part to identify it",Color.WHITE)
 		return
-	var pos := chosen.global_transform*local_point
+	var pos := _pin_world()
 	if cam.is_position_behind(pos): return
 	var pt := cam.unproject_position(pos)
 	if not get_rect().has_point(pt): return
 	var c := Color("#ffb653")
+	if _hardware_selected:
+		_fastener_badge(pt,c)
+		return
 	var anchor := Vector2(clampf(pt.x,size.x*.405,size.x*.595),clampf(pt.y-108,y+75,size.y*.70))
 	draw_line(pt,anchor,Color.BLACK,6,true)
 	draw_line(pt,anchor,c,3,true)
@@ -245,6 +417,41 @@ func _draw() -> void:
 	draw_circle(pt,4,c)
 	_badge(anchor,caption[0],c)
 	if caption[1]!="": _badge(anchor+Vector2(0,37),caption[1],Color.WHITE)
+
+func _fastener_badge(pt: Vector2, accent: Color) -> void:
+	# Keep full-size dimensions on screen even when notes wrap. Place
+	# the readout opposite the selected bolt and above the gauges.
+	var font := ThemeDB.fallback_font
+	var limit := size.x*.50
+	var lines: Array[String] = []
+	var line := ""
+	var width := font.get_string_size(caption[0],HORIZONTAL_ALIGNMENT_LEFT,-1,30).x
+	for word in String(caption[1]).split(" ",false):
+		var next := word if line.is_empty() else line+" "+word
+		var w := font.get_string_size(next,HORIZONTAL_ALIGNMENT_LEFT,-1,26).x
+		if w>limit and not line.is_empty():
+			lines.append(line)
+			line=word
+		else:
+			width=maxf(width,w)
+			line=next
+	if not line.is_empty(): lines.append(line)
+	var height := 58.0+lines.size()*34
+	var top := size.y*.75-height if pt.y<size.y*.42 else size.y*.105
+	var box := Rect2((size.x-width)*.5-22,top,width+44,height)
+	var target := Vector2(clampf(pt.x,box.position.x+16,box.end.x-16),box.position.y if pt.y<top else box.end.y)
+	draw_line(pt,target,Color.BLACK,6,true)
+	draw_line(pt,target,accent,3,true)
+	draw_circle(pt,13,Color("#101824"))
+	draw_arc(pt,12,0,TAU,32,accent,3,true)
+	draw_circle(pt,4,accent)
+	draw_rect(box,Color(.025,.045,.075,.96))
+	draw_rect(box,accent,false,2)
+	var baseline := box.position+Vector2(22,38)
+	draw_string(font,baseline,caption[0],HORIZONTAL_ALIGNMENT_CENTER,width,30,accent)
+	for text in lines:
+		baseline.y+=34
+		draw_string(font,baseline,text,HORIZONTAL_ALIGNMENT_CENTER,width,26,Color.WHITE)
 
 func _badge(center:Vector2, message:String, color:Color) -> void:
 	var f := ThemeDB.fallback_font

@@ -1,4 +1,4 @@
-SRT-4 ENGINE SIMULATOR   /   0.70   /   WINDOWS x64
+SRT-4 ENGINE SIMULATOR   /   0.75   /   WINDOWS x64
 
 Extract the whole folder. Keep Support, Licenses and both executables together.
 Close the wallpaper and select Check for updates on the ignition screen to update.

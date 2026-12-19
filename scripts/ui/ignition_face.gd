@@ -92,7 +92,9 @@ func _draw() -> void:
 	else:
 		_button()
 	_ink("2.4L   DOHC   TURBO",148,25,4,Color("#bfcada"))
+	var preview:=int(ProjectSettings.get_setting("application/config/service_preview",0))
+	if preview>0:
+		_ink("PREVIEW %d" % preview,215,30,4,Color("#ffb177"))
 	for side in [-1,1]:
 		draw_line(Vector2(side*166,148),Vector2(side*246,148),Color(0.71,0.81,0.94,0.32),2)
 	draw_set_transform(Vector2.ZERO)
-

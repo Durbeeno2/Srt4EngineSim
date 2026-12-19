@@ -172,7 +172,7 @@ func _check_axle_return(trans:Node) -> void:
 func _check_casting(model:Node,trans:Node) -> void:
 	_check_axle_return(trans)
 	var tower=preload("res://scripts/parts/t850_shift.gd")
-	check(tower.BOLTS.size()==6,"six shift cover screws")
+	check(tower.BOLTS.size()==7,"PL 21-126 Fig. 201, seven shift cover screws")
 	var lead:MeshInstance3D=trans.get_node("T850ReverseLead")
 	var seat:MeshInstance3D=trans.get_node("T850ReverseSwitch")
 	var boss:MeshInstance3D=trans.get_node("T850EndHousing")

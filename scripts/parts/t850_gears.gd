@@ -200,8 +200,8 @@ static func _shaft(out:Dictionary) -> void:
 		var name := "TInput" if axis==IN else "TIntermediate"
 		_bearing(out,name+"FrontBearing",axis,342,false)
 		_bearing(out,name+"EndBearing",axis,548,true)
-		_put(out,name+"BearingCirclips",[_clip(_p(axis,348),13,.3),_clip(_p(axis,541.5),13,.6)],
-			DARK,_pull(axis,348)+Vector3.UP*19)
+		_put(out,name+"FrontCirclip",[_clip(_p(axis,348),13,.3)],DARK,_pull(axis,348))
+		_put(out,name+"EndCirclip",[_clip(_p(axis,541.5),13,.6)],DARK,_pull(axis,542))
 	var web := [F.turn([[13,-17.1],[28.4,-17.1],[28.4,-15.2],
 		[27.9,-14.6],[26.2,-13.9],[25.1,-12.9],[24.3,-11.5],
 		[23.8,-9.6],[23.8,9.6],[24.3,11.5],[25.1,12.9],[26.2,13.9],

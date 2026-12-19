@@ -22,6 +22,13 @@ func _initialize():
 		for v in indices:
 			var shade := lerpf(1.0, 0.22, cavity[v])
 			var p := vertices[v]
+			if item == "jackets":
+				# PL 21-65 Fig. 20. Reserve the backing-plate seat on the
+				# transmission end before normals and LODs are generated.
+				var face := BlockHead.BLOCK_LEN*.5
+				var band := 5.0
+				var blend := clampf((p.x*1000-face+band)/band,0,1)
+				p.x -= BlockHead.REAR_PLATE_SEAT*blend*MeshKit.MM
 			if part=="skirt":
 				p *= 1000
 				p.y = clampf(p.y,-25.43,26.1)

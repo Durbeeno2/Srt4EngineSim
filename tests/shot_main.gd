@@ -6,4 +6,4 @@ func _initialize():
 	m.get_node("EngineSim").throttle = 0.6
 	for i in 90: await process_frame
 	await RenderingServer.frame_post_draw
-	root.get_texture().get_image().save_png("res://export/main.png"); quit()
+	root.get_texture().get_image().save_png("/tmp/main.png"); quit()

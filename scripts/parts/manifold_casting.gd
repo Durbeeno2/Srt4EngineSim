@@ -5,6 +5,23 @@ extends RefCounted
 const SHELL := preload("res://assets/turbofold.res")
 
 
+# The registration gives the diamond face and pad locations. Fit the
+# inside of the casting between the two ears to the open poppet envelope.
+# Preserve the full-depth screw lands and the flat elbow joint at +5 mm.
+static func _outlet_land() -> ArrayMesh:
+	var faces := TurboParts._exhaust_flange(10,true).get_faces()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for point in faces:
+		if point.z < 0:
+			var angle := rad_to_deg(atan2(point.y,point.x))
+			var relief := smoothstep(19,32,angle)*(1.0-smoothstep(67,85,angle))
+			point.z += relief*4.5*MeshKit.MM
+		st.add_vertex(point)
+	return MeshKit._finish(st)
+
+
 static func build() -> ArrayMesh:
 	var mesh := SHELL.duplicate() as ArrayMesh
 	var parts := BlockHead.manifold_pads(false,false)
@@ -15,8 +32,15 @@ static func build() -> ArrayMesh:
 	parts.append([MeshKit.lathe(pilot,96,false),Transform3D(RotatingParts.y_to_x(),TurboParts.turbine_center()*MeshKit.MM)])
 	var face := TurboParts.TURBINE_OUTLET_FACE
 	var axis := TurboParts.TURBINE_OUTLET_AXIS
-	parts.append([TurboParts._exhaust_flange(10,true),
+	parts.append([_outlet_land(),
 		Transform3D(InductionParts._basis_along(axis),(face-axis*5)*MeshKit.MM)])
+	# The inward face of the closed poppet lies 5.8 mm ahead of the
+	# spindle. Register the turned lip there, keeping the bypass open.
+	var seat := PackedVector2Array([Vector2(9.5,-4),Vector2(13.8,-4),
+		Vector2(13.8,-1),Vector2(12,0),Vector2(9.9,0),Vector2(9.5,-.4),Vector2(9.5,-4)])
+	var port := TurboParts.WG_SHAFT + Vector3(-17,-17,-5.8)
+	parts.append([MeshKit.lathe(seat,48,false),
+		Transform3D(Basis(Vector3.RIGHT,PI/2),port*MeshKit.MM)])
 	var trim := MeshKit.merge(parts)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,trim.surface_get_arrays(0))
 	return mesh

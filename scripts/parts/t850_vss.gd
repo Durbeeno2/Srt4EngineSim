@@ -91,10 +91,8 @@ static func build() -> Dictionary:
 	for i in [-1,0,1]:
 		var at: Vector3 = SOCKET+X*(5*i)+AXIS*18.6
 		contacts.append(F.plate(1.8,.72,.2,9.8,at,FRAME))
-	var screw := [_turn([[0,-12.1],[2.6,-12.1],[2.72,-11.5],[2.72,5.88],
-		[6.6,5.88],[6.6,7],[6.1,7.35],[0,7.35]],SCREW,24),
-		_turn([[0,7.35],[5.74,7.35],[5.74,11.1],[5.05,11.7],[0,11.7]],SCREW,6)]
-	screw.append(F.piece(K.helix(2.78,12,12,.48,6),SCREW-AXIS*11.5,BASIS))
+	const Fastener = preload("res://scripts/parts/flange_bolt.gd")
+	var screw:=[Fastener.place(Fastener.make(6,1,18,5.82,6.6,true),SCREW+AXIS*5.88,AXIS)]
 	var gasket := K.circle(1.13,Vector2(13.41,-7.42),16)
 	gasket.append(gasket[0])
 	var plug := _turn([[1.9,-19.98],[8.8,-19.98],[12.4,-17],[13.8,-12],

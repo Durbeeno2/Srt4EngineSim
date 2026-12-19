@@ -12,6 +12,7 @@ uniform float roughness = 0.35;
 uniform vec4 emission : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_energy = 0.0;
 uniform bool cuttable = true;
+uniform bool head_relief = false;
 uniform float grain = 0.0;          // 0 machined/smooth .. 1 rough sand casting
 uniform sampler3D visibility_grid : filter_linear, repeat_disable;
 uniform sampler3D casting_noise : filter_linear, repeat_enable;
@@ -36,6 +37,22 @@ void fragment() {
 	highp float n2 = dot(NORMAL,NORMAL);
 	NORMAL = n2 > 0.0001 ? NORMAL * inversesqrt(n2) : VIEW;
 	if (dot(NORMAL, VIEW) < 0.0) NORMAL = -NORMAL;
+	// Registered head side walls show a shallow ~7 mm diamond repeat.
+	// Restrict the relief to the drafted flanks below the machined rail
+	// and filter it away at distance or when seen edge on.
+	if (head_relief) {
+		highp vec3 mm = local_pos * 1000.0;
+		highp float side = sign(mm.z);
+		highp float slope = mm.y < 339.0 ? 2.0/18.0 : 7.5/28.45;
+		highp float depth = abs(mm.z) - 88.0 - slope*(mm.y-339.0);
+		highp float mask = smoothstep(322.0,328.0,mm.y)*(1.0-smoothstep(365.0,368.0,mm.y));
+		mask *= 1.0-smoothstep(0.05,0.25,abs(depth));
+		mask *= 1.0-smoothstep(0.65,2.5,length(fwidth(mm.xy)));
+		highp vec2 phase = vec2(mm.x+mm.y,mm.x-mm.y)*0.897598;
+		highp vec2 grad = sin(phase)*smoothstep(vec2(-0.5),vec2(0.9),cos(phase));
+		vec3 tangent = mat3(VIEW_MATRIX)*mat3(MODEL_MATRIX)*vec3(grad.x+grad.y,grad.x-grad.y,side*slope*(grad.x-grad.y));
+		NORMAL = normalize(NORMAL + 0.092*mask*tangent);
+	}
 	float visibility = 1.0;
 	if (engine_visibility > 0.0) {
 		vec3 normal_world = mat3(INV_VIEW_MATRIX) * NORMAL;
@@ -126,11 +143,11 @@ static func _variant(ghost: bool) -> Shader:
 	return _shaders[key]
 
 
-static func make(color: Color, metallic := 0.8, roughness := 0.35, cuttable := true, grain := -1.0) -> ShaderMaterial:
+static func make(color: Color, metallic := 0.8, roughness := 0.35, cuttable := true, grain := -1.0, head_relief := false) -> ShaderMaterial:
 	# castings get grain automatically (rough, cuttable parts); machined moving parts stay smooth
 	if grain < 0.0:
 		grain = clampf((roughness - 0.3) * 2.2, 0.0, 1.0) if cuttable else clampf((roughness - 0.3) * 1.2, 0.0, 0.4)
-	var key := "%s|%.2f|%.2f|%s|%.2f" % [color.to_html(), metallic, roughness, cuttable, grain]
+	var key := "%s|%.2f|%.2f|%s|%.2f|%s" % [color.to_html(), metallic, roughness, cuttable, grain, head_relief]
 	if _cache.has(key):
 		return _cache[key]
 	ensure_globals()
@@ -143,6 +160,7 @@ static func make(color: Color, metallic := 0.8, roughness := 0.35, cuttable := t
 	m.set_shader_parameter("roughness", roughness)
 	m.set_shader_parameter("cuttable", cuttable)
 	m.set_shader_parameter("grain", grain)
+	m.set_shader_parameter("head_relief",head_relief)
 	_cache[key] = m
 	return m
 

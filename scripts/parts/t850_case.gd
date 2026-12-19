@@ -1,9 +1,10 @@
 ## 2004 VIN S T850 cross section and PL 21-68, 72 (Figs 29-32, 45-47).
 ## MP case components 1893/5541, 1894/5542, 1896/5545 and used housings
 ## 297897734853 / 1791934794. Bolt counts for both end closures are from
-## the manual. Contours, offsets, ribs and fastener sizes are photo fits
+## the manual. EDV/DDR fastener references in T850.md. Other details are fits
 ## to this engine's shaft and flywheel datums. All dimensions in mm.
 extends RefCounted
+const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
@@ -210,9 +211,10 @@ static func _face(out:Dictionary,land:Array) -> void:
 		var stop:=247 if p==EARS[12] else 262
 		_rib(land,at+AX*10-n*7,AX*stop+n*(tip+1),8.2,5.5)
 	# PL 2004 T850-120, three M12 x 50 screws and one stud.
+	var mount:=Fastener.make(12,1.75,50,11.28,12) # 6501742
 	for i in [0,1,12]:
 		var p:Vector2=EARS[i]
-		_bolt(bell_bolts,Vector3(244,p.x,p.y),AX,50,6)
+		bell_bolts.append(Fastener.place(mount,Vector3(244,p.x,p.y),AX))
 	var stud := Vector3(244,EARS[3].x,EARS[3].y)
 	bell_bolts.append(_ring(stud-AX*46,AX,5.9,0,63,24))
 	bell_bolts.append(_ring(stud,AX,11,6,1.6))
@@ -226,8 +228,8 @@ static func _face(out:Dictionary,land:Array) -> void:
 	var bores:=holes.duplicate()
 	for p in EARS:
 		if p in [EARS[9],EARS[10],EARS[11]]: continue
-		bolt_holes.append(F.turn([[6.3,215.55],[6.33,219],[6.32,243.8],[6.0,243.8],
-			[6.0,218],[6.3,215.55]],Vector3(0,p.x,p.y),RotatingParts.y_to_x(),20))
+		bolt_holes.append(F.turn([[6.3,215.55],[6.33,219],[6.32,243.8],[6.18,243.8],
+			[6.18,218],[6.3,215.55]],Vector3(0,p.x,p.y),RotatingParts.y_to_x(),20))
 	for polygon in [
 			[Vector2(33,154),Vector2(55,147),Vector2(54,169),Vector2(45,174)],
 			[Vector2(63,145),Vector2(98,120),Vector2(112,136),Vector2(81,163),Vector2(67,153)],
@@ -365,7 +367,13 @@ static func _bell(out:Dictionary) -> void:
 	_bell_cap(out,land)
 	# Continue the three M10 bores through the drafted bosses, reinforcing
 	# webs and dome. Preserve the shell beyond the boss bottoms.
-	var ports := [[DIFF,AX,86,280,345]]
+	var ports := [[DIFF,AX,86,280,345]]+diff_cuts()
+	for angle in EXTENSION_ANGLES:
+		ports.append([extension_seat(angle),AX,8.2,-35,1])
+	for i in [0,1,12,3]:
+		var eye:=Vector3(244,EARS[i].x,EARS[i].y)
+		ports.append([eye,AX,6.15,-28,0])
+		ports.append([eye,AX,12.2,-.02,20])
 	for eye in Starter.MOUNTS:
 		ports.append([Vector3(0,eye.y,-eye.x),AX,5.1,214,249])
 	var shell := F.port_shell(K.merge(land),ports)
@@ -404,7 +412,7 @@ static func _tail(p:Vector2,x:float) -> Vector2:
 
 # Twelve cover screws (PL 21-68, Fig 32). The three upper screw seats
 # follow the raised cast lip, with the outer two below its crown.
-const LUG_CENTRES := [Vector2(85,-64),Vector2(113,3),Vector2(113,77),
+const LUG_CENTRES := [Vector2(85,-64),Vector2(104,9),Vector2(104,77),
 	Vector2(81,132),Vector2(22,164),Vector2(-67,146),Vector2(-119,136),
 	Vector2(-142,82),Vector2(-141,-33),Vector2(-107,-95),
 	Vector2(-20,-107),Vector2(31,-94)]
@@ -413,6 +421,20 @@ const END_LUGS := [0,1,2,3,4,5,6,7,8,9,10,11]
 static func _end_lug(i:int) -> Vector3:
 	var v:Vector2=LUG_CENTRES[i]
 	return Vector3(501,v.x,v.y)
+
+
+# Depth fitted to the ribbed housing. Preserve screw penetration at the
+# case split while clearing the shift tower above the two top sockets.
+static func cover_seat(i:int) -> Vector3:
+	return _end_lug(i)+AX*(28 if i in [0,1,2] else 17)
+
+
+# PL Fig. 66 and EDV front case plate item 5. Angles are photo fits.
+const EXTENSION_ANGLES := [20,70,143,-145,-58]
+
+static func extension_seat(angle:float) -> Vector3:
+	return DIFF+AX*238+Vector3.UP.rotated(AX,deg_to_rad(angle))*50.5
+
 
 
 # Chord interpolation rounds off the front flank without rounding over
@@ -564,8 +586,8 @@ static func _case(out:Dictionary) -> void:
 	var tower_cuts:=[ [deck,Vector3.UP,91,5.1,31] ]
 	for v in preload("res://scripts/parts/t850_shift.gd").BOLTS:
 		var post:=deck+XZ*Vector3(v.x,v.y,0)
-		tower_cuts.append([post,Vector3.UP,3.35,-10,8])
-		body.append(_ring(post+Vector3.UP*5,Vector3.DOWN,7.5,3.4,17,18))
+		tower_cuts.append([post,Vector3.UP,4.25,-28,8])
+		body.append(_ring(post+Vector3.UP*5,Vector3.DOWN,7.5,4.38,32,18))
 	body.append(F.piece(K.frame_plate(K.rounded_rect(136,132,14),K.rounded_rect(114,104,9),10),deck,XZ))
 	for x in [356,480]:
 		body.append(F.plate(8,129,3,15,Vector3(x,96,37),XZ))
@@ -615,7 +637,7 @@ static func _case(out:Dictionary) -> void:
 	body.append(_ring(Vector3(350,67,17),AX,11,6.95,28))
 	# The lower web overlaps the cradle. Bore both halves of the casting.
 	var drain_cut := [Service.DRAIN,Vector3.DOWN,9.2,-34,3]
-	var pocket := _machine(body,[[Vector3(326,-50,-126),AX,23,-3,12],drain_cut]+tower_cuts+socket_cuts)
+	var pocket := _machine(body,[[Vector3(326,-50,-126),AX,23,-3,12],drain_cut]+tower_cuts+socket_cuts+diff_cuts())
 	_add(out,"Case",[F.piece(pocket)],AL,CORE)
 
 
@@ -677,20 +699,25 @@ static func _cast_flutes(housing:Array) -> void:
 		_rib(housing,Vector3(500,108,z),Vector3(515,101,z),11,6)
 
 
+const PLATE_HOLES := [Vector2(32,-22),Vector2(37,9),Vector2(16,37),Vector2(-4,67),Vector2(-25,106),
+			Vector2(-66,106),Vector2(-83,75),Vector2(-85,25),Vector2(-82,-45),Vector2(-46,-60),Vector2(-13,-44)]
+
 ## Factory Figs. 30 and 32. Eleven plate bolts and twelve housing bolts
 ## are independent sets, with the snap-ring seats exposed at the first split.
 static func _end(out:Dictionary) -> void:
 	var housing := [_shell(493,510,7),_shell(510,525,7),_shell(525,546,7),_shell(493,501,17)]
 	_cast_flutes(housing)
 	var plate := []
+	# Mopar 6100299. The final 17 is not a pitch specification.
+	var cover_screw:=Fastener.make(8,0,45,7.52,8.5,true)
 	var end_bolts := []
 	var plate_bolts := []
 	var rim := _outline(8)
 	var holes := []
 	for i in END_LUGS:
-		var p := _end_lug(i)
-		housing.append(_ring(p,-AX,10.8,4.4,8,20))
-		_bolt(end_bolts,p,AX,16 if i in [0,1,2] else 26)
+		var p := cover_seat(i)
+		housing.append(_ring(p,-AX,10.8,4.4,p.x-493,20))
+		end_bolts.append(Fastener.place(cover_screw,p,AX))
 	# Raised seats and a three-lobed end stamping above the two shaft journals.
 	var plate_edge := PackedVector2Array()
 	for row in [[0,0,42],[-44,74,45],[G.IDLER.y,G.IDLER.z,34]]:
@@ -723,8 +750,7 @@ static func _end(out:Dictionary) -> void:
 		var bore:=30.5 if row[2]==42 else 27.5 if row[2]==45 else 16.5
 		housing.append(_ring(at-AX*3,-AX,35 if row[2]>35 else 21,bore,9))
 	var backing := [K.circle(7,Vector2(44,87)),K.circle(30.5),K.circle(27.5,Vector2(-44,74)),K.circle(16.5,Vector2(G.IDLER.y,G.IDLER.z))]
-	for v in [Vector2(32,-22),Vector2(37,9),Vector2(16,37),Vector2(-4,67),Vector2(-25,106),
-			Vector2(-66,106),Vector2(-83,75),Vector2(-85,25),Vector2(-82,-45),Vector2(-46,-60),Vector2(-13,-44)]:
+	for v in PLATE_HOLES:
 		holes.append(K.circle(3.5,v,12))
 		backing.append(K.circle(3.35,v,12))
 		plate_edge.append_array(K.circle(8,v,12))
@@ -781,11 +807,11 @@ static func _end(out:Dictionary) -> void:
 	# The 28 tangent cutting planes must clear the 4 mm shanks but
 	# stay inside the twenty-sided boss bores, including at corners.
 	for i in END_LUGS:
-		var seat:=_end_lug(i)
-		toolpaths.append([seat,AX,4.3,-8.1,1])
+		var seat:=cover_seat(i)
+		toolpaths.append([seat,AX,4.3,492.9-seat.x,.1])
 		# The lower fill-side screw passes a shallow scallop where
 		# the skirt of the case turns back under the fill boss.
-		if i==9:toolpaths.append([seat,AX,8.35,0,28])
+		toolpaths.append([seat,AX,8.68,-.02,58])
 	for hole in holes:
 		var c:=Vector3(556.4,hole[0].x-3.5,hole[0].y)
 		toolpaths.append([c,AX,3.27,-16,0])
@@ -812,6 +838,18 @@ static func _arch(profile:Array,rear:bool,start:=0.0,stop:=PI) -> Array:
 		if not old.is_empty(): BlockHead._strip(st,old,row,false)
 		old=row
 	return F.piece(K._finish(st))
+
+
+const DIFF_SEATS := [Vector2(259,61),Vector2(294,78),Vector2(325,120),Vector2(378,67)]
+
+static func diff_cuts() -> Array:
+	var cuts:=[]
+	for v in DIFF_SEATS:
+		for side in [-1,1]:
+			var at:=DIFF+Vector3(v.x,side*v.y,15)
+			cuts.append([at,Vector3.BACK,4.12,-31,.1])
+			cuts.append([at,Vector3.BACK,8.25,-.02,90])
+	return cuts
 
 
 static func _diff(out:Dictionary) -> void:
@@ -842,7 +880,7 @@ static func _diff(out:Dictionary) -> void:
 		edge.reverse()
 		for v in edge: rail.append(Vector2(v.x,sign_y*(v.y+13)))
 		var holes := []
-		for v in [Vector2(259,61),Vector2(294,78),Vector2(325,120),Vector2(378,67)]:
+		for v in DIFF_SEATS:
 			var c := Vector2(v.x,sign_y*v.y)
 			holes.append(K.circle(4.2,c,14))
 			var p := DIFF+Vector3(c.x,c.y,15)
@@ -876,25 +914,33 @@ static func _diff(out:Dictionary) -> void:
 	nose.append(F.turn([[31.08,396],[RETURN_R,396],[50,399],[46,402],
 		[44,405],[44,411],[43,412],[32,412],[31.08,411],[31.08,396]],
 		DIFF,RotatingParts.y_to_x(),48))
+	var extension_bolts := []
 	for p in [DIFF+AX*193,DIFF+AX*401]:
 		seals.append(F.turn([[20.9,0],[25,0],[25,1],[26,1],[26,0],[30,0],[31,1],[31,10],[25,10],[23,6],[21,9],
 			[20,8],[21.6,4],[20.9,0]],p,RotatingParts.y_to_x(),48))
-	for j in 4:
-		var a := TAU*(j+.5)/4
-		var n := Vector3(0,cos(a),sin(a))
-		var at := DIFF+AX*238+n*49
+	var shaft_cuts:=[]
+	var extension_screw:=Fastener.make(8,1.25,33,7.52,8.0) # 6500511
+	for angle in EXTENSION_ANGLES:
+		var at:=extension_seat(angle)
+		var n:=(at-DIFF-AX*238).normalized()
+		shaft_cuts.append([at,AX,4.25,-1,35])
+		shaft_cuts.append([at,AX,8.2,-47,.01])
+		var half_case:=shell if n.z>0 else nose
+		half_case.append(_ring(at+AX*9,AX,9,4.4,25,20))
 		extension.append(_ring(at,AX,10,4.4,9))
 		_rib(extension,DIFF+AX*211+n*37,at+n*3,8)
-		_bolt(extension,at,-AX,27)
-	_add(out,"DiffCover",[[Vss.cover(K.merge(shell))]],AL,REAR)
+		extension_bolts.append(Fastener.place(extension_screw,at,-AX))
+	_add(out,"DiffCover",[[F.port_shell(Vss.cover(_machine(shell,diff_cuts())),shaft_cuts)]],AL,REAR)
 	var drain_cuts := []
 	Service.drain_seat(nose,drain_cuts)
-	_add(out,"DiffCradle",[F.piece(_machine(nose,drain_cuts))],AL,CORE)
+	_add(out,"DiffCradle",[F.piece(_machine(nose,drain_cuts+shaft_cuts+diff_cuts()))],AL,CORE)
 	_add(out,"DiffBolts",bolts,STEEL,REAR*1.38)
 	_add(out,"ImpactBlocker",guard,STEEL,REAR*1.19)
-	_add(out,"Extension",extension,AL,-AX*.205)
-	_add(out,"AxleSeals",seals,POLY,Vector3.DOWN*.167,.04)
-	_add(out,"ChipMagnet",[F.plate(26,11,2,14,DIFF+Vector3(358,-64,16))],STEEL,Vector3.DOWN*.124)
+	_add(out,"Extension",[F.piece(_machine(extension,shaft_cuts))],AL,-AX*.205)
+	_add(out,"ExtensionBolts",extension_bolts,STEEL,-AX*.27)
+	_add(out,"ExtensionSeal",[seals[0]],POLY,-AX*.31,.04)
+	_add(out,"CradleSeal",[seals[1]],POLY,AX*.075,.04)
+	_add(out,"ChipMagnet",[F.plate(26,11,2,14,DIFF+Vector3(357,-63,16))],STEEL,Vector3.DOWN*.124)
 
 
 

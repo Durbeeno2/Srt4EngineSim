@@ -9,7 +9,8 @@ const Charge = preload("res://scripts/parts/charge_insert.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
-const ECT := Vector3(-280,277,-161)
+const ELBOW := Vector3(-225,435,-160)
+const ECT := Vector3(-269,272,-135)
 const FACE := Basis(Z,Y,-X)
 
 
@@ -41,7 +42,7 @@ static func _sleeve(loom:Array,points:Array) -> void:
 
 ## Engine coolant temperature, K4 and K2. The sender in BlockHead has a
 ## 9 x 11 opening, ten deep. The latch is above the two terminal windows.
-static func _ect(loom:Array,tap:Vector3) -> void:
+static func _ect(loom:Array) -> void:
 	var holes := [BlockHead._at(K.rounded_rect(1.6,3,.25),Vector2(0,-2))]
 	for s:float in [-1,1]:
 		holes.append(BlockHead._at(K.rounded_rect(2.25,2.15,.32),Vector2(s*1.95,1.85)))
@@ -66,10 +67,10 @@ static func _ect(loom:Array,tap:Vector3) -> void:
 			seal,Basis(Z,PI/2),16))
 		var end := join+Z*(1.16*s)
 		var wire := K.spline(PackedVector3Array([seal-X*16,seal-X*20,seal-X*25,
-			Vector3(-314,284,-170+s*1.9),end,end+Y*2-Z]),5)
+			Vector3(-310,279,-151+s*1.9),end,end+Y*2-Z]),5)
 		loom.append(F.piece(K.tube(wire,.80,12,false)))
-	_sleeve(loom,[join,Vector3(-322,350,-192),Vector3(-264,403,-196),
-		Vector3(-216,406,-157),tap])
+	_sleeve(loom,[join,Vector3(-322,350,-192),Vector3(-299,424,-166),
+		ELBOW])
 
 
 ## Inlet air temperature, K21 and K4. The seals move with the plug on
@@ -88,6 +89,20 @@ static func _iat(loom:Array,junction:Vector3) -> void:
 		Vector3(424,61,-214),junction])
 
 
-static func build(loom:Array,junction:Vector3,ect_tap:Vector3) -> void:
-	_ect(loom,ect_tap)
+static func build(loom:Array,junction:Vector3,ect:Array) -> void:
+	_ect(ect)
 	_iat(loom,junction)
+
+## The plug first backs out of its socket. Swing the lead away from
+## the filler and let only the last taped section flex at the loom tap.
+static func pose(lead:Node3D, wrap:Node3D, tap:Vector3, t:float, loom:Vector3, socket:Vector3) -> void:
+	var swing:=smoothstep(.009,.05,t)*(1-smoothstep(.17,.34,t))
+	var turn:=Basis(Y,-.34*swing)*Basis(Z,-.85*swing)
+	var plug:=socket-X*.022*smoothstep(0,.009,t)
+	var pull:=plug.lerp(loom,smoothstep(.009,.026,t))
+	lead.transform=Transform3D(turn,tap-turn*tap+pull)
+	var start:=lead.transform*(ELBOW*K.MM)
+	var span:=tap+loom-start
+	var frame:=Basis(Quaternion(Y,span.normalized()))
+	frame.y=span/.045
+	wrap.transform=Transform3D(frame,start)

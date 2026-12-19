@@ -44,7 +44,7 @@ static func takeoff(section: String, id: String, travel: Vector3) -> Vector3:
 				return Vector3(.356,.21,0)
 			return Vector3(.356,.165,0)
 		"case":
-			if id=="T850BellFasteners": return Vector3(-.065,0,-.28)
+			if id=="T850BellFasteners": return Vector3.ZERO
 			if id=="T850FillPlug": return X*.482+travel
 			if id=="T850EndHousing" or id.begins_with("T850Reverse"): return Vector3(.482,0,0)
 			if id=="T850CoverBolts": return Vector3(.61,0,0)
@@ -62,15 +62,29 @@ static func takeoff(section: String, id: String, travel: Vector3) -> Vector3:
 ## Full-engine display path in metres. The mounting parts use the block as
 ## their datum until the case moves off. Inspection has its own parts layout.
 static func mounting_offset(section: String, id: String, travel: Vector3, case_offset: Vector3, t: float) -> Vector3:
-	if id=="T850BellFasteners":
-		# Withdraw through the plate before the lateral move.
-		return Vector3(travel.x*t,0,travel.z*smoothstep(.07,1,t))
+	# During a full-engine spread the mounting group follows the case.
+	# Keep the bell screws and stud in their seats on both display paths.
+	if id=="T850ExtensionBolts":
+		return -X*(.024*smoothstep(0,.05,t)+.246*t)
+	if section=="gears":
+		# Keep both reverse gears concentric with the openings as the
+		# long end screws pass them, then separate the parallel stacks.
+		return X*travel.x*t+(travel-X*travel.x)*maxf(0,(t-.25)/.75)
+	if id in ["T850DiffCover","T850DiffBolts","T850ImpactBlocker"]:
+		return travel*maxf(0,(t-.103)/.897)
+	if id=="ShiftPlateBolts" or id in ["CrossoverArm","SelectorArm","ShiftPlate","ShiftPlugs","SelectorDetent","SelectorSprings","SelectorFinger"]:
+		# Clear the overhanging levers, then pull vertically until the
+		# shanks leave the deck. The whole tower can now move outboard.
+		var tower:=X*.356*smoothstep(.12,1,t)+Y*.21*t
+		if id in ["CrossoverArm","SelectorArm"]: return tower+Y*.181*smoothstep(0,.047,t)
+		if id=="ShiftPlateBolts": return tower+Y*.116*smoothstep(.048,.12,t)-Z*.163*smoothstep(.32,.59,t)
+		return tower
 	if id.begins_with("T850VSS"):
 		# Follow the socket on the receding cover and lift along its axis.
-		return Case.REAR*t+travel*smoothstep(0,.17,t)
+		return Case.REAR*maxf(0,(t-.103)/.897)+travel*smoothstep(0,.17,t)
 	if section=="quaife":
 		# Unmesh from the pinion before its axial travel.
-		return travel*t+Z*.002*smoothstep(0,.02,t)
+		return travel*maxf(0,(t-.103)/.897)+Z*.002*smoothstep(0,.02,t)
 	if section not in ["starter","shield"]: return travel*t
 	var offset := Vector3.ZERO
 	if id=="T850CollarBolts":
