@@ -2,6 +2,7 @@
 extends SceneTree
 
 const Surface=preload("res://scripts/ui/guide_surface.gd")
+const PartName=preload("res://scripts/ui/part_name.gd")
 var failures := 0
 var checks := 0
 
@@ -25,6 +26,49 @@ func _tap_visible(guide, cam, mesh: MeshInstance3D) -> bool:
 		cam._pick_part(pixel)
 		if guide.chosen==mesh: return true
 	return false
+
+
+## A tapped part never shows a raw node name.
+func _names(guide,model:EngineModel) -> void:
+	for row in [["TSync34HighBlocker","4th gear blocker ring"],["TSync5RHighDogs","Reverse dog teeth"],["TSync12Sleeve","1-2 synchronizer sleeve"],
+			["ShiftRail15","1-2 and 5-R shift rail"],["Fork5R","5-R shift fork"],["PSReturnHose","Power steering return hose"],
+			["ACSuctionHose","A/C suction hose"],["OilPumpORing","Oil pump O-ring"],["IATSensor","IAT sensor"],["T850VSSseal","T850 speed sensor seal"],
+			["Valve2E1","Cylinder 2 exhaust valve"],["Piston3","Piston 3"],["LeftPlanet0","Left helical pinion 1"],["Sun-1","Right sun gear"],
+			["TInputEndBearingInner","Input end bearing inner race"],["ThermostatHousing","Thermostat housing"],["ElbowBoltA","Elbow bolt A"]]:
+		check(PartName.readable(row[0])==row[1],"%s reads %s"%[row[0],PartName.readable(row[0])])
+	var tidy:=RegEx.create_from_string("^[A-Z0-9][A-Za-z0-9/., -]*$")
+	var untidy:=RegEx.create_from_string("[a-z][A-Z]|T 850|Mesh|(^| )[a-z]( |$)|  ")
+	var bad:=PackedStringArray()
+	for mi in model.find_children("*","MeshInstance3D",true,false):
+		var node:=String(mi.name)
+		if node.begins_with("@"): node=String(mi.get_parent().name)
+		var text:=PartName.readable(node)
+		if not tidy.search(text) or untidy.search(text): bad.append(node+" = "+text)
+	check(bad.is_empty(),"part names: "+", ".join(bad.slice(0,8)))
+	# The build calls the two sides of a synchronizer Low and High. Names say which gear that is.
+	for pair in ["12","34","5R"]:
+		var middle:=[]
+		for part in ["TSync"+pair+"LowBlocker","TSync"+pair+"HighBlocker","TIntermediateGear"+pair[0],"TIntermediateReverse" if pair[1]=="R" else "TIntermediateGear"+pair[1]]:
+			var mi:=model.find_child(part,true,false) as MeshInstance3D
+			middle.append((mi.global_transform*mi.get_aabb()).get_center().x)
+		check(absf(middle[0]-middle[2])<absf(middle[1]-middle[2]) and absf(middle[1]-middle[3])<absf(middle[0]-middle[3]),"synchronizer sides "+pair)
+
+
+## Aim at points spread over a part. The tap has to meet that surface or something in front of it.
+func _solid(guide,cam,mesh:MeshInstance3D,label:String) -> void:
+	var faces:=mesh.mesh.get_faces()
+	var aimed:=0
+	var holes:=0
+	for i in range(0,faces.size(),3*maxi(1,faces.size()/600)):
+		var world:=mesh.to_global((faces[i]+faces[i+1]+faces[i+2])/3)
+		var pixel:Vector2=cam.unproject_position(world)
+		if not guide.get_rect().has_point(pixel): continue
+		aimed+=1
+		guide._hit_test(pixel)
+		if guide.chosen and cam.global_position.distance_to(guide.chosen.to_global(guide.local_point))<cam.global_position.distance_to(world)+.0005: continue
+		holes+=1
+	guide.chosen=null
+	check(aimed>50 and holes*100<=aimed,"%s is solid to a tap, %d of %d passed through"%[label,holes,aimed])
 
 
 func _hose_tap(hud,guide,cam,model:EngineModel,view:String,key:String,t:float) -> void:
@@ -132,6 +176,25 @@ func _run() -> void:
 		cam._reset()
 		await process_frame
 		check(guide.chosen==null,"clear "+row[1])
+	# Finely modelled parts have triangles well under a square millimetre.
+	for row in [["TurboRotor","CompressorWheel"],["TurboRotor","TurbineWheel"],["OilRotors","OilPumpInner"],
+			["OilRotors","OilPumpOuter"],["WaterSpindle","WaterPumpImpeller"],["TInputView","TInputGear1"]]:
+		hud._inspect(row[0])
+		for i in 3: await process_frame
+		var found:=model.find_child(row[1],true,false)
+		var piece:=(found if found is MeshInstance3D else found.get_child(0)) as MeshInstance3D
+		for turn in (6 if row[0]=="TurboRotor" else 1):
+			model._wheel_angle=TAU*(turn+.37)/6
+			model._last_us=Time.get_ticks_usec()
+			model.apply_state(state)
+			_solid(guide,cam,piece,"%s %d"%[row[1],turn])
+		cam._reset()
+	_names(guide,model)
+	hud._inspect("PistonSet")
+	for i in 3: await process_frame
+	var crown:=model.find_child("Piston1",true,false).get_child(0) as MeshInstance3D
+	check(_tap_visible(guide,cam,crown) and guide.caption[0]=="Piston 1","piston caption "+str(guide.caption))
+	cam._reset()
 	guide.enable_labels(false)
 	await _hose_tap(hud,guide,cam,model,"TurboOil","TurboDrainHose",.057)
 	await _hose_tap(hud,guide,cam,model,"TurboWater","TurboReturnHose",.091)

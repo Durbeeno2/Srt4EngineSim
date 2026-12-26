@@ -181,6 +181,7 @@ var triangles := {}
 var _pan_focus := false
 var _detail_labels:=false
 const FlexSurface=preload("res://scripts/ui/guide_surface.gd")
+const PartName=preload("res://scripts/ui/part_name.gd")
 var _face:=-1
 var _flex_pin:=PackedVector3Array()
 const Hardware = preload("res://scripts/parts/fastener_guide.gd")
@@ -274,26 +275,26 @@ func _hit_test(at: Vector2) -> void:
 		var mi: MeshInstance3D = item[1]
 		var inv: Transform3D = item[2]
 		var id := mi.mesh.get_instance_id()
-		# Resolve shallow rays through bolt threads and seal lips at
-		# millimetre scale, away from the triangle solver's epsilon.
+		# Test in millimetres. In metres the triangle solver treats anything
+		# under about 5 square millimetres as parallel to the ray, so a tap
+		# passed straight through finely modelled parts such as turbo wheels.
 		var flex:=mi.mesh is ArrayMesh and mi.get_blend_shape_count()>0
-		var units := 1000.0 if mi in _bolt_heads or flex or mi.has_meta("chra_internal") else 1.0
 		var mesh:TriangleMesh
 		if flex:
 			mesh=FlexSurface.shape(mi)
 		elif not triangles.has(id):
 			if triangles.size()>=72: triangles.clear()
-			if units==1.0:
-				triangles[id] = mi.mesh.generate_triangle_mesh()
-			else:
-				var shape := TriangleMesh.new()
-				shape.create_from_faces(Transform3D(Basis().scaled(Vector3.ONE*units),Vector3.ZERO)*mi.mesh.get_faces())
-				triangles[id] = shape
-		if not flex: mesh=triangles[id]
+			var skin := mi.mesh.get_faces()
+			if not skin.is_empty():
+				mesh=TriangleMesh.new()
+				mesh.create_from_faces(FlexSurface.SCALE*skin)
+			triangles[id]=mesh
+		else:
+			mesh=triangles[id]
 		if not mesh: continue
-		var hit := mesh.intersect_ray((inv*origin)*units,(inv.basis*dir).normalized())
+		var hit := mesh.intersect_ray((inv*origin)*FlexSurface.MM,(inv.basis*dir).normalized())
 		if hit.is_empty(): continue
-		var point: Vector3 = hit.position/units
+		var point: Vector3 = hit.position/FlexSurface.MM
 		var world := mi.global_transform*point
 		if model._cutaway and world.z < 0 and mi.has_meta("opaque_mat") and mi.get_meta("opaque_mat").get_shader_parameter("cuttable"): continue
 		var d := world.distance_squared_to(origin)
@@ -438,9 +439,9 @@ func pick(at: Vector2) -> void:
 			var bank := clampi(roundi((local_point.y*1000+62.4)/43.8),0,3)
 			caption = ["PCM C%d · %s" % [bank+1,["Black","Gray","White","Green"][bank]],"Blank position on the five-speed unit." if bank==3 else "38-way engine controller connection"]
 			return
-		var rx := RegEx.new()
-		rx.compile("([a-z0-9])([A-Z])")
-		caption = [rx.sub(title,"$1 $2",true).capitalize(),""]
+		# An unnamed piece belongs to the assembly that holds it.
+		if title.begins_with("@"): title=pivot
+		caption = [PartName.readable(title),""]
 		# Use the most specific match. A shaft nut must not inherit the
 		# shaft label just because that entry appears earlier.
 		var matched:=0

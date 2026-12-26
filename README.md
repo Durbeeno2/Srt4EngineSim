@@ -53,6 +53,7 @@ On a phone the clutch, brake and gas are pedals and the gears sit in a shift gat
 - Open **Inspect → Boost & vacuum → Cartridge** and drag **Exploded view** to withdraw the TD04LR center section along its shaft.
 - Choose **PDC open** or **PDC lid map** under **Electrical** and pick a fuse or relay to see its circuit.
 - Pick any of 364 bolt locations for size, part number and torque where verified. The bedplate, cam caps, manifold supports and engine mounts are new.
+- Turn on **Tools → Tap for part names** and touch anything. Turbo wheels, gears, valves and pump rotors no longer let a tap pass through to the part behind them.
 - The thermostat, fans, cranking advance, oxygen sensor timing, catalyst test and code clearing now follow the factory manual.
 
 [Engine Lab guide](docs/POWERTRAIN_LAB.md) · [TD04LR and manifold supports](docs/MANIFOLD_SUPPORTS.md) · [Fuse box](docs/PDC_AUDIT.md) · [Release notes](docs/releases/v0.80.md) · [Download v0.80](https://github.com/Durbeeno2/Srt4EngineSim/releases/tag/v0.80)
