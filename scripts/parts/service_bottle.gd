@@ -30,6 +30,11 @@ static func route() -> PackedVector3Array:
 	path.append(PORT)
 	return path
 
+## The bottle and hose rise ahead of the rear A/C pair.
+static func release(t:float) -> float:
+	return maxf(t,.014*smoothstep(0,.00016,t))
+
+
 ## First withdraw along the two nonparallel nipples. Apply the small
 ## change in offset along the span. Both collars retain their own axes.
 static func withdrawal(t:float, neck:Vector3) -> Transform3D:
@@ -52,6 +57,9 @@ static func _add(parent:Node3D,id:String,parts:Array,color:Color,metal:float,pul
 	var node:=MeshInstance3D.new()
 	node.name=id
 	node.mesh=K.merge(parts)
+	if id=="RecoveryHose":
+		# Keep the clip and rolled bead seated on a cylindrical cuff.
+		node.mesh=preload("res://scripts/parts/air_separation.gd").over_guard(node.mesh,.268)
 	node.material_override=M.make(color,metal,.46)
 	node.set_meta("opaque_mat",node.material_override)
 	node.set_meta("explode",pull)

@@ -105,6 +105,16 @@ span(metal,[(43,274,140),(43,295,160),(43,295,198)],[17,17,17],6)
 span(metal,[(46,282,152),(63,282,169),(79,290,191)],[20,18,20],8)
 span(metal,[(51,303,147),(63,301,159),(82,296,169)],[5,4,6],6)
 
+# PL 11-8 Fig. 11, support at the underside of the turbine feed. The
+# registered EDV hot side has a pierced ear on X=84.8..94.3. Lower
+# edge at Y=234.6, web flaring inboard towards the scroll. Do not fit
+# a second solid over the passage or close off the underside of the arch.
+ear_r=np.hypot((Y-252.62)*.92,Z-242.86)
+foot=np.maximum(np.abs(X-89.55)-4.8,ear_r-16.3)
+web=np.maximum.reduce(np.broadcast_arrays(np.abs(X-89.55)-4.8,
+    Z-259-.03*(Y-252),226-.6*(Y-252)-Z,252-Y,Y-302,Z-262,184-Z))
+join(metal,np.minimum(foot,web),5)
+
 # Shield mounting bosses and the low cast rib across Nos. 1 and 2.
 bosses=[((-147,274,143),(-156,274,160)),((-16,350,237),(-31,350,255)),
         ((49,292,147),(49,328,147)),((106,397,289),(106,405,309)),
@@ -158,5 +168,29 @@ join(metal,sleeve,2)
 core=np.maximum(core,-sleeve)
 span(core,[(43,274,127),(43,295,160),(43,295,202)],[9.6,9.6,9.6],1)
 metal=np.maximum(metal,-relief)
+# Drill the transverse eye after the passage wall-thickness pass.
+eye=np.hypot(Y-252.62,Z-242.86)
+core=np.minimum(core,np.maximum(eye-6.25,np.abs(X-89.55)-12))
+# Relieve the casting behind all four tapped lands of the M8 x 20
+# O2 screws, to the depth of the machined 10 mm flange. Include
+# clearance for the faceted bore and keep the feed wall intact.
+for u,v in [(56.73,11.89),(-56.71,-11.89),(-12.04,56.75),(11.98,-56.77)]:
+    distance=np.hypot(X-11.4-u,(Y-261.65)*.386+(Z-178.2)*.9225-v)
+    core=np.minimum(core,np.maximum(distance-4.95,np.abs(offset+5)-7))
+# PL 11-9 Fig. 13. The previous blend into the log filled the underside
+# scallops below #2 and #3 and the shoulder above #4. Fit the registered
+# hot side along each fastener axis. The #4 shoulder rolls inward by
+# Z=130, leaving room to disengage the screw but not to extract it
+# straight through the runner. Allow for the approximated flange and
+# surface-net error at #3. These are cast contours, not counterbores.
+for x,y,profile in [(-81,249,[12,11.4,11.6,11.8,12,12,0]),
+                    (81,249,[11.5,10.7,10.3,10.1,10,10,0]),
+                    (111,307,[15,14.6,11.6,8.8,5.5,-2,-3])]:
+    radius=np.interp(Z,[110,119,125,130,135,146,163],profile).astype('f')
+    space=np.hypot(X-x,Y-y)-radius
+    # Blend tangentially into surrounding metal while retaining the
+    # inferred inner wall around the exhaust passages.
+    metal=np.maximum(metal,-space)+np.maximum(3-np.abs(metal+space),0)**2/12
+    core=np.maximum(core,3.8-space)
 field=np.maximum(metal,-core)
 write_mesh('export/cast.raw',metal,core,field,origin,pitch,reduce=.7)

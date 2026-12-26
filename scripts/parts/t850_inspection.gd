@@ -34,17 +34,22 @@ static func _case(id: String, d: Vector3, t: float) -> Vector3:
 		"T850EndBolts": return X*(.09*smoothstep(.23,.27,t)+.72*smoothstep(.27,.33,t))
 		"T850EndPlate": return X*.72*smoothstep(.27,.33,t)
 		"T850CoverBolts": return X*(.10*smoothstep(.40,.427,t)+.56*cover)
-		"T850EndHousing": return X*.56*cover
+		"T850EndHousing","T850OilTrough": return X*.56*cover
+		"T850RailBushEnd": return X*(.56*cover-.055*smoothstep(.51,.54,t))
+		"T850RailBushFront": return X*.055*smoothstep(.99,1,t)
 		"T850FillPlug": return X*.56*cover+d*smoothstep(.23,.32,t)
 		"T850BellFasteners": return Vector3.ZERO # Keep the engine joint hardware in the bell flange.
-		"T850BellInputSeal","T850BellInputRace": return -X*.083*smoothstep(.095,.125,t)
+		"T850BellRetainerScrews": return -X*(.022*smoothstep(.108,.122,t)+.083*smoothstep(.122,.152,t))
+		"T850BellInputSeal","T850BellInputRace": return -X*.083*smoothstep(.122,.152,t)
+		"T850IdlerBolt": return d*smoothstep(.51,.56,t)
 		"T850BellCap","T850ForkPlug": return d*smoothstep(0,.10,t)
 		"T850CradleSeal": return X*.075*smoothstep(.12,.18,t)
 		"T850ExtensionSeal": return -X*(.10*smoothstep(.19,.215,t)+.20*smoothstep(.90,.94,t))
 		"T850ExtensionBolts": return -X*(.058*smoothstep(.21,.24,t)+.20*smoothstep(.90,.94,t))
 		"T850Extension": return -X*.20*smoothstep(.90,.94,t)
 		"T850DiffBolts": return Z*(.095*smoothstep(.84,.86,t)+.40*smoothstep(.86,.90,t))
-		"T850ImpactBlocker": return Z*.47*smoothstep(.82,.84,t)
+		"T850ImpactNuts": return Z*(.06*smoothstep(.82,.83,t)+.47*smoothstep(.83,.84,t))
+		"T850ImpactBlocker": return Z*.47*smoothstep(.83,.84,t)
 		"T850DiffCover": return Z*.40*smoothstep(.86,.90,t)
 		"T850ChipMagnet": return d*smoothstep(.98,1,t)
 	if id.begins_with("T850VSS"):
@@ -57,6 +62,10 @@ static func _train(id: String, t: float) -> Vector3:
 	# The lifting bar carries both shafts, all engaged forks, the short
 	# rail and reverse idler as a single unit (Figs. 35–37, 47–50).
 	var lift := X*.35*smoothstep(.58,.72,t)
+	# Figs. 41–44. The front needle cup and countershaft outer race
+	# stay in the main casting until the train and differential are out.
+	if id.begins_with("TInputFrontBearing"): return X*.064*smoothstep(.99,1,t)
+	if id=="TIntermediateFrontBearing": return X*.058*smoothstep(.985,.995,t)
 	if id.ends_with("EndCirclip"):
 		var input := id.begins_with("TInput")
 		return X*.405*smoothstep(.33 if input else .365,.36 if input else .395,t)+Y*.19*smoothstep(.36 if input else .395,.39 if input else .425,t)
@@ -108,6 +117,8 @@ static func offset(view: String, section: String, id: String, d: Vector3, t: flo
 			"case": return _case(id,d,t)
 			"gears": return _train(id,t)
 			"shift":
+				if id=="ShiftCableSeats": return _case("T850DiffCover",d,t)
+				if id=="ShiftCableBolts": return Y*(.069*smoothstep(.12,.16,t)+.234*smoothstep(.16,.19,t))
 				if _fork(id) or id.begins_with("ShiftRail") or id.begins_with("RailClip"):
 					return _train(id,t)
 				if id in ["SelectorArm","CrossoverArm"]: return Y*(.115*smoothstep(.103,.12,t)+.234*smoothstep(.16,.19,t))

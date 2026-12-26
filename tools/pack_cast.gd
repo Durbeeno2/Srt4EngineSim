@@ -3,7 +3,7 @@ extends SceneTree
 func _initialize():
 	var args := OS.get_cmdline_user_args()
 	var item := args[0] if not args.is_empty() else "cast"
-	assert(item in ["cast", "waterbox", "filler", "jackets", "throttle", "skirt", "beam", "compressor"])
+	assert(item in ["cast", "waterbox", "filler", "jackets", "throttle", "skirt", "beam", "compressor", "cartridge"])
 	var target := "turbofold" if item == "cast" else item
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -19,6 +19,8 @@ func _initialize():
 		var pose := Transform3D.IDENTITY
 		if item == "throttle":
 			pose = Transform3D(InductionParts._basis_along(InductionParts.TB_DIR),InductionParts.TB_FACE*MeshKit.MM)
+		if item == "cartridge":
+			pose = Transform3D(Basis.IDENTITY,TurboParts.CENTER*MeshKit.MM)
 		for v in indices:
 			var shade := lerpf(1.0, 0.22, cavity[v])
 			var p := vertices[v]

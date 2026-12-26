@@ -72,7 +72,7 @@ func rotate(degrees: float, cycles: int) -> void:
 	_ring.basis = Basis(Vector3.RIGHT,deg_to_rad(phase))*RotatingParts.yz_plane()
 
 
-func separate(t: float, isolated_water := false) -> void:
+func separate(t: float, isolated_water := false, register := 0.) -> void:
 	var pull := maxf(0,(t-.032)/.968)
 	for piece in _oil:
 		# Stay coaxial with the descending crank as the pump comes off.
@@ -90,6 +90,7 @@ func separate(t: float, isolated_water := false) -> void:
 		# Leave the backplate with the belt. Slide the four screws clear
 		# before separating the bearing and face seal from the impeller.
 		piece.position = Vector3(piece.get_meta("pump_origin"))+Vector3(piece.get_meta("pump_travel"))*spread
+		piece.position.x-=register
 		# Keep the casting clear of the bearing shoulder in the compact
 		# belt stack. The isolated view has room for full axial travel.
 		if piece.name=="WaterPump" and not isolated_water:

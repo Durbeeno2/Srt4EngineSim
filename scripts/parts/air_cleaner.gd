@@ -62,9 +62,29 @@ static func _shell(levels:Array, cap_y:float, cap_scale:float) -> ArrayMesh:
 	return K.merge([F.piece(K._finish(st)),F.piece(floor_mesh,C+Vector3.UP*cap_y,FLAT)])
 
 
-static func _screw(c:Vector3, r:float, axis:=Basis.IDENTITY) -> Array:
-	return [F.turn([[0,-8],[2.5,-8],[2.5,0],[r+2,0],[r+2,1.25],[0,1.25]],c,axis,24),
+static func _screw(c:Vector3, r:float, axis:=Basis.IDENTITY, reach:=8.0) -> Array:
+	return [F.turn([[0,-reach],[2.5,-reach],[2.5,0],[r+2,0],[r+2,1.25],[0,1.25]],c,axis,24),
 		F.turn([[0,1.24],[r,1.24],[r,4.7],[r-.55,5.2],[0,5.2]],c,axis,6)]
+
+
+## PL 9-113/114 Fig. 17, 2004 EDV air cleaner catalog items 9 and 10.
+## The front screw and outboard nut bear on the isolator sleeves.
+const FRONT := C+Vector3(-143,20,-69)
+const OUTBOARD := C+Vector3(137,20,45)
+
+
+static func mount_tips() -> PackedVector3Array:
+	return PackedVector3Array([FRONT+Vector3.UP*13,OUTBOARD+Vector3(4.2,15.2,0)])
+
+
+static func mount_hit(p:Vector3) -> Dictionary:
+	var d := p-FRONT
+	if d.y>=-22.1 and d.y<=13.1 and Vector2(d.x,d.z).length()<(6.9 if d.y>=7.98 else 3.2):
+		return {"title":"Air cleaner front screw","detail":"M6.3 × 1.81 × 30 mm • 6102039AA • 7.3 N·m"}
+	d=p-OUTBOARD
+	if d.y>=7.98 and d.y<=15.25 and Vector2(d.x,d.z).length()<8.2:
+		return {"title":"Air cleaner side nut","detail":"M6 × 1 • 34201358 • 7.3 N·m"}
+	return {}
 
 
 # Each row gives the outside and inside edge of the bend in profile,
@@ -120,7 +140,7 @@ static func build() -> Dictionary:
 	for x in [-31,31]:
 		for y in [-30,30]:
 			holes.append(K.circle(3,Vector2(x,y)))
-			hardware.append_array(_screw(seat+Vector3(x,y,17),5.65,F.aim(Vector3.BACK)))
+			hardware.append_array(_screw(seat+Vector3(x,y,17),5.65,F.aim(Vector3.BACK),14))
 	base.append(F.piece(BlockHead._drilled(K.rounded_rect(79,76,8),holes,9),seat+Vector3.BACK*12.5))
 	# Draft ribs on the tub and stop pads on the bottom of the sump.
 	for x in [-93,-61,26]:
@@ -131,12 +151,15 @@ static func build() -> Dictionary:
 	for x in [-28,26]:
 		base.append(F.plate(14,39,3,4,C+Vector3(x,-132,-20),FLAT))
 	# Front and outboard isolation lugs.
-	for p in [C+Vector3(-143,20,-69),C+Vector3(137,20,45)]:
+	for p in [FRONT,OUTBOARD]:
 		var side := signf(p.x-C.x)
 		var lug := BlockHead._drilled(K.rounded_rect(54,29,10),[K.circle(9.6,Vector2(12*side,0))],6)
 		base.append(F.piece(lug,p-Vector3.RIGHT*side*12,FLAT))
 		feet.append(F.turn([[5,-6],[12,-6],[12,-3],[9.6,-3],[9.6,3],[12,3],[12,7],[5,7],[5,-6]],p))
 		hardware.append(F.turn([[3.8,-6],[5,-6],[5,7],[8,7],[8,8],[3.8,8],[3.8,-6]],p))
+	hardware.append(I.FlangeBolt.place(I.FlangeBolt.make(6.3,1.81,30,5,6.8),FRONT+Vector3.UP*8,Vector3.UP))
+	hardware.append(F.piece(I.stud_m6(),OUTBOARD+Vector3.UP*8))
+	hardware.append(F.piece(I.washer_nut_m6(false),OUTBOARD+Vector3.UP*8))
 	# Two-level sealing rim. The thin frame is captured between both flanges.
 	var roof := _shell([[48,.968],[48,1.035],[53,1.035],[53,1.0],[62,.986],
 		[66,.967],[68,.94],[65,.932],[63,.945],[60,.959],[52,.968],[48,.968]],66.5,.94)
@@ -149,7 +172,8 @@ static func build() -> Dictionary:
 		var c := C+Vector3(p.x,0,p.y)
 		base.append(F.turn([[2.5,23],[6,23],[9,38],[9,45],[2.5,45],[2.5,23]],c))
 		lid.append(F.turn([[3,47],[9,47],[9,54],[7,56],[3,56],[3,47]],c))
-		bolts.append_array(_screw(c+Vector3.UP*56,4.62))
+		# The lid alone spans 9 mm. Extend into the lower threaded boss.
+		bolts.append_array(_screw(c+Vector3.UP*56,4.62,Basis.IDENTITY,20))
 	for i in 3:
 		var shape := _profile(1.005)
 		var path := PackedVector3Array()

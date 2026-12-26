@@ -93,7 +93,7 @@ static func _wall(parts:Array, bolts:Array) -> void:
 		var r:=5.9 if i==4 else 4.9
 		parts.append(F.turn([[r+.52,0],[r+.52,depth],[14,depth],[13,1],[12,0],[r+.52,0]],
 				base-X*depth,RotatingParts.y_to_x(),32))
-		bolts.append_array(_flange(base-X*depth,-X,r,depth+23))
+		bolts.append_array(_flange(base-X*(depth+.02),-X,r,depth+23))
 	parts.append(F.piece(BlockHead._drilled(Case._dense(poly),holes,4.95),X*(FACE-2.525),FRONT))
 	parts.append(F.plate(235,12.2,1.1,.77,Vector3(214.55,-70.2,0),FRONT))
 	# A shallow rebate under the two legs of the stamp closes the seam

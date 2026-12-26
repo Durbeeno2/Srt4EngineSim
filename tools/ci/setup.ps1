@@ -16,7 +16,7 @@ Expand-Archive $editor -DestinationPath $dest
 $archive = Get-GodotArchive 'export_templates.tpz' 'f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011'
 $zip = [IO.Compression.ZipFile]::OpenRead($archive)
 try {
-    foreach ($item in 'windows_release_x86_64.exe','android_debug.apk','android_release.apk') {
+    foreach ($item in 'windows_release_x86_64.exe','android_debug.apk','android_release.apk','linux_release.x86_64','macos.zip') {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry("templates/$item"), "$templates/$item", $true)
     }
 } finally { $zip.Dispose() }

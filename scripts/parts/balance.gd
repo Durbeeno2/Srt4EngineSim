@@ -87,9 +87,11 @@ static func carrier() -> ArrayMesh:
 			parts.append(_ring(26.5, 15.2, 13.0, x, SHAFT_Y, z))
 			parts.append(_ring(23.5, 15.2, 16.0, x, SHAFT_Y, z))
 		var edge: float = side * 54
-		# Upper tie bars span the open windows between the mounting legs.
-		parts.append([MeshKit.box(Vector3(191, 9, 8), Vector3(0, -83, side * 50)), Transform3D.IDENTITY])
-		parts.append([MeshKit.box(Vector3(171, 3, 11), Vector3(0, -79, side * 50)), Transform3D.IDENTITY])
+		# Tie the carrier ears together outside the crank envelope.
+		# Taper toward the centre pair to pass inboard of the dipstick.
+		var tie := PackedVector3Array([Vector3(-188,-83,side*73),
+			Vector3(-76,-83,side*70),Vector3(-6,-83,side*68)])
+		parts.append([MeshKit.sweep(tie,3.5,3.5,4,12),Transform3D.IDENTITY])
 		var rail := PackedVector3Array([Vector3(-152, -116, edge), Vector3(-138, -126, edge),
 			Vector3(-104, -129, edge), Vector3(34, -129, edge), Vector3(73, -110, edge)])
 		parts.append([MeshKit.sweep(rail, 3.5, 4, 3.0, 12), Transform3D.IDENTITY])
@@ -97,29 +99,32 @@ static func carrier() -> ArrayMesh:
 			Vector2(30,-126), Vector2(70,-107), Vector2(70,-139), Vector2(59,-150), Vector2(-142,-150)])
 		parts.append([MeshKit.extrude(wall, 5), Transform3D(Basis(), Vector3(0,0,edge) * MM)])
 		parts.append([MeshKit.box(Vector3(203, 6, 10), Vector3(-38,-147,side * 49)), Transform3D.IDENTITY])
-		for x in [-96.0, 96.0]:
-			var base := -132.0 if x < 0 else -110.0
-			var tower := PackedVector2Array([Vector2(5,base), Vector2(12,base), Vector2(11,base + 10),
-				Vector2(9,-63), Vector2(11,-61), Vector2(11,-42), Vector2(5,-42), Vector2(5,base)])
-			parts.append([MeshKit.lathe(tower, 24), Transform3D(Basis(), Vector3(x,0,side * 48) * MM)])
-			var foot_x := -142.0 if x < 0 else 65.0
-			var rib := PackedVector2Array([Vector2(foot_x, -98),
-				Vector2(x, -69), Vector2(x, base), Vector2(foot_x, -137)])
-			parts.append([MeshKit.extrude(rib, 7), Transform3D(Basis(), Vector3(0,0,side * 51) * MM)])
+	# PL 9-165 Fig. 149. Four carrier bolts outside the main bearing row.
+	for p in BlockHead.CARRIER_SEATS:
+		var side := signf(p.y)
+		var base := -132.0 if p.x < 0 else -110.0
+		var top := BlockHead.MAIN_SEAT_Y
+		var tower := PackedVector2Array([Vector2(5.3,base),Vector2(10.5,base),Vector2(9,base + 10),
+			Vector2(8.6,-63),Vector2(9.8,-61),Vector2(9.8,top),Vector2(5.3,top),Vector2(5.3,base)])
+		parts.append([MeshKit.lathe(tower,24,false), Transform3D(Basis(), Vector3(p.x,0,p.y) * MM)])
+		var foot := Vector3(-145 if p.x<0 else 0,-124,side * 53)
+		var brace := PackedVector3Array([Vector3(p.x+7 if p.x<0 else p.x,base+12,p.y-side*6),
+			Vector3(foot.x,-105,p.y-side*7),foot])
+		parts.append([MeshKit.sweep(brace,4,5,3,12),Transform3D.IDENTITY])
 	return MeshKit.merge(parts)
 
 
 static func mounts() -> ArrayMesh:
 	var parts := []
-	for x in [-96.0, 96.0]:
-		var base := -132.0 if x < 0 else -110.0
-		for z in [-48.0, 48.0]:
-			var pos := Vector3(x,base,z) * MM
-			parts.append([MeshKit.lathe(PackedVector2Array([Vector2(0,-3), Vector2(9,-3),
-				Vector2(9,0), Vector2(4.8,0), Vector2(4.8,-base - 40), Vector2(0,-base - 40)]), 24),
-				Transform3D(Basis(),pos)])
-			parts.append([MeshKit.lathe(RotatingParts._cyl_profile(7.5,6),6),
-				Transform3D(Basis(),pos + Vector3.DOWN * 6 * MM)])
+	for p in BlockHead.CARRIER_SEATS:
+		var base := -132.0 if p.x < 0 else -110.0
+		var pos := Vector3(p.x,base,p.y) * MM
+		var h := BlockHead.MAIN_SEAT_Y - base
+		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(0,-3), Vector2(9,-3),
+			Vector2(9,0), Vector2(5,0), Vector2(5,h), Vector2(0,h)]), 24,false),
+			Transform3D(Basis(),pos)])
+		parts.append([MeshKit.lathe(RotatingParts._cyl_profile(8.65,6),6,false),
+			Transform3D(Basis(),pos + Vector3.DOWN * 6 * MM)])
 	return MeshKit.merge(parts)
 
 

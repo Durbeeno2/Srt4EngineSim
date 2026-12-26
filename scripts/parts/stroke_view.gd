@@ -153,13 +153,12 @@ func pose(s: EngineState) -> void:
 		chamber.scale = Vector3(S.BORE-1.0,TOP-crown,S.BORE-1.0)*MM
 		chamber.material_override.set_shader_parameter("cycle",Vector4(floorf(a/180),fmod(a,180)/180,
 			s.spark[c] if firing else 0.0, s.combustion[c] if firing else 0.0))
-		chamber.material_override.set_shader_parameter("firing",firing)
+		chamber.material_override.set_shader_parameter("firing",firing and (s.burn_mask&(1<<c))!=0)
 		for i in 3:
 			var node := spray[c] if i==2 else ports[2*c+i]
 			var lift := s.exhaust_lift_mm[c] if i==1 else s.intake_lift_mm[c]
 			var peak := S.EXHAUST_LIFT if i==1 else S.INTAKE_LIFT
-			node.visible = lift > 0.05 and (i!=2 or (firing and a>=360 and a<540))
+			node.visible = lift > 0.05 and (i!=2 or (firing and s.fuel_mask&(1<<c) and a>=360 and a<540))
 			if node.visible:
 				node.material_override.set_shader_parameter("strength",sqrt(lift/peak))
 				node.material_override.set_shader_parameter("progress",a/(18.0 if i==2 else 60.0))
-

@@ -27,7 +27,11 @@ const JOIN := [
 	["WastegateSolenoid","WastegateSolenoidDot","SolenoidID2"],
 	["SurgeSolenoid","SurgeSolenoidDot","SolenoidID3"],
 	["TIPSolenoid","TIPSolenoidDot","SolenoidID1"],
-	["TIPSensor","TIPContacts"],["TIPPlug","TIPBoots"],["EngineHarness","TIPLeads","InjectorLeads","OxygenLeads"],["PurgeValve","PurgeContacts"],
+	["TIPSensor","TIPContacts"],["TIPPlug","TIPBoots"],
+	# Frame the tapped branch and its leads. Grouping the entire loom
+	# would zoom back out to the whole engine on every connector tap.
+	["TIPBranch","TIPLeads"],["MapWrap","InjectorLeads"],["DownstreamWrap","OxygenLeads"],
+	["CoolantSensorWrap","CoolantSensorLead"],["PurgeValve","PurgeContacts"],
 	["PurgeChecks","PurgeCheckBand"],["IATSensor","IATProbe","IATContacts"],
 	["OilFilter","OilFilterPrint"],["OilCap","OilCapBadge"],
 	["PowerSteeringCap","PowerSteeringCapBadge"],["DipstickHandle","DipstickLabel"],["DipstickBlade","DipstickRange"],
@@ -150,6 +154,13 @@ func _axle_takeoff(mi: MeshInstance3D, t: float) -> Vector3:
 func separate(t: float) -> void:
 	_steps.clear()
 	if t<=0 or parts.size()<2: return
+	if view in ["TransMounts","TBare"]:
+		const Mount = preload("res://scripts/parts/t850_mounts.gd")
+		for item in parts:
+			for mi in item.meshes:
+				if mi.get_parent().name!="trans_mount": continue
+				var target:=Mount.inspection_offset(view,mi.name,t)
+				_steps[mi]=target-mi.position-mi.get_parent().position
 	if _gearbox.is_empty() or view=="FrontDrive":
 		for item in parts:
 			for mi in item.meshes:

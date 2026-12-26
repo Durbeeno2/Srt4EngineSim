@@ -1,4 +1,5 @@
-## Touch controls latch the pedal so one finger can operate both pedal and gate.
+## Buttons latch the pedal so a mouse can work both pedal and gate. A phone
+## moves the gate beside its own pedals, see touch_layout.gd.
 extends VBoxContainer
 const Drive = preload("res://scripts/sim/t850_drive.gd")
 const CONDITIONS := ["Straight","Left bend","Right bend","Low grip L","Low grip R"]
@@ -10,6 +11,7 @@ var road: Button
 var gear_buttons := {}
 var header: Label
 var message: Label
+var views: HBoxContainer
 
 
 
@@ -50,7 +52,7 @@ func setup(parent) -> void:
 	_add_gear(self,0)
 	message=hud._label("",hud.TEXT,19)
 	add_child(message)
-	var views:=HBoxContainer.new()
+	views=HBoxContainer.new()
 	add_child(views)
 	_button(views,"SeeDrive","Gears").pressed.connect(func(): hud._inspect("TInside"))
 	_button(views,"SeeForks","Forks").pressed.connect(func(): hud._inspect("TSelector"))
@@ -102,4 +104,4 @@ func key(event:InputEventKey) -> bool:
 func refresh(d:Drive) -> void:
 	for g in gear_buttons: gear_buttons[g].set_pressed_no_signal(g==d.gear)
 	header.text="T850   •   %s      CLUTCH  %d%%" % [Drive.label(d.gear),roundi(d.clutch*100)]
-	message.text=d.status()
+	message.text=InputProfile.say(d.status())

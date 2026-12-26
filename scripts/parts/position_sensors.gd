@@ -58,9 +58,12 @@ static func crank_sensor() -> Dictionary:
 		"CrankSensorSeal":K.merge([_turned(ring,CKP,normal)]),"CrankSensorPins":K.merge(pins)}
 
 
-## PL 14-29/30. The rim is attached to web eight. Model a 36-2+2 NGC
-## pattern with 32 lands, one wide land and one wide space. Reference
-## angle is illustrative and is never used to time combustion.
+## PL 9-130, Fig. 59. Four T30 screws in the indexed target plate.
+## Hole positions in (-Z,Y) scaled from the figure. Depths are fitted
+## to the web and main bearing clearance. Preserve the 36-2+2 tooth phase.
+const TARGET_SCREWS := [Vector2(0,39),Vector2(7.5,-38.4),Vector2(-38.6,-6.1),Vector2(37.6,10.6)]
+
+
 static func crank_target() -> ArrayMesh:
 	var edge := PackedVector2Array()
 	var root := PackedVector2Array()
@@ -73,13 +76,25 @@ static func crank_target() -> ArrayMesh:
 			var v := Vector2.from_angle(deg_to_rad(5*(i+j)))
 			edge.append(v*r)
 			root.append(v*48.8)
-	var holes := [K.circle(31.6,Vector2.ZERO,72)]
-	for i in 6:
-		holes.append(K.circle(6,Vector2.from_angle(TAU*i/6)*40,20))
 	var yz := RotatingParts.yz_plane()
-	return K.merge([[BlockHead._drilled(K.circle(49.2,Vector2.ZERO,96),holes,2),
-		Transform3D(yz,Vector3.RIGHT*174*K.MM)],
-		[K.frame_plate(edge,root,9),Transform3D(yz,Vector3.RIGHT*177.5*K.MM)]])
+	var holes := [K.circle(31.6,Vector2.ZERO,72)]
+	var parts := []
+	# Recessed six-lobe drive with a closed floor and a shouldered seat.
+	var lobes := PackedVector2Array()
+	for i in 48:
+		var a := TAU*i/48.0
+		lobes.append(Vector2.from_angle(a)*(2.44+.32*cos(6*a)))
+	var crown := BlockHead._drilled(K.circle(5.25,Vector2.ZERO,40),[lobes],2.4)
+	var foot := K.lathe(PackedVector2Array([Vector2(0,173),Vector2(3.1,173),
+		Vector2(3.1,175),Vector2(5.4,175),Vector2(5.4,176.1),Vector2(0,176.1)]),32,false)
+	for p in TARGET_SCREWS:
+		holes.append(K.circle(3.2,p,24))
+		parts.append([foot,Transform3D(RotatingParts.y_to_x(),Vector3(0,p.y,-p.x)*K.MM)])
+		parts.append([crown,Transform3D(yz,Vector3(177.3,p.y,-p.x)*K.MM)])
+	parts.append([BlockHead._drilled(K.circle(49.2,Vector2.ZERO,96),holes,2),
+		Transform3D(yz,Vector3.RIGHT*174*K.MM)])
+	parts.append([K.frame_plate(edge,root,9),Transform3D(yz,Vector3.RIGHT*177.5*K.MM)])
+	return K.merge(parts)
 
 
 ## PL CMP service Figs 4-6, Modern Performance 10791/10792 and the

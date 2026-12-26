@@ -54,26 +54,47 @@ static func register_ring() -> ArrayMesh:
 
 
 static func band() -> ArrayMesh:
+	# PL 11-5 treats the turbo and manifold as an assembly. Opening this
+	# band is an inspection animation, not a factory service procedure.
+	var rest := _band_pose(0)
+	var open := _band_pose(3)
+	open[Mesh.ARRAY_INDEX]=null
+	var mesh := ArrayMesh.new()
+	mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	mesh.add_blend_shape("Open")
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,rest,[open])
+	return mesh
+
+
+static func _band_pose(spread:float) -> Array:
 	var parts := []
 	var centre := TurboParts.turbine_center()+Vector3.RIGHT*11.5
 	# V section wraps both tapers. Ends fold around the cross pins on top.
+	# The loose lips must clear the 42 mm shoulders. Preserve developed
+	# length at mid-section by opening the gap rather than scaling metal.
+	var gap := PI-(PI-.145)*42.5/(42.5+spread)
 	var section := PackedVector2Array([Vector2(39.6,-5),Vector2(41,-6),Vector2(45,-3),
 		Vector2(45,3),Vector2(41,6),Vector2(39.6,5),Vector2(42.2,2),Vector2(42.2,-2)])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var last := PackedVector3Array()
 	for i in 81:
-		var a := lerpf(0.145,TAU-0.145,i/80.0)
+		var a := lerpf(gap,TAU-gap,i/80.0)
 		var ring := PackedVector3Array()
 		for p in section:
-			ring.append(centre+Vector3(p.y,p.x*cos(a),p.x*sin(a)))
+			ring.append(centre+Vector3(p.y,(p.x+spread)*cos(a),(p.x+spread)*sin(a)))
 		if i>0: BlockHead._strip(st,last,ring)
 		last=ring
 	parts.append([MeshKit._finish(st),Transform3D.IDENTITY])
+	var end := Vector3(0,cos(gap),sin(gap))*(42.5+spread)
+	var rest := Vector3(0,cos(.145),sin(.145))*42.5
+	var shift := end-rest
 	for s in [-1,1]:
-		var pin := centre+Vector3(0,48,8*s)
+		var pin := centre+Vector3(0,48+shift.y,(8+shift.z)*s)
 		TurboParts._piece(parts,pin,Vector3.RIGHT,5.6,13)
-		TurboParts._piece(parts,centre+Vector3(0,44,8*s),Vector3.UP,5.4,9)
-	TurboParts._piece(parts,centre+Vector3(0,48,1),Vector3.BACK,2.8,36)
-	TurboParts._piece(parts,centre+Vector3(0,48,16),Vector3.BACK,5.2,6,6)
-	return MeshKit.merge(parts)
+		# refs/22-turbo-manifold/08. The two returns stand on the
+		# outside of the band, clear of the 42 mm pilot shoulders.
+		TurboParts._piece(parts,pin-Vector3.UP*2.4,Vector3.UP,5.4,6.8)
+	TurboParts._piece(parts,centre+shift+Vector3(0,48,1),Vector3.BACK,2.8,36)
+	TurboParts._piece(parts,centre+shift+Vector3(0,48,16),Vector3.BACK,5.2,6,6)
+	return MeshKit.merge(parts).surface_get_arrays(0)

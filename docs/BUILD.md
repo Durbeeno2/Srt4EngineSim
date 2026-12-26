@@ -9,9 +9,15 @@ Use Godot **4.7.2 Standard** with matching export templates. Import the root pro
 Run these commands from the project root. Substitute your Godot console executable for godot if needed.
 
 ```sh
-godot --headless --path . --import
+godot --headless --path . --single-threaded-scene --import
 godot --headless --fixed-fps 60 --path . --script res://tests/test_sim.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/test_ui.gd
+```
+
+Phones and computers use different layouts. Add `-- --touch` on a computer to see the phone layout, or `-- --touch-dp=800` for a tablet with a short edge of 800 dp.
+
+```sh
+godot --path . -- --touch
 ```
 
 For a visual check on a machine with a GPU, run the following command. The frame is written to export/main.png.
@@ -36,6 +42,27 @@ The script prepares export/SRT4-Windows with two executables, a quick guide and 
 ```
 
 The second check uses a temporary host and cycles the six views. It writes wallpaper-check.log and captures one level above the program folder. Verify the real primary desktop separately, including icon interaction, display resizing and Exit wallpaper.
+
+## Mac and Linux
+
+Both presets export from any desktop system with the matching templates. Run the packaging script afterward to add the guides and licenses and to keep the program executable. It uses the credits and icon that `tools/windows/info.gd` writes.
+
+```sh
+mkdir -p export/SRT4-Linux export/SRT4-Windows/Licenses
+godot --headless --path . --script res://tools/windows/info.gd
+godot --headless --path . --export-release Linux export/SRT4-Linux/SRT4-Simulator.x86_64
+godot --headless --path . --export-release macOS export/SRT4-macOS-universal.zip
+python tools/ci/package.py export/packages
+```
+
+The Mac app carries an ad-hoc signature and is not notarized. Notarizing it takes a paid Apple developer account. Without one, approve the app once under **Privacy & Security**.
+
+Any exported build can check itself. It starts the engine, prints the system, renderer and part count, and exits with an error if something is missing. Give it a file name to save the picture as well.
+
+```sh
+./SRT4-Simulator.x86_64 --headless -- --srt-check
+./SRT4-Simulator.x86_64 -- --srt-check=screen.png
+```
 
 ## Android ARM64
 
@@ -83,9 +110,9 @@ Release notes can include a version-specific introduction from `docs/releases/vX
 
 ## Maintainer release process
 
-Every push or pull request runs four test suites and builds Windows x64 and an Android ARM64 debug preview. Preview artifacts expire after seven days. Preview APKs use temporary signing keys. Do not distribute them as upgrades.
+Every push or pull request runs the test suites and builds Windows x64, Mac, Linux and an Android ARM64 debug preview. The Mac and Linux packages then start on their own systems, with a check of the Mac signature. Preview artifacts expire after seven days. Preview APKs use temporary signing keys. Do not distribute them as upgrades.
 
-To ship a stable version, update the version in project.godot, export_presets.cfg and tools/windows/README.txt. Increase the Android version code. Commit the reviewed version to main and wait for green checks. Use numeric versions such as 0.2 or 0.2.1.
+To ship a stable version, update the version in project.godot, export_presets.cfg (Android and macOS) and the README.txt under tools/windows, tools/linux and tools/macos. Increase the Android version code. Commit the reviewed version to main and wait for green checks. Use numeric versions such as 0.2 or 0.2.1.
 
 Run PowerShell 7.4+ from the public checkout with a working Godot export environment, a GPU, ANDROID_HOME, JAVA_HOME, Python, Git, and GitHub CLI authenticated for release and workflow access. The maintainer script uses a private directory outside the checkout containing srt4.p12 and a Windows user-encrypted SecureString signing.clixml. It verifies the public signing fingerprint from v0.1. Keep both private files local. Forks must use their own package identity, signing key and repository URLs.
 
@@ -94,6 +121,6 @@ Run PowerShell 7.4+ from the public checkout with a working Godot export environ
 ./tools/ci/release.ps1 -Godot $env:GODOT -SigningDirectory $privateDirectory -Publish
 ```
 
-The first command rehearses locally. Dry runs overlay local edits for testing while the source ZIP always represents HEAD. The second requires a clean, pushed version. It builds in isolation, tests, verifies the APK signature, captures six images, generates checksums and change notes, creates a version tag and uploads a draft. Only the signed APK goes to GitHub, never the private key.
+The first command rehearses locally. Dry runs overlay local edits for testing while the source ZIP always represents HEAD. The second requires a clean, pushed version. It builds in isolation, tests, verifies the APK signature and captures six images. It takes the Mac and Linux packages from the green build of the same commit, generates checksums and change notes, creates a version tag and uploads a draft. Only the signed APK goes to GitHub, never the private key.
 
 The publish workflow checks the tag against main, validates the file list and hashes, runs ClamAV and compares a second download before marking the draft latest. Check the Actions log for success. If scanning fails the draft stays unpublished. Investigate before retrying the workflow with the same tag on the same commit. A scan records what that scanner detected at that time and cannot guarantee safety.

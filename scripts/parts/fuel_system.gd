@@ -266,7 +266,7 @@ const RETAINER := 43.2
 
 ## 2004 Mopar fuel rail plate and PL 9-155/156, Figs. 122 and 125.
 ## The two stamped straps line up with the inboard ears, clear of the
-## vertical trim studs. Bend angle, strap gauge and screw sizes estimated.
+## vertical trim studs. Bend angle and strap gauge are fitted to the photos.
 const EAR_FRAME := Basis(Vector3.RIGHT,Vector3(0,.76604444,.64278761),Vector3(0,-.64278761,.76604444))
 const EAR_X := 119.0
 const EAR_DEPTH := 15.0
@@ -278,13 +278,14 @@ static func rail_seat(side: float) -> Vector3:
 
 
 static func rail_screws() -> ArrayMesh:
+	# 2004 EDV fuel rail plate, item 7. 6101506 coned-washer M8 x 1.25 x 18.
+	const Bolt = preload("res://scripts/parts/flange_bolt.gd")
+	# Keep the coned washer inside the lower fold, 7.7 mm from the axis.
+	var screw := Bolt.make(8,1.25,18,6.2,7.5,true)
 	var parts := []
 	for side in [-1,1]:
 		var p := rail_seat(side)-EAR_FRAME.z*STRAP_GAUGE
-		var axis := aim(-EAR_FRAME.z)
-		parts.append(turn([[0,-16],[3.05,-16],[3.8,-15.2],[3.8,0],[7.2,0],
-			[7.2,1],[6.6,1.45],[0,1.45]],p,axis))
-		parts.append(turn([[0,1.4],[6.6,1.4],[6.6,5.6],[5.9,6.2],[0,6.2]],p,axis,6))
+		parts.append(Bolt.place(screw,p,-EAR_FRAME.z))
 	return K.merge(parts)
 
 

@@ -1,4 +1,4 @@
-## Gear and selector motion. PL 21-86, 96, 116-131. Vertices are in the
+## Gear and selector motion. 2004 PL 21-83, 94, 104–127. Vertices are in the
 ## common engine frame. Apply each pivot first, then its exploded translation.
 extends RefCounted
 const D = preload("res://scripts/sim/t850_drive.gd")
@@ -38,15 +38,17 @@ static func takeoff(section: String, id: String, travel: Vector3) -> Vector3:
 		# The VSS drive and carrier come straight out of the rear opening.
 		"quaife": return Z*.17
 		"shift":
+			if id=="ShiftCableBolts": return Vector3(0,.27,.05)
+			if id=="ShiftCableSeats": return Case.REAR
 			if id.begins_with("ShiftCable"): return Vector3(0,.201,.05)
 			if id=="ShiftPlateBolts": return Vector3(.356,.326,-.163)
-			if id in ["ShiftPlate","ShiftPlugs","SelectorDetent","SelectorSprings","CrossoverArm","SelectorArm","SelectorFinger"]:
+			if id in ["ShiftPlate","ShiftPlugs","SelectorDetent","SelectorSprings","SelectorCam","SelectorCarrier","CrossoverArm","SelectorArm","SelectorFinger"]:
 				return Vector3(.356,.21,0)
 			return Vector3(.356,.165,0)
 		"case":
 			if id=="T850BellFasteners": return Vector3.ZERO
 			if id=="T850FillPlug": return X*.482+travel
-			if id=="T850EndHousing" or id.begins_with("T850Reverse"): return Vector3(.482,0,0)
+			if id in ["T850EndHousing","T850RailBushEnd","T850OilTrough"] or id.begins_with("T850Reverse"): return Vector3(.482,0,0)
 			if id=="T850CoverBolts": return Vector3(.61,0,0)
 			if id=="T850EndPlate": return Vector3(.59,0,0)
 			if id=="T850EndBolts": return Vector3(.64,0,0)
@@ -64,15 +66,30 @@ static func takeoff(section: String, id: String, travel: Vector3) -> Vector3:
 static func mounting_offset(section: String, id: String, travel: Vector3, case_offset: Vector3, t: float) -> Vector3:
 	# During a full-engine spread the mounting group follows the case.
 	# Keep the bell screws and stud in their seats on both display paths.
+	if id=="T850IdlerBolt": return travel*smoothstep(0,.058,t)
+	if id=="T850CoverBolts":
+		# The upper seam screw cannot pass through the left mount
+		# arm. Stay on the case until the bracket lifts off its pads.
+		return X*(.482*t+.128*smoothstep(.65,1,t))
 	if id=="T850ExtensionBolts":
 		return -X*(.024*smoothstep(0,.05,t)+.246*t)
+	if id.begins_with("TInputFrontBearing") or id=="TIntermediateFrontBearing":
+		return Vector3.ZERO
+	if id.ends_with("EndCirclip"):
+		return X*.587*t
 	if section=="gears":
 		# Keep both reverse gears concentric with the openings as the
 		# long end screws pass them, then separate the parallel stacks.
-		return X*travel.x*t+(travel-X*travel.x)*maxf(0,(t-.25)/.75)
-	if id in ["T850DiffCover","T850DiffBolts","T850ImpactBlocker"]:
+		var axial:=maxf(0,(t-.058)/.942) if id.begins_with("TReverseIdler") else t
+		return X*travel.x*axial+(travel-X*travel.x)*maxf(0,(t-.25)/.75)
+	if id=="T850ChipMagnet": return travel*smoothstep(.70,1,t)
+	if id in ["ShiftCableBolts","ShiftCableBracket"]:
+		# Extract the screws straight up before moving the cable stay.
+		var bracket:=Vector3(0,.201,.05)*smoothstep(.06,1,t)
+		return bracket+Y*.069*smoothstep(0,.06,t) if id=="ShiftCableBolts" else bracket
+	if id in ["T850DiffCover","T850DiffBolts","ShiftCableSeats","T850ImpactBlocker","T850ImpactNuts"]:
 		return travel*maxf(0,(t-.103)/.897)
-	if id=="ShiftPlateBolts" or id in ["CrossoverArm","SelectorArm","ShiftPlate","ShiftPlugs","SelectorDetent","SelectorSprings","SelectorFinger"]:
+	if id=="ShiftPlateBolts" or id in ["CrossoverArm","SelectorArm","ShiftPlate","ShiftPlugs","SelectorDetent","SelectorSprings","SelectorCam","SelectorCarrier","SelectorFinger"]:
 		# Clear the overhanging levers, then pull vertically until the
 		# shanks leave the deck. The whole tower can now move outboard.
 		var tower:=X*.356*smoothstep(.12,1,t)+Y*.21*t
@@ -126,10 +143,11 @@ func _clutch(k:String) -> void:
 		_spin(k,_drive,Vector3.ZERO,X*.0004*c)
 	elif k.begins_with("ClutchCover"):
 		if k=="ClutchCoverSpring":
-			# Flatten the coned spring while the fingers move toward the flywheel.
-			_move(k,Basis(X,crank)*Basis.from_scale(Vector3(1-.494*c,1,1)),X*.266)
+			# Flatten the fingers as the annulus follows the pressure plate.
+			# 6.14 mm differential travel = 4.94 mm release plus 1.20 mm lift.
+			_move(k,Basis(X,crank)*Basis.from_scale(Vector3(1-.614*c,1,1)),X*.265,X*.0012*c)
 		else:
-			_spin(k,crank,Vector3.ZERO,X*.0012*c if k=="ClutchCoverPlate" else Vector3.ZERO)
+			_spin(k,crank,Vector3.ZERO,X*.0012*c if k in ["ClutchCoverPlate","ClutchCoverStraps"] else Vector3.ZERO)
 	elif k=="ClutchReleaseFork":
 		_move(k,Basis(X.cross(Cl.SLAVE-X*Cl.SLAVE.x).normalized(),.082*c),Cl.PIVOT*.001)
 	elif k in ["ClutchReleaseGuide","ClutchReleaseTabs","ClutchReleaseBearing","ClutchReleaseSeal"]:
@@ -143,7 +161,7 @@ func _clutch(k:String) -> void:
 
 func _diff(k:String) -> void:
 	var a:=state.carrier_angle
-	if k.begins_with("TaperRace"): return
+	if k.begins_with("TaperRace") or k in ["TaperShim","TaperSlinger"]: return
 	if k.begins_with("TaperRollers"):
 		_spin(k,.44*a,DIFF)
 	elif "Planet" in k:
@@ -201,10 +219,12 @@ func _gear(k:String) -> void:
 	if "Gear" in k:
 		var g:=k.get_slice("Gear",1).left(1).to_int()
 		if input==(g==3 or g==4): angle=_pair(g)
-	elif k.begins_with("TIntermediateReverse"): angle=_pair(-1)
-	elif "Bearing" in k and not "Circlips" in k:
-		if not k.ends_with("Rollers"): return
-		angle=.41*shaft
+	elif k in ["TIntermediateReverse","TIntermediateReverseNeedles"]: angle=_pair(-1)
+	elif k.ends_with("EndCirclip"): return
+	elif "Bearing" in k:
+		if k.ends_with("Rollers"):
+			angle=(.43 if k.begins_with("TInputFront") else .41)*shaft
+		elif not k.ends_with("Inner"): return
 	if k.ends_with("Needles"): angle=.5*(angle+shaft)
 	_spin(k,angle,axis)
 
@@ -224,7 +244,8 @@ func pose(d:D,crank_rad:float,exploded:float) -> void:
 		elif k.begins_with("Fork") or k.begins_with("Needles") or k.begins_with("Shoes") or k.begins_with("ShiftLinks"):
 			_move(k,Basis.IDENTITY,Vector3.ZERO,X*d.travel(GROUPS.find(k.right(2))))
 		elif k=="CrossoverArm": _move(k,Basis(Y,-.32*d.gate),Tower.CROSSOVER*.001)
-		elif k=="SelectorArm": _move(k,Basis(Y,.29*d.selector),Tower.SELECTOR*.001)
+		elif k in ["SelectorArm","SelectorCam"]: _move(k,Basis(Y,Tower.LEVER_ANGLE*d.selector),Tower.SELECTOR*.001)
+		elif k=="SelectorCarrier": _move(k,Basis.IDENTITY,Vector3.ZERO,X*D.STROKE*d.selector)
 		elif k=="SelectorFinger":
 			var lane:=.017 if d.gate<0 else (.034 if d.gate>0 else 0.0)
 			_move(k,Basis.IDENTITY,Vector3.ZERO,X*D.STROKE*d.selector+Z*lane*absf(d.gate))

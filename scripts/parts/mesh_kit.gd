@@ -384,48 +384,87 @@ static func bladed_wheel(blades: int, r_in: float, r_out: float, h: float, split
 	return merge(parts)
 
 
-## Turbo wheel around local Y (mm): a curved hub from a backplate at y = 0 (radius r_back) to a
-## nose at y = h, with thin swept blades. Each blade runs from the axial end (hub radius r_nose,
-## tip radius r_axial_tip at y = h) round to the radial rim (r_back, blade height b_rim at the
-## backplate), leaning `wrap_deg` round the axis at the axial end (the inducer lean of a
-## compressor, the exducer twist of a turbine). splitters adds a shorter blade between each pair.
-static func impeller(blades: int, r_back: float, r_nose: float, r_axial_tip: float, h: float, b_rim: float, wrap_deg: float, splitters: bool) -> ArrayMesh:
-	var prof := PackedVector2Array([Vector2(0, -2.0), Vector2(r_back, -2.0), Vector2(r_back, 0)])
+## TD04LR about local Y. Refs 23/03 and 06,08,11 show the pierced superback
+## compressor and scalloped turbine with a drilled, machined drive end.
+## Vane thickness and wrap are visual fits inside the installed housings.
+static func impeller(blades: int, r_back: float, r_nose: float, r_axial_tip: float, h: float, b_rim: float, wrap_deg: float, splitters: bool, shaft_r := 0.0) -> ArrayMesh:
+	var prof := PackedVector2Array([Vector2(shaft_r,-2)])
+	var compressor:=shaft_r>0
+	var hub_base:=r_back if compressor else r_back*.56
+	var parts:=[]
+	if compressor:
+		# TD04LR superback. The slinger bears on a flat annulus around the bore.
+		prof.append_array(PackedVector2Array([Vector2(5.7,-2),Vector2(9,-1.84),
+			Vector2(18,-1.18),Vector2(r_back,-.94)]))
+	else:
+		prof.append_array(PackedVector2Array([Vector2(8.6,-2),Vector2(10.8,-1.15),Vector2(hub_base,-.38)]))
 	for k in 13:
 		var a0 := float(k) / 12.0 * PI * 0.5      # concave (trumpet) hub from the rim to the nose
-		prof.append(Vector2(r_back - (r_back - r_nose) * sin(a0), h * (1.0 - cos(a0))))
-	prof.append(Vector2(r_nose * 0.6, h + 2.5))
-	prof.append(Vector2(0, h + 2.5))
-	var hub := lathe(prof, 36)
+		prof.append(Vector2(hub_base - (hub_base - r_nose) * sin(a0), h * (1.0 - cos(a0))))
+	if compressor:
+		prof.append_array(PackedVector2Array([Vector2(6.25,h+.36),Vector2(6.25,h+2.18),
+			Vector2(5.94,h+2.5),Vector2(shaft_r+.28,h+2.5),Vector2(shaft_r,h+2.27),prof[0]]))
+	else:
+		prof.append_array(PackedVector2Array([Vector2(6,h+.18),Vector2(1.95,h+.18),
+			Vector2(1.95,h-1.7),Vector2(0,h-2.74)]))
+		var drive:=PackedVector2Array([Vector2(2.24,h+.18),Vector2(6.16,h+.18),
+			Vector2(6.16,h+3.72),Vector2(5.56,h+4.13),Vector2(2.24,h+4.13),Vector2(2.24,h+.18)])
+		parts.append([lathe(drive,6,false)])
+		parts.append([lathe(PackedVector2Array([Vector2(5.33,h+4.13),Vector2(5.17,h+4.26),
+			Vector2(2.32,h+4.26),Vector2(1.95,h+3.88),Vector2(1.95,h+.18)]),32)])
+	parts.append([lathe(prof,48)])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(0)
 	var stations := 16
 	var count := blades * (2 if splitters else 1)
 	for bi in count:
 		var is_split := splitters and bi % 2 == 1
 		var base_ang := TAU * bi / count
 		var t0 := 0.42 if is_split else 0.0
-		var hub_pts := PackedVector3Array()
-		var tip_pts := PackedVector3Array()
+		var last:=PackedVector3Array()
 		for k in stations + 1:
 			var u := lerpf(t0, 1.0, float(k) / stations)        # 0 = axial end, 1 = radial rim
 			var a := (1.0 - u) * PI * 0.5
-			var rh := r_back - (r_back - r_nose) * sin(a)
+			var rh := hub_base - (hub_base - r_nose) * sin(a)
 			var yh := h * (1.0 - cos(a))
-			var c := u * PI * 0.5
-			var rt := r_axial_tip + (r_back - r_axial_tip) * (1.0 - cos(c))
-			var yt := b_rim + (h - b_rim) * cos(c)
-			var lean := deg_to_rad(wrap_deg) * pow(1.0 - u, 2.0)
-			hub_pts.append(Vector3(cos(base_ang + lean) * rh, yh, sin(base_ang + lean) * rh) * MM)
-			var at := base_ang + lean * 1.25
-			tip_pts.append(Vector3(cos(at) * rt, yt, sin(at) * rt) * MM)
-		for k in stations:
-			st.add_vertex(hub_pts[k]); st.add_vertex(tip_pts[k]); st.add_vertex(tip_pts[k + 1])
-			st.add_vertex(hub_pts[k]); st.add_vertex(tip_pts[k + 1]); st.add_vertex(hub_pts[k + 1])
-	st.generate_normals()
-	st.index()
-	return merge([[hub, Transform3D.IDENTITY], [st.commit(), Transform3D.IDENTITY]])
+			var c:=minf(u/.73,1)
+			var rt:=lerpf(r_axial_tip,r_back,smoothstep(.03,1,c))
+			var yt:=lerpf(h,b_rim,c)-maxf(0,u-.73)/.27*b_rim*(.26 if compressor else 1.0)
+			var lean := deg_to_rad(wrap_deg) * (1.0-smoothstep(0,.9,u))
+			var ah:=base_ang+lean
+			var at:=base_ang+lean*1.09
+			# Sink the root into the curved hub by a fraction of a mm.
+			var root:=Vector3(cos(ah)*(rh-.11),yh-.08,sin(ah)*(rh-.11))
+			var tip:=Vector3(cos(at)*rt,yt,sin(at)*rt)
+			var widths:=Vector2(.54,.32) if not compressor else Vector2(.49,.285)
+			var inner:=Vector3(-sin(ah),0,cos(ah))*widths.x
+			var outer:=Vector3(-sin(at),0,cos(at))*widths.y
+			var ring:=PackedVector3Array()
+			for j in 5:
+				ring.append((root-inner).lerp(tip-outer,j*.25))
+			for j in 5:
+				ring.append((tip+outer).lerp(root+inner,j*.25))
+			if k:
+				for j in 10:
+					st.set_smooth_group(0 if j<4 else (1 if j==4 else (2 if j<9 else 3)))
+					var m:=(j+1)%10
+					_quad(st,last[j],ring[j],ring[m],last[m])
+			if k==0 or k==stations:
+				st.set_smooth_group(-1)
+				if k: ring.reverse()
+				for j in 4: _quad(st,ring[j],ring[j+1],ring[8-j],ring[9-j])
+			last=ring
+	parts.append([_finish(st)])
+	return merge(parts)
+
+
+static func _quad(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3) -> void:
+	st.add_vertex(a*MM)
+	st.add_vertex(b*MM)
+	st.add_vertex(c*MM)
+	st.add_vertex(a*MM)
+	st.add_vertex(c*MM)
+	st.add_vertex(d*MM)
 
 
 ## Merge several meshes (each with its own transform) into one ArrayMesh to save draw calls.

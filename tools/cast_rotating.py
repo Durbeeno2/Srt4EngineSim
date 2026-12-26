@@ -86,4 +86,3 @@ def beam():
 if __name__ == '__main__':
     skirt()
     beam()
-

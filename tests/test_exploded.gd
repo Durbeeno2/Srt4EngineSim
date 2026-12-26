@@ -106,6 +106,7 @@ func _tap(point: Vector2) -> void:
 
 
 func _run() -> void:
+	root.size=Vector2i(1920,1080) # headless starts on a square canvas
 	var game := preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	game.sim.paused=true
@@ -118,6 +119,14 @@ func _run() -> void:
 	var samples := [1,10,25,50,65,72,75,90,100]
 	if "--all-steps" in OS.get_cmdline_user_args(): samples=range(1,101)
 	var slider: HSlider=game.hud.find_child("ExplodedSlider",true,false)
+	var last:=0.
+	for i in range(1,1001):
+		var fraction:=i*.001
+		var progress:float=game.hud.teardown_progress(fraction)
+		_check(progress>last and progress<=1.,"monotone release")
+		if i==40: _check(absf(progress-.0006)<.000001,"early axial release visible")
+		if i>=150: _check(is_equal_approx(progress,fraction),"preserve factory takeoff timings")
+		last=progress
 	for key in keys:
 		# Switch directly from another fully separated inspection.
 		game.hud._camera_buttons[key].pressed.emit()
@@ -127,11 +136,19 @@ func _run() -> void:
 		var poses := {}
 		for mi in cam._anchors: poses[mi] = mi.global_transform
 		meshes+=poses.size()
+		if key in ["TurboJournals","TurboThrust","TurboRotor","TurboCartridge","ConverterPipe"]:
+			_check(cam.cull_mask==OrbitCamera.DETAIL_LAYER,"isolated hardware")
 		var fitted := cam.global_transform
 		var trace := {}
 		for step in samples:
 			slider.value = step*.01
 			_inspect_pose()
+			if key in EngineModel.CARTRIDGE_START and step==25:
+				var name:="TurboShaftNut"
+				if key=="TurboThrust": name="TurboCoverOSeal"
+				if key=="TurboJournals": name="TurboColdBearing"
+				var expected:=model.get_node("Factory/turbo/"+name) as MeshInstance3D
+				_check(expected.position.x-Vector3(expected.get_meta("cartridge_home")).x>.001,"service phase starts before midtravel",name)
 			if key=="T850":
 				_takeoff(poses,step)
 				trace[step]={}

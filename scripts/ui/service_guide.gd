@@ -1,18 +1,66 @@
 ## Transparent screen-space service guide. The paths are instructional, not CFD.
 extends Control
 
-const Rad = preload("res://scripts/parts/radiator_hoses.gd")
-const PCV = preload("res://scripts/parts/pcv_hose.gd")
-const Lines = preload("res://scripts/parts/boost_control.gd")
-const Water = preload("res://scripts/parts/water_pump.gd")
-const COLORS := {"Oil":Color("#ffbc46"),"Coolant":Color("#4cdcff"),"Vacuum":Color("#b6ff91"),"Boost":Color("#ff7294")}
-const NOTES := {
-	"Oil":"Pickup → pump → filter assembly → main gallery",
-	"Coolant":"Hot engine · thermostat → radiator → pump",
-	"Vacuum":"PCV vapour → intake · reference → solenoid",
-	"Boost":"Compressor → intercooler → throttle"
-}
+const Routes = preload("res://scripts/ui/service_routes.gd")
+const COLORS := Routes.COLORS
 const LABELS := {
+	"HotElbowClamps":["Intercooler inlet hose clamps","Secure the lower elbow to the charge pipe and intercooler."],
+	"Couplers":["Intercooler inlet elbow","Flexible elbow at the timing end of the charge cooler."],
+	"ChargeClamps":["Charge air outlet clamps","Secure the cold-side hose connections."],
+	"CompressorCuff":["Turbo outlet hose","Joins the compressor outlet to the rigid hot charge pipe."],
+	"CompressorCuffClamp":["Turbo outlet hose clamp","1.7 N·m • PL 11-11"],
+	"OilCoolerSupply":["Oil cooler supply","Carries coolant from the cylinder block to the oil heat exchanger."],
+	"OilCoolerSupplyHose":["Cooler inlet hose","Flex joint between the supply pipe and the cooler."],
+	"OilCoolerReturn":["Oil cooler return","Carries coolant toward the larger heater return tube."],
+	"OilCoolerReturnHose":["Cooler outlet hose","Connects the cooler outlet to the long return pipe."],
+	"OilCoolerJumper":["Coolant jumper","Couples the oil cooler circuit to the heater return branch."],
+	"OilCoolerSupplyClamps":["Supply hose clamps","Spring bands retain both ends of the inlet hose."],
+	"OilCoolerReturnClamps":["Return hose clamps","Spring bands retain both ends of the outlet hose."],
+	"OilCoolerJumperClamps":["Jumper clamps","Retain the short hose on the heater pipe and cooler return."],
+	"TurboOilSupply":["Turbo oil feed","Pressurised oil from the block feeds the top of the bearing housing."],
+	"TurboWaterSupply":["Turbo coolant supply","From the cylinder block to the lower banjo eye."],
+	"TurboWaterReturn":["Turbo coolant return","From the upper banjo eye to the heater supply tube."],
+	"TurboSupplyInnerSeal":["Lower banjo seal · inner","Seals the supply eye against the bearing housing."],
+	"TurboSupplyOuterSeal":["Lower banjo seal · outer","Fits between the hollow bolt head and the supply eye."],
+	"TurboReturnInnerSeal":["Upper banjo seal · inner","Seals the return eye against the bearing housing."],
+	"TurboReturnOuterSeal":["Upper banjo seal · outer","Fits between the hollow bolt head and the return eye."],
+	"TurboReturnHose":["Coolant return hose","Couples the turbo return pipe to the small heater tube."],
+	"TurboReturnClampA":["Spring clamp","Retains the coolant hose on the turbo return pipe."],
+	"TurboReturnClampB":["Spring clamp","Retains the coolant hose on the heater branch."],
+	"TurboDrainGasket":["Turbo oil drain gasket","Seals the two-bolt flange under the center housing."],
+	"TurboDrainTube":["Turbo oil drain","Oil flows by gravity from the cartridge back toward the crankcase."],
+	"TurboDrainSleeve":["Oil drain heat sleeve","Shields the return tube from exhaust heat."],
+	"TurboDrainNipple":["Block drain nipple","Press-fit tube that receives the oil return hose."],
+	"TurboDrainHose":["Oil drain hose","Connects the lower drain tube to the block nipple."],
+	"TurboDrainClampA":["Drain hose clamp","Secures the hose to the oil drain tube."],
+	"TurboDrainClampB":["Drain hose clamp","Secures the hose to the block nipple."],
+	"RadiatorFanRight":["Right radiator fan","Seven blades. The PCM requests cooling from its ECT input."],
+	"RadiatorFanLeft":["Left radiator fan","Five blades. A relay fault can prevent the requested speed."],
+	"IntakeSupport":["Intake support","Shares the starter’s middle bolt. The upper screw secures the plenum."],
+	"CHRA":["Center housing","Supports two oil-fed journals and the thrust system. Coolant surrounds the core."],
+	"TurboShaft":["Turbine shaft","Integral with the turbine wheel. Carries the compressor on the reduced end."],
+	"TurboShaftNut":["Compressor wheel nut","Retains the compressor and rotating thrust stack."],
+	"TurboHeatShield":["Turbine heat shield","Shields the bearing housing from the hot wheel."],
+	"TurboTurbineSeal":["Turbine sealing ring","Fits the hot-end shaft groove and seals against the housing."],
+	"TurboCompressorSeal":["Compressor sealing ring","Seals the rotating thrust collar against the seal plate."],
+	"TurboColdBearing":["Compressor journal","Oil-fed floating journal on the cold side."],
+	"TurboHotBearing":["Turbine journal","Oil-fed floating journal on the hot side."],
+	"TurboColdClip":["Compressor bearing clip","The inner clip sits behind the compressor-side journal."],
+	"TurboHotClip":["Turbine bearing clip","The inner clip sits behind the turbine-side journal."],
+	"TurboThrustBearing":["Thrust bearing","Opposed oil films carry axial loads from the turbo rotor."],
+	"TurboThrustCollar":["Thrust collar","Rotates with the shaft against the thrust bearing."],
+	"TurboThrustSpacer":["Thrust spacer","Forms the inner rotating thrust face."],
+	"TurboOilDeflector":["Oil deflector","Directs oil away from the compressor seal."],
+	"TurboSealPlate":["Compressor seal plate","Holds the compressor-end seal bore."],
+	"TurboPlateOSeal":["Seal plate O-ring","Static seal between the plate and the bearing housing."],
+	"TurboPlateClip":["Seal plate retaining ring","Seats in the groove outside the seal plate."],
+	"TurboCoverOSeal":["Compressor cover O-ring","Seals the joint to the compressor housing."],
+	"CompressorSnapRing":["Compressor cover circlip","Retains the cover on the center housing."],
+	"TurboSupport":["Turbo support","Braces the turbine casting against the rear block rail."],
+	"O2Housing":["Turbine outlet elbow","Connects the turbine to the converter. The upstream oxygen sensor threads into this casting."],
+	"OutletGasket":["Outlet gasket","Seals the converter flange to the elbow."],
+	"Downpipe":["Downpipe & catalyst","Exhaust flows through the converter past the downstream oxygen sensor."],
+	"ElbowSupport":["Outlet support","Supports the oxygen sensor housing at the block."],
 	"UpstreamO2":["Upstream O₂ sensor","Measures residual oxygen before the catalyst for fuel control."],
 	"DownstreamO2":["Downstream O₂ sensor","Monitors exhaust oxygen after the catalyst."],
 	"OilPressureSwitch":["Oil pressure switch","Signals low oil pressure. It does not measure a continuous value."],
@@ -26,6 +74,8 @@ const LABELS := {
 	"RecoveryBottle":["Coolant recovery bottle","The lower fitting takes the recovery hose. The short tube by the cap vents to atmosphere."],
 	"RecoveryHose":["Coolant recovery hose","One hose carries coolant to the bottle when hot and back as the engine cools."],
 	"PowerDistributionCenterLid":["Fuse and relay cover","Use PDC open to inspect the protected circuits."],
+	"PowerDistributionCenterLinkNut":["PDC bus nut","Clamps the positive link on the outboard stud."],
+	"PowerDistributionCenterFeedNut":["PDC feed nut and washer","Clamps the battery lead to the B+ stud."],
 	"PowerDistributionCenterFeed":["PDC battery feed","This stud receives the positive battery cable."],
 	"PowerDistributionCenter":["Power distribution center","Distributes battery power through fuses and relays."],
 	"PCMSupportSeat":["Radiator support seat","Local mounting surface for the upright controller bracket."],
@@ -37,6 +87,23 @@ const LABELS := {
 	"TransmissionHarness":["Transmission loom","Carries signals between the transaxle and vehicle wiring."],
 	"InjectorLeads":["Injector and MAP wiring","The four injectors share a power feed. Each has an individual PCM control wire. The MAP sensor has its own three-way plug."],
 	"OxygenLeads":["O₂ wiring","The upstream branch crosses the timing end of the head. The downstream branch joins the body harness."],
+	"ControllerLoom":["PCM loom","Routes the engine harness up to the controller on the radiator support."],
+	"SolenoidBranch":["Solenoid branch","Carries the control wires to the three solenoids at the air cleaner."],
+	"TIPBranch":["TIP sensor branch","Protects the three wires to the throttle inlet pressure sensor."],
+	"PDCBranch":["Power distribution loom","Connects the engine harness to the fuse and relay center."],
+	"MapWrap":["MAP sensor branch","Protects the wires from the manifold pressure sensor."],
+	"IATLead":["Intake air temperature lead","Carries the air temperature signal from the charge pipe."],
+	"LowerHarness":["Lower engine harness","Serves the crank sensor, knock sensor, starter control and A/C clutch."],
+	"GeneratorField":["Generator field lead","Carries field control to the alternator."],
+	"DownstreamWrap":["Downstream O₂ branch","Keeps the downstream sensor wiring clear of the hot exhaust."],
+	"CoolantSensorWrap":["Coolant sensor sleeve","Protects the temperature sensor lead at the thermostat housing."],
+	"GeneratorCableEye":["Generator terminal eye","Connects the generator output stud to the charging cable."],
+	"StarterCableEye":["Starter terminal eye","Clamped to the starter solenoid battery terminal."],
+	"StarterFeed":["Starter cable","Supplies battery current to the starter solenoid."],
+	"GeneratorFeed":["Generator cable","Connects the charging output to the battery circuit."],
+	"GeneratorLink":["Generator fusible link","Protects the charging circuit against excess current."],
+	"EngineGround":["Engine ground","Returns current from the powertrain to the battery."],
+	"BodyGround":["Body ground","Connects the body to the negative battery terminal."],
 	"EngineHarness":["Engine loom","Protects wiring to sensors and actuators."],
 	"ThrottleTPSPlug":["Throttle position sensor plug","K4 sensor ground · K22 signal · K7 5 V supply"],
 	"ThrottleIACPlug":["Idle air control motor plug","K610 control · K961 return"],
@@ -67,6 +134,7 @@ const LABELS := {
 	"OilPanGasket":["Oil pan gasket","Seals the pan to the bedplate."],
 	"OilPan":["Oil pan","Tap a flange bolt or the drain plug for dimensions."],
 	"OilFilter":["Oil filter","Removes particles from the circulating oil."],
+	"CrankKey":["Crankshaft key","Locates the timing sprocket on the crank nose."],
 	"Crankshaft":["Crankshaft","Converts piston motion into rotation."],
 	"WaterPumpImpeller":["Water pump impeller","Circulates coolant through the engine."],
 	"WaterPumpSprocket":["Water pump sprocket",""],
@@ -95,7 +163,12 @@ const AXLE_LABELS := {
 	"OuterRetainer":["Hub nut lock","A cotter pin holds the lock in place."]
 }
 
+var sim: EngineSim
 var model: EngineModel
+## Clear area between open panels and the size of the captions, set by the
+## layout that is in use.
+var frame := Rect2()
+var unit := 1.0
 var cam: Camera3D
 var labels := false
 var chosen: MeshInstance3D
@@ -103,9 +176,13 @@ var local_point: Vector3
 var caption: Array = []
 var enabled := {}
 var paths := {}
-var phase := 0.0
+var _phase: Dictionary = {}
 var triangles := {}
 var _pan_focus := false
+var _detail_labels:=false
+const FlexSurface=preload("res://scripts/ui/guide_surface.gd")
+var _face:=-1
+var _flex_pin:=PackedVector3Array()
 const Hardware = preload("res://scripts/parts/fastener_guide.gd")
 var _fasteners: Array[MeshInstance3D] = [] # independent sump hardware
 var _bolt_heads: Dictionary = {} # also supports groups in a single draw call
@@ -146,6 +223,7 @@ func bind(engine: EngineModel, camera: Camera3D) -> void:
 func _on_inspection(part: String) -> void:
 	chosen = null
 	_pan_focus = part in ["OilPan","PanBolts"]
+	_detail_labels=part in ["OpenPDC","PDCLid","TurboCartridge","TurboRotor","TurboJournals","TurboThrust","TurboOil","TurboWater","CoolerLines"]
 	_refresh()
 
 func enable_labels(on: bool) -> void:
@@ -156,7 +234,7 @@ func enable_labels(on: bool) -> void:
 
 func toggle(on: bool, key: String) -> void:
 	if on:
-		if paths.is_empty(): _routes()
+		if paths.is_empty(): paths=Routes.build()
 		enabled[key] = true
 	else:
 		enabled.erase(key)
@@ -167,33 +245,16 @@ func _refresh() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	phase = fmod(phase + delta * 54.0,100.0)
+	if not enabled.is_empty() and is_instance_valid(sim) and not sim.paused and model._exploded==0 and cam.inspection.is_empty():
+		for key in enabled:
+			for c:Curve3D in paths[key]:
+				var rate:=Routes.rate(sim,c.get_meta("channel"))
+				if absf(rate)<.0005: continue
+				var strength:=sqrt(clampf(absf(rate)/float(c.get_meta("range")),0.,1.))
+				var speed:=signf(rate)*(36.+106.*strength)
+				_phase[c]=fposmod(_phase.get(c,0.)+speed*delta,100.)
 	queue_redraw()
 
-func _routes() -> void:
-	# External legs reuse the exact builder centerlines. Gallery waypoints
-	# indicate circuit order only, not drilled locations or all branches.
-	var oil := PackedVector3Array([Vector3(-12,-179,-36),Vector3(-39,-168,-9),Vector3(-96,-168,13),Vector3(-166,-168,13),Vector3(-197,-137,13),BlockHead.PICKUP_SEAT,Vector3(-219,0,0),Vector3(-190,-54,78),BlockHead.OIL_ADAPTER_MOUNT,BlockHead.OIL_SEAT,BlockHead.OIL_SEAT+Vector3.BACK*45,BlockHead.OIL_SEAT+Vector3.UP*20,Vector3(-128,38,74),Vector3(162,38,74)])
-	var coolant := Rad.route(true)
-	coolant.append(Rad.Core.INLET - Vector3.UP * 70)
-	coolant.append(Rad.Core.OUTLET + Vector3.UP * 70)
-	var lower := Rad.route(false)
-	lower.reverse()
-	coolant.append_array(lower)
-	coolant.append_array(PackedVector3Array([BlockHead.INLET_ELBOW,Water.axis(),Vector3(-136,114,0),Vector3(135,133,0),Vector3(120,270,0),Vector3(-150,270,0),coolant[0]]))
-	var boost := InductionParts.hot_pipe_path()
-	boost.append(InductionParts.IC_CENTER)
-	boost.append_array(InductionParts.cold_pipe_path())
-	boost.append(InductionParts.TB_FACE)
-	var ref: PackedVector3Array = Lines.routes()["SurgeReference"]
-	ref.reverse()
-	# Reference pressure travels from the manifold to the control valve.
-	for key in COLORS: paths[key] = []
-	for row in [["Oil",oil],["Coolant",coolant],["Boost",boost],["Vacuum",PCV.path()],["Vacuum",ref]]:
-		var curve := Curve3D.new()
-		curve.bake_interval = .009
-		for p in row[1]: curve.add_point(Vector3(-p.x,p.y,p.z)*.001)
-		paths[row[0]].append(curve)
 
 func _hit_test(at: Vector2) -> void:
 	chosen = null
@@ -215,8 +276,12 @@ func _hit_test(at: Vector2) -> void:
 		var id := mi.mesh.get_instance_id()
 		# Resolve shallow rays through bolt threads and seal lips at
 		# millimetre scale, away from the triangle solver's epsilon.
-		var units := 1000.0 if mi in _bolt_heads else 1.0
-		if not triangles.has(id):
+		var flex:=mi.mesh is ArrayMesh and mi.get_blend_shape_count()>0
+		var units := 1000.0 if mi in _bolt_heads or flex or mi.has_meta("chra_internal") else 1.0
+		var mesh:TriangleMesh
+		if flex:
+			mesh=FlexSurface.shape(mi)
+		elif not triangles.has(id):
 			if triangles.size()>=72: triangles.clear()
 			if units==1.0:
 				triangles[id] = mi.mesh.generate_triangle_mesh()
@@ -224,7 +289,7 @@ func _hit_test(at: Vector2) -> void:
 				var shape := TriangleMesh.new()
 				shape.create_from_faces(Transform3D(Basis().scaled(Vector3.ONE*units),Vector3.ZERO)*mi.mesh.get_faces())
 				triangles[id] = shape
-		var mesh: TriangleMesh = triangles[id]
+		if not flex: mesh=triangles[id]
 		if not mesh: continue
 		var hit := mesh.intersect_ray((inv*origin)*units,(inv.basis*dir).normalized())
 		if hit.is_empty(): continue
@@ -236,6 +301,7 @@ func _hit_test(at: Vector2) -> void:
 			best = d
 			chosen = mi
 			local_point = point
+			_face=hit.face_index if flex else -1
 
 # A small touch allowance compensates for projected bolt heads being
 # narrower than a fingertip. Verify visibility with the normal mesh picker
@@ -275,12 +341,13 @@ func _capture_pin() -> void:
 	var parent := chosen.get_parent_node_3d()
 	var id := String(chosen.name)
 	_pin_frame = PinFrame.SURFACE
+	_flex_pin=FlexSurface.pin(chosen,_face,local_point) if _face>=0 else PackedVector3Array()
 	if parent.has_meta("spin_pivot"):
 		_pin_frame = PinFrame.PIVOT
 		_tap_basis = parent.basis
-	elif chosen.has_meta("axle_side") or id in ["OilPumpInner","OilPumpOuter"]:
+	elif chosen.has_meta("spin_shaft") or chosen.has_meta("fan_center") or chosen.has_meta("axle_side") or id in ["OilPumpInner","OilPumpOuter"]:
 		_pin_frame = PinFrame.SHAFT
-		_tap_offset = chosen.basis*local_point
+		_tap_offset = chosen.basis*(local_point-Vector3(chosen.get_meta("fan_center",Vector3.ZERO)))
 	elif (chosen.get_meta("section","") in ["gears","quaife"]
 			or id in ["T850VSSpinion","ClutchReleaseBearing"]
 			or id.begins_with("ClutchCover") or id.begins_with("ClutchDisc")):
@@ -294,9 +361,10 @@ func _pin_world() -> Vector3:
 		PinFrame.PIVOT:
 			return parent.get_parent_node_3d().to_global(parent.position+_tap_basis*(chosen.transform*local_point))
 		PinFrame.SHAFT:
-			return parent.to_global(chosen.position+_tap_offset)
+			return parent.to_global(chosen.position+chosen.basis*Vector3(chosen.get_meta("fan_center",Vector3.ZERO))+_tap_offset)
 		PinFrame.TRANSAXLE:
 			return parent.to_global(_transaxle_travel()+_tap_offset)
+	if not _flex_pin.is_empty(): return chosen.to_global(FlexSurface.follow(chosen,_flex_pin))
 	return chosen.to_global(local_point)
 
 
@@ -306,17 +374,19 @@ func pick(at: Vector2) -> void:
 	caption = []
 	_hardware_selected=false
 	var near := _nearest_fastener(at)
-	if not labels and not _pan_focus and not near and not _fastener_bounds_hit(at):
+	if not labels and not _detail_labels and not _pan_focus and not near and not _fastener_bounds_hit(at):
 		_refresh()
 		return
 	_hit_test(at)
 	var spec:=_hardware_info()
 	if near and spec.is_empty():
 		var original := chosen
+		var face:=_face
 		var point := local_point
 		_hit_test(cam.unproject_position(near.global_transform*_near_tip))
 		if chosen!=near:
 			chosen=original
+			_face=face
 			local_point=point
 		else:
 			spec=_hardware_info()
@@ -327,11 +397,13 @@ func pick(at: Vector2) -> void:
 		_hardware_selected=true
 		_refresh()
 		return
-	if not labels and not _pan_focus:
+	if not labels and not _detail_labels and not _pan_focus:
 		chosen = null
 		_refresh()
 		return
 	if chosen:
+		cam.tapped_mesh=chosen
+		_refresh()
 		var title := String(chosen.name)
 		var pivot := String(chosen.get_parent().name)
 		if title.begins_with("TIntermediateGear") or title.begins_with("TInputGear"):
@@ -355,21 +427,27 @@ func pick(at: Vector2) -> void:
 			if AXLE_LABELS.has(key):
 				caption = [("Left · " if left else "Right · ")+AXLE_LABELS[key][0],AXLE_LABELS[key][1]]
 				return
-		if chosen.get_parent().name in LABELS: title = String(chosen.get_parent().name)
+		if title not in LABELS and pivot in LABELS: title=pivot
+		if title=="PowerDistributionCenterLid" and cam.inspection=="PDCLid":
+			caption=preload("res://scripts/parts/service_pdc.gd").identify_lid(local_point*1000)
+			return
 		if title.begins_with("PowerDistributionCenterFuse") or title in ["PowerDistributionCenterRelays","PowerDistributionCenterAmps","PowerDistributionCenterSockets","PowerDistributionCenterContacts"]:
 			caption = preload("res://scripts/parts/service_pdc.gd").identify(local_point*1000)
 			return
 		if title in ["PCMReceptacles","PCMContacts","PCMPlugs","PCMLocks","PCMSeals"] or title.begins_with("PCMConnectorC"):
 			var bank := clampi(roundi((local_point.y*1000+62.4)/43.8),0,3)
-			caption = ["PCM C%d · %s" % [bank+1,["Black","Orange","White","Green"][bank]],"Blank position on the five-speed unit." if bank==3 else "38-way engine controller connection"]
+			caption = ["PCM C%d · %s" % [bank+1,["Black","Gray","White","Green"][bank]],"Blank position on the five-speed unit." if bank==3 else "38-way engine controller connection"]
 			return
 		var rx := RegEx.new()
 		rx.compile("([a-z0-9])([A-Z])")
 		caption = [rx.sub(title,"$1 $2",true).capitalize(),""]
-		for prefix in LABELS:
-			if title.begins_with(prefix):
-				caption = LABELS[prefix]
-				break
+		# Use the most specific match. A shaft nut must not inherit the
+		# shaft label just because that entry appears earlier.
+		var matched:=0
+		for prefix:String in LABELS:
+			if prefix.length()>matched and title.begins_with(prefix):
+				caption=LABELS[prefix]
+				matched=prefix.length()
 
 func _fastener_bounds_hit(at: Vector2) -> bool:
 	# At high magnification the user can tap the thread well away
@@ -384,22 +462,24 @@ func _fastener_bounds_hit(at: Vector2) -> bool:
 
 func _draw() -> void:
 	if not is_instance_valid(cam) or not is_instance_valid(model): return
-	var y := 30.0
+	var mid := frame.get_center().x
+	var step := 38.*_text_scale()
+	var y := frame.position.y+step*.5
 	var show_paths: bool = model._exploded == 0 and cam.inspection.is_empty()
 	if not enabled.is_empty() and not show_paths:
-		_badge(Vector2(size.x*.5,y),"Flow paused · return to assembled view",Color.WHITE)
+		_badge(Vector2(mid,y),"Flow paused · return to assembled view",Color.WHITE)
 	elif show_paths:
 		for key in enabled:
 			for curve in paths[key]: _route(curve,COLORS[key])
-			_badge(Vector2(size.x*.5,y),key+"  ·  "+NOTES[key],COLORS[key])
-			y+=38
-		if not enabled.is_empty(): _badge(Vector2(size.x*.5,y),"Schematic paths · arrows show direction only",Color.WHITE)
-	if not labels and not _pan_focus and not is_instance_valid(chosen): return
+			_badge(Vector2(mid,y),Routes.caption(sim,key),COLORS[key])
+			y+=step
+		if not enabled.is_empty(): _badge(Vector2(mid,y),"Schematic paths · arrow speed is relative",Color.WHITE)
+	if not labels and not _detail_labels and not _pan_focus and not is_instance_valid(chosen): return
 	if not is_instance_valid(chosen) or not chosen.is_visible_in_tree() or (chosen.layers & cam.cull_mask)==0:
 		if _pan_focus:
-			_badge(Vector2(size.x*.5,size.y*.74),"Tap a bolt for its size",Color.WHITE)
+			_badge(Vector2(mid,frame.end.y-step*.5),InputProfile.say("Tap a bolt for its size"),Color.WHITE)
 		elif labels:
-			_badge(Vector2(size.x*.5, size.y*.74),"Tap a part to identify it",Color.WHITE)
+			_badge(Vector2(mid,frame.end.y-step*.5),InputProfile.say("Tap a part to identify it"),Color.WHITE)
 		return
 	var pos := _pin_world()
 	if cam.is_position_behind(pos): return
@@ -409,26 +489,30 @@ func _draw() -> void:
 	if _hardware_selected:
 		_fastener_badge(pt,c)
 		return
-	var anchor := Vector2(clampf(pt.x,size.x*.405,size.x*.595),clampf(pt.y-108,y+75,size.y*.70))
+	var reach := frame.size.x*.19
+	var anchor := Vector2(clampf(pt.x,mid-reach,mid+reach),clampf(pt.y-108*_text_scale(),y+step*.6,maxf(y+step*.6,frame.end.y-step*1.6)))
 	draw_line(pt,anchor,Color.BLACK,6,true)
 	draw_line(pt,anchor,c,3,true)
 	draw_circle(pt,11,Color("#101824"))
 	draw_arc(pt,10,0,TAU,32,c,3,true)
 	draw_circle(pt,4,c)
 	_badge(anchor,caption[0],c)
-	if caption[1]!="": _badge(anchor+Vector2(0,37),caption[1],Color.WHITE)
+	if caption[1]!="": _badge(anchor+Vector2(0,step*.97),InputProfile.say(caption[1]),Color.WHITE)
 
 func _fastener_badge(pt: Vector2, accent: Color) -> void:
 	# Keep full-size dimensions on screen even when notes wrap. Place
 	# the readout opposite the selected bolt and above the gauges.
 	var font := ThemeDB.fallback_font
-	var limit := size.x*.50
+	var k := _text_scale()
+	var big := roundi(30*k)
+	var small := roundi(26*k)
+	var limit := frame.size.x*.86
 	var lines: Array[String] = []
 	var line := ""
-	var width := font.get_string_size(caption[0],HORIZONTAL_ALIGNMENT_LEFT,-1,30).x
+	var width := font.get_string_size(caption[0],HORIZONTAL_ALIGNMENT_LEFT,-1,big).x
 	for word in String(caption[1]).split(" ",false):
 		var next := word if line.is_empty() else line+" "+word
-		var w := font.get_string_size(next,HORIZONTAL_ALIGNMENT_LEFT,-1,26).x
+		var w := font.get_string_size(next,HORIZONTAL_ALIGNMENT_LEFT,-1,small).x
 		if w>limit and not line.is_empty():
 			lines.append(line)
 			line=word
@@ -436,9 +520,9 @@ func _fastener_badge(pt: Vector2, accent: Color) -> void:
 			width=maxf(width,w)
 			line=next
 	if not line.is_empty(): lines.append(line)
-	var height := 58.0+lines.size()*34
-	var top := size.y*.75-height if pt.y<size.y*.42 else size.y*.105
-	var box := Rect2((size.x-width)*.5-22,top,width+44,height)
+	var height := (58.0+lines.size()*34)*k
+	var top := frame.end.y-height if pt.y<frame.get_center().y else frame.position.y
+	var box := Rect2(frame.get_center().x-width*.5-22*k,top,width+44*k,height)
 	var target := Vector2(clampf(pt.x,box.position.x+16,box.end.x-16),box.position.y if pt.y<top else box.end.y)
 	draw_line(pt,target,Color.BLACK,6,true)
 	draw_line(pt,target,accent,3,true)
@@ -447,19 +531,26 @@ func _fastener_badge(pt: Vector2, accent: Color) -> void:
 	draw_circle(pt,4,accent)
 	draw_rect(box,Color(.025,.045,.075,.96))
 	draw_rect(box,accent,false,2)
-	var baseline := box.position+Vector2(22,38)
-	draw_string(font,baseline,caption[0],HORIZONTAL_ALIGNMENT_CENTER,width,30,accent)
+	var baseline := box.position+Vector2(22,38)*k
+	draw_string(font,baseline,caption[0],HORIZONTAL_ALIGNMENT_CENTER,width,big,accent)
 	for text in lines:
-		baseline.y+=34
-		draw_string(font,baseline,text,HORIZONTAL_ALIGNMENT_CENTER,width,26,Color.WHITE)
+		baseline.y+=34*k
+		draw_string(font,baseline,text,HORIZONTAL_ALIGNMENT_CENTER,width,small,Color.WHITE)
+
+
+## Captions were drawn for a 24 px badge. Phones pass canvas units per dp,
+## which makes the smallest badge 14 dp.
+func _text_scale() -> float:
+	return unit*14./24. if InputProfile.touch() else unit
 
 func _badge(center:Vector2, message:String, color:Color) -> void:
 	var f := ThemeDB.fallback_font
-	var fs := 24
-	while fs>16 and f.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>size.x*.48: fs-=1
+	var k := _text_scale()
+	var fs := roundi(24*k)
+	while fs>roundi(16*k) and f.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x>frame.size.x-24*k: fs-=1
 	var width := f.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
-	var x := clampf(center.x,width*.5+12,size.x-width*.5-12)-width*.5
-	draw_rect(Rect2(x-11,center.y-18,width+22,36),Color(.025,.045,.075,.95))
+	var x := clampf(center.x,frame.position.x+width*.5+12*k,maxf(frame.position.x+width*.5+12*k,frame.end.x-width*.5-12*k))-width*.5
+	draw_rect(Rect2(x-11*k,center.y-18*k,width+22*k,36*k),Color(.025,.045,.075,.95))
 	draw_string(f,Vector2(x,center.y+fs*.34),message,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,color)
 
 func _route(curve:Curve3D,color:Color) -> void:
@@ -468,10 +559,21 @@ func _route(curve:Curve3D,color:Color) -> void:
 		var pos := model.to_global(p)
 		if cam.is_position_behind(pos): return
 		points.append(cam.unproject_position(pos))
+	if points.size()<2: return
+	var rate:=Routes.rate(sim,curve.get_meta("channel"))
+	var active:=absf(rate)>=.0005
 	draw_polyline(points,Color(0,0,0,.7),7,true)
-	draw_polyline(points,Color(color,.75),3,true)
+	draw_polyline(points,Color(color,.75 if active else .27),3,true)
+	if not active: return
 	# Space arrows in screen pixels so foreshortened bends stay legible.
-	var remaining := phase
+	var span:=0.
+	for i in range(1,points.size()):
+		span+=points[i].distance_to(points[i-1])
+		if span>=100.: break
+	if span<4.: return
+	# Preserve one directional cue on a short projected branch.
+	var step:=minf(span,100.)
+	var remaining := float(_phase.get(curve,0.))*step*.01
 	for i in range(1,points.size()):
 		var a := points[i-1]
 		var b := points[i]
@@ -481,6 +583,7 @@ func _route(curve:Curve3D,color:Color) -> void:
 		var side := u.orthogonal()*8
 		while remaining < length:
 			var tip := a+u*remaining
-			draw_colored_polygon(PackedVector2Array([tip+u*10,tip-u*10+side,tip-u*10-side]),color)
-			remaining+=100
+			var dir:=u*minf(10.,maxf(5.,a.distance_to(points[-1])*.25))*signf(rate)
+			draw_colored_polygon(PackedVector2Array([tip+dir,tip-dir+side,tip-dir-side]),color)
+			remaining+=step
 		remaining-=length

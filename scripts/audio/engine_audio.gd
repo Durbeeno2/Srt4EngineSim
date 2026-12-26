@@ -55,6 +55,10 @@ func _process(_delta: float) -> void:
 		_mixer = get_stream_playback() as AudioStreamGeneratorPlayback
 		if _mixer == null:
 			return
+		# Godot's playback only has a bare pointer to its generator. The audio thread can mix one
+		# more block after this node is freed, so the playback has to keep the generator alive or
+		# the app can crash while closing.
+		_mixer.set_meta(&"generator", _gen)
 	# headless / suspended drivers can report an absurd frame count: keep the
 	# buffer allocation bounded by the generator capacity (0.1 s).
 	var n: int = _mixer.get_frames_available()
@@ -119,7 +123,10 @@ func _render(n: int) -> void:
 		var pulse := 0.0
 		for h in 4:
 			pulse += sin(TAU * PULSE_HARMONICS[h] * x) * PULSE_WEIGHTS[h]
-		var v := pulse * env * body_amp * 4.0
+		# Suppress only the missing power strokes. The moving crank,
+		# induction noise and coasting turbo still make sound on fuel cut.
+		var cyl:int=preload("res://scripts/engine_specs.gd").FIRING_ORDER[_pulse_count%4]-1
+		var v := pulse * env * body_amp * 4.0 if s.burn_mask&(1<<cyl) else 0.0
 		# --- low-frequency engine body (crank order 1)
 		_phase_noise += TAU * maxf(rpm / 60.0, 5.0) * dt
 		v += sin(_phase_noise) * body_amp * 0.5
@@ -137,4 +144,3 @@ func _render(n: int) -> void:
 			v += hp * _bypass_env * _bypass_env * 0.45 * _bypass_gain
 			_bypass_env = maxf(0.0, _bypass_env - env_step)
 		_buf[i] = Vector2(clampf(v, -1.0, 1.0), 0.0)
-

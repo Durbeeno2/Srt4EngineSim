@@ -5,6 +5,7 @@
 ## rotating flywheel carries the ring gear and serves as the driving face.
 extends RefCounted
 
+const G = preload("res://scripts/parts/t850_gears.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 const X := Vector3.RIGHT
@@ -46,9 +47,12 @@ static func _annulus(r:float,bore:float,x:float,d:float) -> Array:
 	return _spin([[bore,0],[r,0],[r,d],[bore,d],[bore,0]],x)
 
 
-## Recessed paired facings, spring windows and an internally splined boss.
-## 17 spline assumption shared with the input shaft. Disc geometry behind
-## the sealed cover is representative, including the number of dampers.
+# Sachs K70344-01 service disc for the 2.4 turbo. No published
+# dimensions for the recesses or the internal damping windows.
+const FACING_R:=241.3/2.0
+
+
+## Two sprung organic facings riveted through a common web, PL 6-2 Fig. 3.
 static func _disc(out:Dictionary) -> void:
 	var windows := [K.circle(19,Vector2.ZERO,48)]
 	var springs := []
@@ -56,36 +60,30 @@ static func _disc(out:Dictionary) -> void:
 		var a := j*TAU/4
 		var radial := _radial(a)
 		var tangent := X.cross(radial)
-		var w := K.rounded_rect(16,32,3)
+		var w := K.rounded_rect(16,34,2.4)
 		for i in w.size():
 			w[i]=(w[i]+Vector2(43,0)).rotated(a)
 		windows.append(w)
-		springs.append(F.piece(K.helix(5.75,32,6,2.3,8),X*252+radial*43-tangent*16,
+		springs.append(F.piece(K.helix(5.75,31.5,6,2.3,8),X*252+radial*43-tangent*15.75,
 			Basis(X,tangent,-radial)))
-	var carrier := [F.piece(BlockHead._drilled(K.circle(112,Vector2.ZERO,72),windows,1.8),X*252,FACE)]
-	var spline := PackedVector2Array()
-	var rim := PackedVector2Array()
-	for j in 17:
-		for k in [-.5,-.30,-.23,.23,.30]:
-			var v := Vector2.from_angle((j+k)*TAU/17)
-			spline.append(v*(13.1 if absf(k)<=.23 else 11.3))
-			rim.append(v*19.2)
-	carrier.append(F.piece(K.frame_plate(rim,spline,20),X*255,FACE))
-	carrier.append(_annulus(26,19,248,8))
 	var lining := []
 	var pins := []
 	for j in 24:
 		var a := TAU*j/24
-		var edge := K.circle(116,Vector2.ZERO,6,a+.007,a+TAU/24-.007)
+		var edge := K.circle(FACING_R,Vector2.ZERO,6,a+.007,a+TAU/24-.007)
 		var inside := K.circle(77,Vector2.ZERO,6,a+.007,a+TAU/24-.007)
 		inside.reverse()
 		edge.append_array(inside)
 		var r := 88 if j%2 else 104
 		var v := Vector2.from_angle(a+PI/24)*r
-		var pad := BlockHead._drilled(edge,[K.circle(3.3,v,10)],3.1)
+		var pad := BlockHead._drilled(edge,[K.circle(3.3,v,16)],3.06)
 		for x in [249.55,254.45]:
 			lining.append(F.piece(pad,X*x,FACE))
-		pins.append(F.turn([[1,0],[3,0],[3,5],[1,5],[1,0]],X*249.5+UP*v.x+Z*v.y,AX,12))
+		windows.append(K.circle(2.18,v,16))
+		pins.append(F.turn([[1,0],[3,0],[3,1.56],[2,1.56],[2,3.44],
+			[3,3.44],[3,5],[1,5],[1,0]],X*249.5+UP*v.x+Z*v.y,AX,16))
+	var carrier := [F.piece(BlockHead._drilled(K.circle(115,Vector2.ZERO,96),windows,1.8),X*252,FACE),
+		F.piece(G.clutch_spline(true),X*255,FACE),_annulus(26,19,248,8)]
 	_add(out,"DiscCarrier",carrier,STEEL,X*32)
 	_add(out,"DiscSprings",springs,Color("#866444"),X*32)
 	_add(out,"DiscFacings",lining,Color("#53493f"),X*32,.13)
@@ -95,14 +93,27 @@ static func _disc(out:Dictionary) -> void:
 ## Sachs 379 side view shows stacked drive straps in the skirt openings.
 ## The integral sweep of the coned fingers leaves a release-bearing seat.
 static func _cover(out:Dictionary) -> void:
-	var plate := [_spin([[69,256],[116,256],[116,261],[99,262],[85,262],[82,265],[78,265],[77,262],[69,261],[69,256]])]
-	var shell := [_spin([[119,248],[128,248],[128,250],[121,251],[119,251],[119,248]]),
-		_spin([[117,259],[120,259],[119,264],[112,270],[108,271],[104,270],[101,271],
-			[89,272],[87,274],[75,274],[73,272],[61,272],[60,269],[72,269],[76,271],
-			[85,271],[88,269],[107,267],[111,267],[117,262],[117,259]],0,96)]
+	var plate := [_spin([[69,256],[120.6,256],[120.6,260.8],[113,261],[99,262],[93,262],[91,264.94],[86,264.94],[84,262],[69,261],[69,256]])]
 	var strap := []
 	var pins := []
-	var fingers := [_annulus(83,64,265,2)]
+	# Re-use the rivet circles for the diaphragm and its pressed cover.
+	var retainers:=[K.circle(64,Vector2.ZERO,72)]
+	var crown:=[K.circle(76,Vector2.ZERO,96)]
+	var skirt:=[K.circle(121.1,Vector2.ZERO,128)]
+	for j in 9:
+		var dir:=Vector2.from_angle(j*TAU/9)
+		var eye:=K.circle(3.54,dir*80,20)
+		retainers.append(eye)
+		crown.append(eye)
+		skirt.append(K.circle(3.38,dir*125,20))
+	var shell := [F.piece(BlockHead._drilled(K.circle(129,Vector2.ZERO,128),skirt,2.94),X*249.5,FACE),
+		_spin([[121.1,265.38],[123.8,265.38],[122,266],[112,270],[108,271],[104,270],[101,271],
+			[89,272],[87,274],[85,274],[85,271],[88,269],[107,267],[111,267],[121.1,265.38]],0,96),
+		F.piece(BlockHead._drilled(K.circle(85,Vector2.ZERO,96),crown,3),X*272.5,FACE),
+		_spin([[76,274],[75,274],[73,272],[61,272],[60,269],[72,269],[76,271],[76,274]],0,96)]
+	var fingers := [F.piece(BlockHead._drilled(K.circle(91,Vector2.ZERO,96),retainers,2),X*266,FACE)]
+	var leaves:=BlockHead._drilled(K.rounded_rect(8,39,2),[
+		K.circle(2.35,Vector2(0,15),16),K.circle(2.35,Vector2(0,-15),16)],.72)
 	for j in 18:
 		var a := j*TAU/18
 		var b := Basis(X,a)*FACE
@@ -114,24 +125,24 @@ static func _cover(out:Dictionary) -> void:
 		var a := j*TAU/9
 		var r := _radial(a)
 		var b := Basis(X,a)*FACE
-		pins.append(F.turn([[0,0],[3.3,0],[3.3,8],[5,8],[5,10],[4,11],[0,11]],X*264+r*80,AX,16))
+		pins.append(F.turn([[0,0],[3.3,0],[3.3,10.03],[5,10.03],[5,11],[4,12],[0,12]],X*264+r*80,AX,16))
 		var bead := K.circle(92,Vector2.ZERO,9,a+.09,a+.58)
 		var inner := K.circle(87,Vector2.ZERO,9,a+.09,a+.58)
 		inner.reverse()
 		bead.append_array(inner)
 		shell.append(F.piece(K.extrude(bead,2.4),X*272,FACE))
-		var web := K.circle(120,Vector2.ZERO,10,a+.06,a+.48)
-		var back := K.circle(117.5,Vector2.ZERO,10,a+.06,a+.48)
+		var web := K.circle(123.8,Vector2.ZERO,10,a+.175,a+.52)
+		var back := K.circle(121.1,Vector2.ZERO,10,a+.175,a+.52)
 		back.reverse()
 		web.append_array(back)
-		shell.append(F.piece(K.extrude(web,10),X*255,FACE))
-		pins.append(F.turn([[0,0],[4,0],[4,3],[5,3],[5,4],[3.5,5],[0,5]],X*248+r*123,AX,14))
+		shell.append(F.piece(K.extrude(web,14.8),X*258,FACE))
+		pins.append(F.turn([[0,0],[3.2,0],[3.2,3],[3.8,3],[3.8,4],[3.1,5],[0,5]],X*248+r*125,AX,14))
 		if j%3==0:
-			plate.append(F.plate(13,16,3,4,X*259+r*116,b))
+			plate.append(F.plate(5.8,16,1,4,X*259+r*117.5,b))
 			for h in 3:
-				strap.append(F.plate(7,39,2,.72,X*(261.3+.8*h)+r*122,b))
+				strap.append(F.piece(leaves,X*(261.4+.8*h)+r*122.4,b))
 			for s in [-1,1]:
-				pins.append(F.turn([[0,0],[3,0],[3,4],[4,4],[4,6],[0,6]],X*259+r*122+b.y*15*s,AX,14))
+				pins.append(F.turn([[0,0],[2.1,0],[2.1,4.75],[3,4.75],[3,5.35],[0,5.35]],X*259.95+r*122.4+b.y*15*s,AX,14))
 	_add(out,"CoverPlate",plate,STEEL,X*57)
 	_add(out,"CoverStraps",strap,Color("#ac9a7e"),X*57)
 	_add(out,"CoverSpring",fingers,Color("#62666d"),X*79)
@@ -325,8 +336,8 @@ static func _hydraulics(out:Dictionary) -> void:
 	# the slave line. The mating stem withdraws with the master hose.
 	var stem := [F.turn([[3,31],[5.4,31],[5.4,43],[7,44],[7,47],[5,49],[5,52],[3,52],[3,31]],q)]
 	var hose := K.spline(PackedVector3Array([q+UP*51,q+UP*61,
-		Vector3(511,65,-155),Vector3(558,78,-144),Vector3(590,87,-104),
-		Vector3(600,96,-42),Vector3(598,103,85),Vector3(597,113,218),
+		Vector3(511,65,-155),Vector3(558,78,-144),Vector3(609,87,-104),
+		Vector3(627,96,-42),Vector3(629,103,85),Vector3(610,113,218),
 		Vector3(593,120,339),Vector3(559,126,418),tip-UP*43,tip-UP*26]),7)
 	_add(out,"HydraulicCoupling",join,Color("#272930"),X*265,.22)
 	_add(out,"HydraulicClip",collar,Color("#a4a6a6"),X*265,.58)

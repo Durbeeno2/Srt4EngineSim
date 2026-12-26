@@ -5,14 +5,14 @@ permissions:
 jobs:
   test-and-build:
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Install verified Godot and Android debug identity
         run: ./tools/ci/setup.ps1
-      - name: Run simulation, UI, ignition and updater checks
+      - name: Run simulation, layout, service and updater checks
         run: ./tools/ci/test.ps1
       - name: Build Windows and Android previews
         run: |
@@ -32,12 +32,64 @@ jobs:
           New-Item -ItemType Directory files | Out-Null
           Copy-Item export/SRT4-Windows-x64.zip,export/SRT4-preview.apk files/
           git archive --format=zip --output=files/SRT4-Source.zip HEAD
+      - name: Build Mac and Linux packages
+        run: |
+          New-Item -ItemType Directory export/SRT4-Linux | Out-Null
+          & $env:GODOT --headless --export-release Linux export/SRT4-Linux/SRT4-Simulator.x86_64
+          if ($LASTEXITCODE) {throw 'Linux export failed'}
+          & $env:GODOT --headless --export-release macOS export/SRT4-macOS-universal.zip
+          if ($LASTEXITCODE) {throw 'Mac export failed'}
+          python tools/ci/package.py files
+          if ($LASTEXITCODE) {throw 'Mac and Linux packaging failed'}
       - uses: actions/upload-artifact@v6
         with:
           name: previews-${{ github.sha }}
           retention-days: 7
           if-no-files-found: error
           path: files/
+  linux:
+    needs: test-and-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: previews-${{ github.sha }}
+          path: files
+      - name: Start the Linux package
+        run: |
+          set -euo pipefail
+          tar -xzf files/SRT4-Linux-x64.tar.gz
+          cd SRT4-Linux
+          timeout 300 ./SRT4-Simulator.x86_64 --headless -- --srt-check
+  mac:
+    needs: test-and-build
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: previews-${{ github.sha }}
+          path: files
+      - name: Check the signature and start the Mac app
+        run: |
+          set -euo pipefail
+          ditto -x -k files/SRT4-macOS-universal.zip app
+          codesign --verify --deep --strict --verbose=2 "app/SRT-4 Engine Simulator.app"
+          lipo -archs "app/SRT-4 Engine Simulator.app/Contents/MacOS/SRT-4 Engine Simulator"
+          "app/SRT-4 Engine Simulator.app/Contents/MacOS/SRT-4 Engine Simulator" --headless -- --srt-check
+      # Hosted Macs expose a virtual GPU. Keep the picture when it can draw.
+      - name: Draw one frame
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          "app/SRT-4 Engine Simulator.app/Contents/MacOS/SRT-4 Engine Simulator" --resolution 1280x720 -- --srt-check="$PWD/mac.png"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: mac-screen-${{ github.sha }}
+          path: mac.png
+          if-no-files-found: ignore
+          retention-days: 7
   virus-scan:
     needs: test-and-build
     runs-on: ubuntu-24.04
@@ -50,7 +102,7 @@ jobs:
         with:
           name: previews-${{ github.sha }}
           path: files
-      - name: Scan Windows, Android and source
+      - name: Scan every package and the source
         run: |
           bash tools/ci/scan.sh
           sha256sum files/* >> scan.txt

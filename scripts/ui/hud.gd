@@ -1,13 +1,15 @@
 ## Full-screen HUD: left panel (engine specs + live cylinder table), right panel (controls),
-## five gauges along the bottom, collapsible tabs on narrow viewports. All controls are built
-## in code; every touch target is at least 48 px. main.gd calls set_sim(), set_model() and
-## set_audio() once, then update(state, delta) every frame.
+## five gauges along the bottom. All controls are built in code. touch_layout.gd or
+## desktop_layout.gd then sizes and places them for the device. main.gd calls set_sim(),
+## set_model() and set_audio() once, then update(state, delta) every frame.
 class_name Hud
 extends CanvasLayer
 
 const EngineSpecs := preload("res://scripts/engine_specs.gd")
 const EngineStateScript := preload("res://scripts/engine_state.gd")
 const GaugeScript := preload("res://scripts/ui/gauge.gd")
+const TouchLayout := preload("res://scripts/ui/touch_layout.gd")
+const DesktopLayout := preload("res://scripts/ui/desktop_layout.gd")
 
 ## View groups of the 3D model (scripts/engine_model.gd GROUPS), in display order.
 const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating",
@@ -23,10 +25,7 @@ const COL_INTAKE := Color(0.25, 0.55, 0.95)
 const COL_COMPRESSION := Color(0.95, 0.85, 0.2)
 const COL_POWER := Color(0.95, 0.35, 0.15)
 const COL_EXHAUST := Color(0.5, 0.52, 0.55)
-const NARROW_W := 1000.0
-const PANEL_W := 346.0
 const BTN_MIN_Y := 62.0
-const ROW_H := 204.0
 
 var sim: Node = null                      # scripts/sim/engine_sim.gd
 var model: Node = null                    # scripts/engine_model.gd
@@ -51,7 +50,8 @@ var _cyl_exhaust: Array[Label] = []
 # right panel
 var _drive := preload("res://scripts/ui/t850_panel.gd").new()
 var _start_btn: Button
-var _throttle_slider: VSlider
+var _throttle_slider: HSlider
+var _throttle_title: Label
 var _rev_btn: Button
 var _step_minus: Button
 var _step_plus: Button
@@ -66,6 +66,8 @@ var _restore_speed := -1.0
 var _explode_slider: HSlider
 var _camera_buttons := {}
 var _pan_button: Button
+var _reset_button: Button
+var _labels_btn: Button
 var _focus_buttons: Array[Button] = []
 var _temporary_groups: Array[StringName] = []
 var _route_label: Label
@@ -81,9 +83,16 @@ const ROUTE_NOTES := {
 	"TripodOpen":"Looking into the left inner cup with the bar and boot removed. The rollers transfer torque along three tracks.",
 	"RzeppaOpen":"Looking into the left outer joint with the bar and boot removed. The cage locates six balls around the star.",
 	"ThrottlePlugs":"The three-wire plug reads throttle angle. The two-wire plug operates the idle air control motor.",
-	"PCMFace":"The 5-speed controller uses C1 (black), C2 (orange) and C3 (white). The green C4 position at the top is blank.",
+	"PCMFace":"The 5-speed controller uses C1 (black), C2 (gray) and C3 (white). The green C4 position at the top is blank.",
+	"TurboCartridge":"Drag Exploded view to withdraw the cartridge along the shaft. Tap any component for its name.",
+	"TurboRotor":"The turbine and shaft stay together. Tap a part to identify it.",
+	"TurboJournals":"Two oil-fed journals slide out before their inner retaining clips. Tap a part for its location.",
+	"TurboThrust":"Inspect the thrust faces, oil deflector, seal plate and rings. Tap a part for its function.",
+	"TurboOil":"Pressurized feed at the top, gravity drain below. Tap a fitting for details.",
+	"TurboWater":"Coolant enters the lower eye and leaves from the upper eye. Tap a fitting for details.",
 	"PowerCenter":"This fuse and relay center mounts on the left fender extension, behind the air cleaner. Choose PDC open to see inside.",
-	"OpenPDC":"2004 U.S. 2.4 turbo with ABS and manual transmission. Empty sockets include circuits used by other trims.",
+	"PDCLid":"Tap a fuse or relay on the map to check its circuit and whether it is fitted.",
+	"OpenPDC":"Tap a fuse, relay or empty socket. This 2004 SRT-4 has ABS and the five-speed transmission.",
 	"Recovery":"Expanding coolant travels from the pressure cap to the bottle. Cooling draws fluid back through the same hose.",
 	"Controller":"The PCM mounts upright beside the radiator. The three harness plugs run from C1 at the bottom to C3 near the top.",
 	"Electrical":"The loom follows the modeled components. Select PDC open and tap a fuse to see its circuit.",
@@ -157,8 +166,12 @@ var coolant_gauge: Control
 var fuel_gauge: Control
 
 # panels / tabs
+var _layout: Node                       # touch or desktop arrangement
+var _refitting := false
 var _left_panel: PanelContainer
+var _left_list: VBoxContainer
 var _right_panel: PanelContainer
+var _nav: HBoxContainer
 var _controls_scroll: ScrollContainer
 var _pages := {}
 var _tabs := {}
@@ -173,6 +186,12 @@ var _scroll_finger := -1
 var _scroll_origin := Vector2.ZERO
 var _scroll_initial := 0
 var _scroll_dragging := false
+const Lab=preload("res://scripts/ui/lab/panel.gd")
+var _lab:Lab
+var _lab_button:Button
+var _release_rig:Button
+var _lab_back:ColorRect
+var _was_2d:=false
 var _left_tab: Button
 var _right_tab: Button
 
@@ -196,6 +215,9 @@ func _build() -> void:
 	_right_tab = _make_tab("CONTROLS", false)
 	_root.add_child(_left_tab)
 	_root.add_child(_right_tab)
+	_lab_button=_lab_shortcut("EngineLab","ENGINE LAB",206,_open_lab)
+	_release_rig=_lab_shortcut("ReleaseRig","END RIG",171,_end_rig)
+	_release_rig.visible=false
 
 	_left_panel = _make_panel()
 	_right_panel = _make_panel()
@@ -245,12 +267,17 @@ func _build() -> void:
 	_root.add_child(_parts_hint)
 
 	_explode_slider.value_changed.connect(_update_key)
+	_layout=TouchLayout.new() if InputProfile.touch() else DesktopLayout.new()
+	_layout.build(self)
+	# Wrapped notes settle a frame after their width does. Fit once more.
+	for content:Control in [_left_list]+_pages.values(): content.minimum_size_changed.connect(_refit)
 	_update_layout()
 
 
 # ------------------------------------------------------------------ wiring (called by main.gd)
 func set_sim(s: Node) -> void:
 	sim = s
+	if s is Lab.Simulation: _guide.sim=s
 
 
 func set_model(m: Node) -> void:
@@ -260,19 +287,23 @@ func set_model(m: Node) -> void:
 		cam.track_model(model)
 		_guide.bind(model,cam)
 		cam.inspection_changed.connect(_inspection_changed)
-		cam.spread_hint.connect(func(message: String): _parts_hint.text=message)
+		cam.spread_hint.connect(func(message: String): _parts_hint.text=InputProfile.say(message))
 
 
-const TEMPORARY_DETAILS := ["BeltDrive","ThrottleBody","ThrottlePlugs"]+OrbitCamera.AXLE_DETAILS+OrbitCamera.LINE_DETAILS+OrbitCamera.CLIMATE_DETAILS+OrbitCamera.STEERING_DETAILS+OrbitCamera.MOUNT_DETAILS+OrbitCamera.TRANS_DETAILS+OrbitCamera.WATER_DETAILS+OrbitCamera.AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCap","PowerSteeringCap","DipstickHandle","DipstickTube",
-	"DipstickRange","CoverPCV","OilCoolerCore","OilFilter","PanBolts"]
-const INSPECT_SECONDARY := {"Recovery":&"head","TIPSensor":&"wiring","FrontDrive":&"transmission","ThrottlePlugs":&"wiring","ThrottleBody":&"wiring","RadHoses":&"head","HeaterLoop":&"block","FuelLine":&"intake","FuelUnion":&"intake",
+const TEMPORARY_DETAILS := OrbitCamera.LAB_DETAILS+["BeltDrive","ThrottleBody","ThrottlePlugs"]+OrbitCamera.AXLE_DETAILS+OrbitCamera.LINE_DETAILS+OrbitCamera.CLIMATE_DETAILS+OrbitCamera.STEERING_DETAILS+OrbitCamera.MOUNT_DETAILS+OrbitCamera.TRANS_DETAILS+OrbitCamera.WATER_DETAILS+OrbitCamera.AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCap","PowerSteeringCap","DipstickHandle","DipstickTube",
+	"DipstickRange","CoverPCV","OilCoolerCore","CoolerLines","OilFilter","PanBolts"]
+const INSPECT_SECONDARY := {"ConverterPipe":&"sensors","Wastegate":&"exhaust","Turbo":&"exhaust","Recovery":&"head","TIPSensor":&"wiring","FrontDrive":&"transmission","ThrottlePlugs":&"wiring","ThrottleBody":&"wiring","RadHoses":&"head","HeaterLoop":&"block","FuelLine":&"intake","FuelUnion":&"intake",
 	"ACLoop":&"ac_compressor","ACSystem":&"ac_compressor","ACDrier":&"ac_lines","BeltDrive":&"ac_compressor",
 	"HotMounts":&"belt","TBare":&"trans_mount","PCVHose":&"covers","ChargeInsert":&"solenoids","PurgeTee":&"intake","PistonSet":&"block","CrankSensor":&"rotating","CamSensor":&"cams"}
 const INSPECT_GROUP := {
+	"CoilPack":&"covers","Thermostat":&"head","Turbo":&"turbo","TurboCartridge":&"turbo","TurboRotor":&"turbo",
+	"TurboJournals":&"turbo","TurboThrust":&"turbo",
+	"TurboOil":&"turbo","TurboWater":&"turbo","Wastegate":&"turbo",
+	"Crankshaft":&"rotating","OutletStay":&"exhaust","ConverterPipe":&"exhaust",
 	"FrontDrive":&"axles","IntermediateDrive":&"axles","CarrierView":&"axles","LeftAxleView":&"axles",
 	"RightAxleView":&"axles","InnerCV":&"axles","OuterCV":&"axles","ThrottlePlugs":&"intake",
 	"TripodOpen":&"axles","RzeppaOpen":&"axles",
-	"PCMFace":&"wiring","OpenPDC":&"wiring",
+	"PCMFace":&"wiring","OpenPDC":&"wiring","PDCLid":&"wiring",
 	"UpstreamO2":&"sensors","DownstreamO2":&"sensors","OilPressureSwitch":&"sensors","KnockSensor":&"sensors",
 	"Recovery":&"recovery","Controller":&"wiring","PowerCenter":&"wiring","BatteryPack":&"wiring",
 	"EngineLoom":&"wiring","TransLoom":&"wiring","MainCables":&"wiring","Electrical":&"wiring",
@@ -293,12 +324,24 @@ const INSPECT_GROUP := {
 	"WaterFlange":&"belt","OilChamber":&"block",
 	"OilPump":&"block","OilRotors":&"block","OilRelief":&"block","OilCap":&"covers","PowerSteeringCap":&"belt","CoverPCV":&"covers",
 	"DipstickHandle":&"block","DipstickTube":&"block","DipstickRange":&"block",
-	"OilCoolerCore":&"block","OilFilter":&"block",
+	"CoolerLines":&"block","OilCoolerCore":&"block","OilFilter":&"block",
 	"CrankSensor":&"block","CamSensor":&"head",
 	"Shafts": &"block", "OilPan": &"block", "PanBolts": &"block", "OilCooler": &"block",
 	"GeneratorBracket": &"belt", "Intercooler": &"intercooler",
 	"IntakeManifold": &"intake", "ExhaustManifold": &"exhaust",
 	"ThrottleBody": &"intake", "MAPSensor": &"intake", "FuelRail": &"intake", "BeltDrive": &"belt", "PistonSet": &"rotating"}
+
+
+## Spread the short axial releases over the first 4% of slider travel.
+## The monotone cubic returns smoothly to linear travel at 15%. Local
+## cartridge inspections already operate on their own service interval.
+static func teardown_progress(t:float,view:String="") -> float:
+	if t>=.15 or view in EngineModel.CARTRIDGE_START: return t
+	if t<=.04: return .015*t
+	var u:=(t-.04)/.11
+	var a:=.0006+.11*.015*u
+	var b:=.15+.11*(u-1.)
+	return lerpf(a,b,smoothstep(0.,1.,u))
 
 
 func _inspection_changed(part: String) -> void:
@@ -307,6 +350,9 @@ func _inspection_changed(part: String) -> void:
 	for group in _temporary_groups:
 		model.set_group_visible(group,_group_buttons[group].button_pressed)
 	_temporary_groups.clear()
+	if _explode_slider and _explode_slider.value>0 and _explode_slider.value<.15:
+		var mapped:=teardown_progress(_explode_slider.value,part)
+		if not is_equal_approx(mapped,model._exploded): model.set_exploded(mapped)
 	if part in TEMPORARY_DETAILS:
 		_temporary_groups.append(INSPECT_GROUP[part])
 		if INSPECT_SECONDARY.has(part):
@@ -315,7 +361,7 @@ func _inspection_changed(part: String) -> void:
 		if part=="RadHoses": _temporary_groups.append(&"block")
 		for group in _temporary_groups:
 			model.set_group_visible(group,true)
-	_route_label.text = ROUTE_NOTES.get(part,"")
+	_route_label.text = InputProfile.say(ROUTE_NOTES.get(part,""))
 	_route_label.visible = not _route_label.text.is_empty()
 	var isolated := part == "Shafts" or part in OrbitCamera.DETAILS
 	model.set_isolated_view(isolated)
@@ -400,11 +446,100 @@ func _make_tab(txt: String, left: bool) -> Button:
 	return b
 
 
+func _lab_shortcut(id:String,title:String,width:float,cb:Callable) -> Button:
+	var b:=Button.new()
+	b.name=id
+	b.text=title
+	b.size=Vector2(width,BTN_MIN_Y)
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("#101e2b")
+	style.border_color=Color("#905528")
+	style.set_corner_radius_all(10)
+	style.set_border_width_all(2)
+	b.add_theme_stylebox_override("normal",style)
+	b.add_theme_font_size_override("font_size",23)
+	b.add_theme_font_override("font",preload("res://assets/fonts/ChakraPetch-Bold.ttf"))
+	b.add_theme_color_override("font_color",ACCENT)
+	b.pressed.connect(cb)
+	_root.add_child(b)
+	return b
+
+
+func _end_rig() -> void:
+	sim.dyno.cancel(sim)
+	sim.set_bench(0.,0.)
+	_throttle_slider.set_value_no_signal(0.)
+	_release_rig.visible=false
+
+
+func _open_lab() -> void:
+	if sim==null or (_lab_back and _lab_back.visible): return
+	if _rev_btn.button_pressed: _on_rev_up()
+	_scroll_finger= -1
+	_scroll_dragging=false
+	if not _lab_back:
+		_lab_back=ColorRect.new()
+		_lab_back.name="LabBackground"
+		_lab_back.color=Lab.INK
+		_lab_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(_lab_back)
+		_lab=Lab.new()
+		_lab.name="PowertrainLab"
+		_lab.sim=sim
+		_lab.inspect.connect(_close_lab)
+		_lab_back.add_child(_lab)
+		_lab_back.resized.connect(_fit_lab)
+	_root.visible=false
+	_lab_back.visible=true
+	_lab.enter()
+	_fit_lab()
+	var cam:=get_node_or_null("../Camera3D") as OrbitCamera
+	if cam: cam.lock_for_lab(true)
+	# Release the 3D rendering budget while the opaque instruments are up.
+	_was_2d=get_viewport().disable_3d
+	get_viewport().disable_3d=true
+
+
+func _fit_lab() -> void:
+	if not _lab_back: return
+	var vp:=_lab_back.size
+	var rect:=Rect2(Vector2.ZERO,vp)
+	if InputProfile.touch(): rect=rect.intersection(InputProfile.safe_rect(get_viewport()))
+	if not rect.has_area(): return
+	# A wide phone moves the tabs beside the page to give it more height.
+	_lab.arrange(InputProfile.touch() and (rect.size.x>rect.size.y*1.9 or rect.size.y<560.*InputProfile.dp(get_viewport())))
+	var margin:=Vector2(16,12) if InputProfile.touch() else Vector2(32,24)
+	var scale_to_fit:=minf((rect.size.x-margin.x)/_lab.extent.x,(rect.size.y-margin.y)/_lab.extent.y)
+	_lab.scale=Vector2.ONE*scale_to_fit
+	_lab.position=(rect.get_center()-_lab.extent*scale_to_fit*.5).round()
+
+
+func _close_lab(part:String) -> void:
+	if not _lab_back or not _lab_back.visible: return
+	_lab_back.visible=false
+	_root.visible=true
+	get_viewport().disable_3d=_was_2d
+	_pause_btn.set_pressed_no_signal(sim.paused)
+	_on_pause(sim.paused)
+	_throttle_slider.set_value_no_signal(sim.throttle)
+	_release_rig.visible=sim.bench_rpm>0.
+	var cam:=get_node_or_null("../Camera3D") as OrbitCamera
+	if cam: cam.lock_for_lab(false)
+	if not part.is_empty() and cam:
+		_right_collapsed=false
+		_switch_page("Inspect")
+		for system:String in INSPECTIONS:
+			for entry in INSPECTIONS[system]:
+				if entry[0]==part: _choose_system(system)
+		if cam.inspection!=part: _inspect(part)
+		_update_layout()
+
+
 func _on_tab(left: bool) -> void:
 	if left:
-		_left_collapsed = not _left_collapsed
-	else:
-		_right_collapsed = not _right_collapsed
+		_layout.specs()
+		return
+	_right_collapsed = not _right_collapsed
 	_update_layout()
 
 
@@ -454,6 +589,7 @@ func _build_left_panel() -> void:
 	v.add_theme_constant_override("separation", 6)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(v)
+	_left_list = v
 
 	v.add_child(_h_sect("2003-05 DODGE NEON SRT-4"))
 	var s := EngineSpecs
@@ -535,7 +671,8 @@ func _build_left_panel() -> void:
 
 # ------------------------------------------------------------------ right panel
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and sim and visible and _drive.key(event):
+	if _lab_back and _lab_back.visible: return
+	if event is InputEventKey and sim and visible and (_drive.key(event) or (_layout is DesktopLayout and _layout.key(event))):
 		get_viewport().set_input_as_handled()
 		return
 	if _controls_scroll == null:
@@ -565,7 +702,7 @@ func _input(event: InputEvent) -> void:
 
 const INSPECTIONS := {
 	"Engine": [
-		["PistonSet","Piston + rod"],["Shafts","Shafts only"],["BeltDrive","Pulleys"],
+		["PistonSet","Piston + rod"],["Crankshaft","Crankshaft"],["Shafts","Shafts only"],["BeltDrive","Pulleys"],
 		["OilCap","Oil cap"],["CoverPCV","PCV valve"],["GeneratorBracket","Alt. mount"],
 		["Alternator","Alternator"],["Starter","Starter only"],["StarterFit","Starter fit"],
 		["FlywheelCover","Flywheel cover"],["EngineMounts","Engine mount"],["TransMounts","Trans mount"],
@@ -574,21 +711,24 @@ const INSPECTIONS := {
 		["IntakeManifold","Intake manifold"],["ThrottleBody","Throttle body"],["ThrottlePlugs","Throttle plugs"],
 		["MAPSensor","MAP sensor"],["FuelRail","Injectors"],["FuelLine","Fuel line"],
 		["FuelUnion","Rail fitting"],["Airbox","Airbox"],["Intercooler","Intercooler"],
-		["ExhaustManifold","Exh. manifold"]],
+		["ExhaustManifold","Exh. manifold"],["OutletStay","Elbow & stay"],["ConverterPipe","Downpipe"]],
 	"Boost & vacuum": [
 		["TIPSensor","TIP sensor"],["ChargeInsert","IAT / TIP"],["Solenoids","Solenoids"],
 		["VacuumLines","Vacuum lines"],["PCVHose","PCV hose"],["PurgeTee","Purge tee"],
-		["PurgeValve","Purge valve"],["HotMounts","Pipe mounts"]],
+		["PurgeValve","Purge valve"],["HotMounts","Pipe mounts"],["Turbo","TD04LR"],["Wastegate","Wastegate"],
+		["TurboCartridge","Cartridge"],["TurboRotor","Shaft & wheels"],
+		["TurboJournals","Journal bearings"],["TurboThrust","Thrust & seals"],
+		["TurboOil","Turbo oil lines"],["TurboWater","Turbo coolant"]],
 	"Lubrication": [
 		["OilPump","Oil pump"],["OilRotors","Oil rotors"],["OilRelief","Relief valve"],
 		["OilChamber","Rotor seat"],["OilPan","Oil pan"],["PanBolts","Pan bolts"],["OilCooler","Filter stack"],
-		["OilCoolerCore","Oil cooler"],["OilFilter","Oil filter"],["DipstickHandle","Dipstick"],
+		["OilCoolerCore","Oil cooler"],["CoolerLines","Cooler lines"],["OilFilter","Oil filter"],["DipstickHandle","Dipstick"],
 		["DipstickTube","Guide tube"],["DipstickRange","MIN / MAX"]],
 	"Cooling": [
 		["CoolingModule","Rad assembly"],["RadCore","Radiator"],["RadFans","Rad fans"],
 		["RadHoses","Rad hoses"],["Recovery","Coolant bottle"],["WaterPump","Water pump"],
 		["WaterImpeller","Impeller"],["WaterSpindle","Pump shaft"],["WaterFlange","Pump seal"],
-		["HeaterLoop","Heater hoses"],["HeaterPack","Heater core"]],
+		["HeaterLoop","Heater hoses"],["HeaterPack","Heater core"],["Thermostat","Thermostat"]],
 	"A/C & steering": [
 		["ACSystem","A/C system"],["ACCompressor","A/C clutch"],["ACLines","Lines only"],
 		["ACLoop","Lines + comp."],["ACDrier","A/C drier"],["ACFront","Condenser"],
@@ -599,8 +739,8 @@ const INSPECTIONS := {
 		["DownstreamO2","O₂ downstream"],["KnockSensor","Knock sensor"],["OilPressureSwitch","Oil switch"]],
 	"Electrical": [
 		["Electrical","Electrical"],["Controller","PCM"],["PCMFace","PCM face"],
-		["BatteryPack","Battery"],["PowerCenter","PDC"],["OpenPDC","PDC open"],
-		["EngineLoom","Engine loom"],["TransLoom","Trans loom"],["MainCables","Power feeds"]],
+		["BatteryPack","Battery"],["PowerCenter","PDC"],["OpenPDC","PDC open"],["PDCLid","PDC lid map"],
+		["EngineLoom","Engine loom"],["TransLoom","Trans loom"],["MainCables","Power feeds"],["CoilPack","Coil & leads"]],
 	"T850 case": [
 		["T850","T850"],["TInside","T850 open"],["TExterior","Slave side"],
 		["TTop","End case"],["TBare","Case face"],["TEnd","End cover off"],
@@ -635,6 +775,7 @@ func _switch_page(title: String) -> void:
 		_tabs[key].set_pressed_no_signal(key == title)
 	_view_controls.visible = title in ["Inspect", "Parts"]
 	_controls_scroll.scroll_vertical = 0
+	_update_layout()
 
 
 func _choose_system(title: String) -> void:
@@ -644,6 +785,7 @@ func _choose_system(title: String) -> void:
 	for key in _detail_grids:
 		_detail_grids[key].visible = key == title
 	_controls_scroll.scroll_vertical = 0
+	_update_layout()
 
 
 func _compact_button(id: String, title: String) -> Button:
@@ -695,6 +837,7 @@ func _build_right_panel() -> void:
 	var stack := VBoxContainer.new()
 	_right_panel.add_child(stack)
 	var nav := HBoxContainer.new()
+	_nav = nav
 	nav.add_theme_constant_override("separation",3)
 	stack.add_child(nav)
 	stack.add_child(_view_controls)
@@ -733,38 +876,24 @@ func _build_right_panel() -> void:
 	_start_btn.toggled.connect(_on_start_stop)
 	v.add_child(_start_btn)
 
-	# throttle: vertical slider + hold-to-rev button
-	var thr_row := HBoxContainer.new()
-	thr_row.add_theme_constant_override("separation", 8)
-	thr_row.custom_minimum_size = Vector2(0, 88)
-	var thr_col := VBoxContainer.new()
-	thr_col.add_theme_constant_override("separation", 2)
-	thr_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	thr_col.add_child(_label("THROTTLE", DIM, 12))
-	_throttle_slider = VSlider.new()
+	# throttle: a full-width slider over the hold-to-rev button
+	_throttle_title = _h_sect("THROTTLE   0%")
+	v.add_child(_throttle_title)
+	_throttle_slider = HSlider.new()
 	_throttle_slider.name = "ThrottleSlider"
 	_throttle_slider.min_value = 0.0
 	_throttle_slider.max_value = 1.0
 	_throttle_slider.step = 0.01
-	_throttle_slider.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_throttle_slider.custom_minimum_size = Vector2(56, 0)
 	_throttle_slider.focus_mode = Control.FOCUS_NONE
 	_throttle_slider.value_changed.connect(_on_throttle)
-	thr_col.add_child(_throttle_slider)
-	thr_row.add_child(thr_col)
-	var rev_col := VBoxContainer.new()
-	rev_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rev_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(_throttle_slider)
 	_rev_btn = Button.new()
 	_rev_btn.name = "HoldToRev"
-	_rev_btn.text = "HOLD\nTO REV"
+	_rev_btn.text = "HOLD TO REV"
 	_style_button(_rev_btn)
-	_rev_btn.custom_minimum_size = Vector2(0, 86)
 	_rev_btn.button_down.connect(_on_rev_down)
 	_rev_btn.button_up.connect(_on_rev_up)
-	rev_col.add_child(_rev_btn)
-	thr_row.add_child(rev_col)
-	v.add_child(thr_row)
+	v.add_child(_rev_btn)
 	_drive.setup(self)
 	v.add_child(_drive)
 
@@ -864,6 +993,7 @@ func _build_right_panel() -> void:
 	pins.toggle_mode = true
 	_style_button(pins,true)
 	pins.toggled.connect(_guide.enable_labels)
+	_labels_btn = pins
 	v.add_child(pins)
 	var modes := GridContainer.new()
 	modes.columns = 2
@@ -899,7 +1029,8 @@ func _build_right_panel() -> void:
 			for key in grids:
 				grids[key].visible = key == title
 				tabs[key].set_pressed_no_signal(key == title)
-			_controls_scroll.scroll_vertical = 0)
+			_controls_scroll.scroll_vertical = 0
+			_update_layout())
 		filters.add_child(tab)
 	for g in GROUPS:
 		var b := Button.new()
@@ -928,12 +1059,15 @@ func _build_right_panel() -> void:
 	_explode_slider.name = "ExplodedSlider"
 	_explode_slider.min_value = 0.0
 	_explode_slider.max_value = 1.0
-	_explode_slider.step = 0.01
+	_explode_slider.step = 0.001
 	_explode_slider.custom_minimum_size = Vector2(0, BTN_MIN_Y)
 	_explode_slider.value_changed.connect(func(t: float) -> void:
 		if model != null:
-			model.set_exploded(t)
-		_explode_title.text = "EXPLODED VIEW    %d%%" % roundi(t*100))
+			var cam:=get_node_or_null("../Camera3D") as OrbitCamera
+			var view:=cam.inspection if cam else ""
+			model.set_exploded(teardown_progress(t,view))
+		var progress:="%.1f" % (t*100) if t>0. and t<.1 else str(roundi(t*100))
+		_explode_title.text=("EXPLODED   " if InputProfile.touch() else "EXPLODED VIEW    ")+progress+"%")
 	_view_controls.add_child(_explode_slider)
 	var camera_row := HBoxContainer.new()
 	_view_controls.add_child(camera_row)
@@ -949,6 +1083,7 @@ func _build_right_panel() -> void:
 	camera_row.add_child(_pan_button)
 	var reset := _compact_button("ResetView","Reset view")
 	reset.pressed.connect(_inspect.bind(""))
+	_reset_button = reset
 	camera_row.add_child(reset)
 	_build_inspection_picker(_pages["Inspect"])
 	v = _pages["Tools"]
@@ -996,12 +1131,6 @@ func _build_right_panel() -> void:
 	graphics.name = "GraphicsOptions"
 	add_child(graphics)
 	graphics.build(self,v,scale_btn)
-	# Keep the gate, pedal and playback controls together on a 1080-unit
-	# landscape canvas. Taller graphics panels may still scroll.
-	for page in ["Run","Tools"]:
-		for b in _pages[page].find_children("*","Button",true,false):
-			if b != _rev_btn:
-				b.custom_minimum_size.y = 48 if page == "Run" else 52
 	_switch_page("Run")
 
 
@@ -1052,34 +1181,29 @@ func _build_gauges() -> void:
 
 
 # ------------------------------------------------------------------ layout
+func _refit() -> void:
+	if _refitting: return
+	_refitting=true
+	await get_tree().process_frame
+	_refitting=false
+	_update_layout()
+
+
 func _update_layout() -> void:
-	if _root == null:
+	if _root == null or _layout == null:
 		return
 	_update_key()
-	var vp: Vector2 = _root.get_viewport_rect().size
-	_parts_hint.position = Vector2(0,14)
-	_parts_hint.size = Vector2(vp.x,30)
 	_left_tab.visible = true
-	_right_tab.visible = true
-	_left_tab.position = Vector2(10, 8)
-	_left_panel.visible = not _left_collapsed
-	_right_panel.visible = not _right_collapsed
-	var panel_height := vp.y - ROW_H - BTN_MIN_Y - 26
-	_left_panel.position = Vector2(10, BTN_MIN_Y + 14)
-	var right_margin := 10.0
-	if OS.get_name() == "Android":
-		var area := DisplayServer.get_display_safe_area()
-		var window := DisplayServer.window_get_size()
-		if area.has_area() and window.x > 0:
-			right_margin += maxf(0,window.x-area.end.x)*vp.x/window.x
-	_right_tab.position = Vector2(vp.x - _right_tab.size.x - right_margin, 8)
-	_right_panel.position = Vector2(vp.x - PANEL_W - right_margin, BTN_MIN_Y + 14)
-	_left_panel.size = Vector2(PANEL_W, panel_height)
-	_right_panel.size = Vector2(PANEL_W, panel_height)
-	# Four factory dial positions and a physically separate boost pod.
-	var scale_factor := minf((vp.x - 20) / 948.0, (ROW_H - 8) / 206.0)
-	var group_size := Vector2(948, 206) * scale_factor
-	_gauge_row.position = Vector2((vp.x - group_size.x) * 0.5, vp.y - group_size.y - 6)
+	_layout.arrange()
+	_fit_lab()
+
+
+## Four factory dial positions and a physically separate boost pod, centred
+## along the bottom of the given area.
+func _place_gauges(area: Rect2) -> void:
+	var scale_factor := minf((area.size.x - 8) / 948.0, area.size.y / 206.0)
+	var group_size := Vector2(948, 206) * maxf(scale_factor,.01)
+	_gauge_row.position = Vector2(area.get_center().x - group_size.x * 0.5, area.end.y - group_size.y)
 	_gauge_row.size = group_size
 	_cluster_back.position = _gauge_row.position
 	_cluster_back.size = Vector2(760, 206) * scale_factor
@@ -1101,16 +1225,11 @@ func _on_start_stop(on: bool) -> void:
 			sim.state.drive.warn("Clutch in to start")
 			_start_btn.set_pressed_no_signal(false)
 			return
-		sim.state.drive.stalled=false
-		sim.state.rpm=EngineSpecs.IDLE_RPM
+		sim.request_start()
+	elif sim != null:
+		sim.key_off()
+		_throttle_slider.set_value_no_signal(0.0)
 	_start_btn.text = "RUNNING" if on else "START"
-	if sim != null:
-		sim.running = on
-		if not on: sim.state.rpm=0
-		sim.state.running = on
-		if not on:
-			sim.throttle = 0.0
-			_throttle_slider.set_value_no_signal(0.0)
 
 
 func _on_throttle(v: float) -> void:
@@ -1150,8 +1269,9 @@ func _update_key(_amount := 0.0) -> void:
 	if _legend == null: return
 	_key_row.visible = _explode_slider.value == 0.0
 	_reassemble.visible = not _key_row.visible
+	var middle := _legend.position.x+_legend.size.x*.5
 	_legend.reset_size()
-	_legend.position = Vector2((_root.size.x-_legend.size.x)*0.5,12)
+	_legend.position.x = middle-_legend.size.x*.5
 
 
 func _on_slowmo(f: float) -> void:
@@ -1202,21 +1322,38 @@ func update(state: EngineStateScript, delta: float) -> void:
 		return
 	_t = 0.0
 	# readouts average over ~0.3 s so rev-limiter fuel cuts don't flicker the numbers to zero
-	_hp_avg = lerpf(_hp_avg, state.power_hp, 0.08)
-	_tq_avg = lerpf(_tq_avg, state.torque_lbft, 0.08)
+	_hp_avg = lerpf(_hp_avg, state.power_hp, 0.15)
+	_tq_avg = lerpf(_tq_avg, state.torque_lbft, 0.15)
 	_drive.refresh(state.drive)
+	_layout.refresh(state.drive)
 	var d:=state.drive
 	_driveline_lbl.text="T850  %s    %+.1f mph    In %.0f rpm\nL  %+.0f rpm     %+.0f Nm\nR  %+.0f rpm     %+.0f Nm" % [
 		d.label(d.gear),d.speed*2.23694,d.input_w/d.RAD,
 		(d.carrier_w+d.split_w)/d.RAD,d.left_nm,(d.carrier_w-d.split_w)/d.RAD,d.right_nm]
+	if sim is Lab.Simulation:
+		var warnings:=PackedStringArray()
+		if sim.obd.oil_lamp: warnings.append("OIL")
+		if sim.obd.heat_lamp: warnings.append("TEMP")
+		if sim.obd.battery_lamp: warnings.append("BATT")
+		if state.mil: warnings.append("MIL")
+		_lab_button.text="LAB  ·  "+warnings[0] if not warnings.is_empty() else "ENGINE LAB"
+		_lab_button.add_theme_color_override("font_color",Lab.RED if not warnings.is_empty() else ACCENT)
+		if _release_rig.visible and sim.bench_rpm==0.: _throttle_slider.set_value_no_signal(sim.throttle)
+		_release_rig.visible=sim.bench_rpm>0.
+		_start_btn.disabled=sim.cranking
 	if sim and sim.running!=_start_btn.button_pressed:
 		_start_btn.set_pressed_no_signal(sim.running)
 		_start_btn.text="RUNNING" if sim.running else "START"
 		if not sim.running: _throttle_slider.set_value_no_signal(0)
+	_throttle_title.text="THROTTLE   %d%%"%roundi(sim.throttle*100. if sim else 0.)
+	if state.cranking: _start_btn.text="CRANKING"
+	elif not state.running and not _start_btn.button_pressed: _start_btn.text="START"
 	_rpm_lbl.text = "%.0f rpm   %.0f hp   %.0f lb-ft" % [state.rpm, _hp_avg, _tq_avg]
 	_crank_lbl.text = "crank %.0f deg   advance %.0f deg" % [state.crank_deg, state.ignition_advance_deg]
-	_fire_lbl.text = "firing cyl %d   turbo %.0f rpm" % [_firing_cylinder(state), state.turbo_rpm]
-	_output_lbl.text = "MAP %+.1f psi   AFR %.1f   EGT %.0f C" % [state.boost_psi, state.afr, state.exhaust_gas_temp_c]
+	var fired := _firing_cylinder(state)
+	_fire_lbl.text = "firing %s   turbo %.0f rpm" % ["cyl %d" % fired if state.burn_mask & (1 << (fired - 1)) else "—", state.turbo_rpm]
+	var mixture:="%.1f"%state.afr if state.fuel_gs>0. else "—"
+	_output_lbl.text = "MAP %+.1f psi   AFR %s   EGT %.0f C" % [state.boost_psi, mixture, state.exhaust_gas_temp_c]
 	if not _stroke_btn.button_pressed: _update_phases(state)
 	for c in 4:
 		_cyl_piston[c].text = "%.1f" % state.piston_mm[c]
@@ -1231,9 +1368,10 @@ func update(state: EngineStateScript, delta: float) -> void:
 		(boost_gauge as GaugeScript).set_value(state.boost_psi)
 	(speedometer as GaugeScript).set_value(sim.road_speed_mph() if sim != null else 0.0)
 	(speedometer as GaugeScript).set_trip_miles(sim.trip_miles if sim != null else 0.0)
-	# Cabin indicators show the starting fuel and warmed-engine baseline.
-	(coolant_gauge as GaugeScript).set_value(200.0)
-	(fuel_gauge as GaugeScript).set_value(0.5)
+	# Keep the mechanical plant and the PCM's substituted ECT distinct.
+	var indicated:float=sim.pcm.ect_c if sim else state.coolant_c
+	(coolant_gauge as GaugeScript).set_value(indicated*1.8+32.)
+	(fuel_gauge as GaugeScript).set_value(state.fuel_fraction)
 
 
 func _update_phases(state: EngineStateScript) -> void:
@@ -1259,13 +1397,12 @@ func _update_phases(state: EngineStateScript) -> void:
 
 
 func _firing_cylinder(state: EngineStateScript) -> int:
-	# the cylinder whose local cycle angle is closest to 0 (start of its power stroke)
+	# The cylinder whose plug fired last. The next one takes over at its own spark, before TDC.
 	var best := 1
-	var best_d := 1e9
+	var least := 720.0
 	for c in 4:
-		var a: float = fposmod(state.crank_deg - EngineSpecs.FIRE_OFFSET_DEG[c], 720.0)
-		var d := minf(a, 720.0 - a)
-		if d < best_d:
-			best_d = d
+		var since: float = fposmod(state.crank_deg - EngineSpecs.FIRE_OFFSET_DEG[c] + state.ignition_advance_deg, 720.0)
+		if since < least:
+			least = since
 			best = c + 1
 	return best

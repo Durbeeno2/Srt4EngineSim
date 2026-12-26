@@ -1,4 +1,4 @@
-## PL 21-129/130, Figs. 208-210. Modern Performance 1898_5539
+## PL 21-126, Figs. 200–202. Modern Performance 1898_5539
 ## and 1902_5546. Owner photos 1000639462/64 show the raised
 ## gussets, cable bracket and weights. Three brass forks on two rails, needle cages,
 ## selector, crossover, detent and reverse blockout. Built at neutral for t850_motion.
@@ -10,18 +10,24 @@ const FACE := Basis(Vector3.FORWARD,Vector3.UP,Vector3.RIGHT)
 const AX := Basis(Vector3.BACK,-PI/2)
 const FLAT := Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)
 const C := Vector3(418,105,37)
-# PL 21-130 Fig. 208, viewed from above the other side of the deck.
+# PL 21-126 Fig. 200, viewed from above the other side of the deck.
 # Both the cover and the case drill from these same seven coordinates (underside, PL Fig. 201).
 const BOLTS := [Vector2(-54,-37),Vector2(7,-47),Vector2(52,-37),Vector2(62,12),
 	Vector2(25,50),Vector2(-26,50),Vector2(-63,12)]
 const CROSSOVER := C+Vector3(33,0,-23)
 const SELECTOR := C+Vector3(-12,0,10)
+const LEVER_ANGLE := .29
+const CAM_THROW := 6.5 / sin(LEVER_ANGLE)
 const CAST := Color("#979999")
 const DARK := Color("#50575e")
 const ZINC := Color("#b8baba")
 const BRASS := Color("#bd914e")
 const RAIL := Vector3(0,44,87)
 const SHORT := Vector3(0,67,17)
+# The short rail reaches inside both 5080909AA sleeves. Leave its
+# installed clip just inboard of the end-housing socket.
+const SHORT_FRONT := 378.0
+const SHORT_END := 515.0
 
 
 static func _tube(a:Vector3,b:Vector3,r:float) -> Array:
@@ -49,14 +55,14 @@ static func _fork(out:Dictionary,id:String,x:float,r:float,offset:float) -> void
 		foot.append_array(land)
 		pads.append(F.piece(K.extrude(foot,6.4),hub,pose))
 	var l := seat.distance_to(hub)
-	var bridge := PackedVector2Array([Vector2(r+3,-15),Vector2(l-6,-8),Vector2(l-4,8),Vector2(r+3,15)])
+	var bridge := PackedVector2Array([Vector2(r+3,-15),Vector2(l-10.05,-8),Vector2(l-10.05,8),Vector2(r+3,15)])
 	arm.append(F.piece(K.extrude(bridge,6),hub,pose))
 	# Both faces are webbed into the raised rail eye. Stay inside the
 	# sleeve width at the tips, where the blocker rings pass the shoe.
 	for face in [-1,1]:
 		for side in [-1,1]:
 			var toe:Vector3 = hub+radial*(r+5)+tangent*(side*12)+Vector3.RIGHT*(face*2.9)
-			var root:Vector3 = seat-radial*7+tangent*(side*6)+Vector3.RIGHT*(face*4.2)
+			var root:Vector3 = seat-radial*10.2+tangent*(side*6)+Vector3.RIGHT*(face*4.2)
 			arm.append(_tube(toe,root,1.35))
 		arm.append(F.turn([[9.8,-.75],[11.6,-.75],[11.6,.75],[9.8,.75],[9.8,-.75]],
 			seat+Vector3.RIGHT*face*10.2,AX))
@@ -64,12 +70,12 @@ static func _fork(out:Dictionary,id:String,x:float,r:float,offset:float) -> void
 		# The broad Y shoulders of the 5/R fork peek out over reverse
 		# from the open end. Keep the two guide rails independent.
 		var wing := PackedVector2Array([Vector2(r+5,-12),Vector2(r+9,-29),
-			Vector2(l-10,-14),Vector2(l-1,-11),Vector2(l-1,11),
-			Vector2(l-10,14),Vector2(r+9,29),Vector2(r+5,12)])
+			Vector2(l-11,-14),Vector2(l-10.1,-11),Vector2(l-10.1,11),
+			Vector2(l-11,14),Vector2(r+9,29),Vector2(r+5,12)])
 		arm.append(F.piece(K.extrude(wing,5.7),hub,pose))
 		for side in [-1,1]:
 			var tip:Vector3=hub+radial*(r+10)+tangent*side*27
-			var eye:Vector3=seat-radial*4+tangent*side*10
+			var eye:Vector3=seat-radial*6+tangent*side*10.5
 			arm.append(_tube(tip+Vector3.RIGHT*3,eye+Vector3.RIGHT*3,1.9))
 	var rollers := [F.turn([[8.9,-9],[9.8,-9],[9.8,9],[8.9,9],[8.9,-9]],seat,AX)]
 	for i in 20:
@@ -85,26 +91,29 @@ static func _rails(out:Dictionary) -> void:
 	var shafts := []
 	var links := []
 	var clips := []
-	for row in [[RAIL,342,549],[SHORT,373,519]]:
+	for row in [[RAIL,342,549],[SHORT,SHORT_FRONT-13,SHORT_END+13]]:
 		var p:Vector3 = row[0]
 		var a:float = row[1]
 		var b:float = row[2]
-		shafts.append(F.turn([[0,a],[5.8,a],[6.65,a+1],[6.65,b-6],[5.8,b-6],
-			[5.8,b-4.7],[6.65,b-4.7],[6.65,b-1],[5.6,b],[0,b]],p,AX))
+		var land:=b-6.0 if p==RAIL else SHORT_END-4.0
+		shafts.append(F.turn([[0,a],[5.8,a],[6.65,a+1],[6.65,land],[5.8,land],
+			[5.8,land+1.3],[6.65,land+1.3],[6.65,b-1],[5.6,b],[0,b]],p,AX))
 		var ring := K.circle(8.8,Vector2.ZERO,28,.24,TAU-.24)
 		var edge := K.circle(5.9,Vector2.ZERO,28,.24,TAU-.24)
 		edge.reverse()
 		ring.append_array(edge)
-		clips.append(F.piece(K.extrude(ring,1.15),p+Vector3.RIGHT*(b-5.4),FACE))
+		clips.append(F.piece(K.extrude(ring,1.15),p+Vector3.RIGHT*(land+.64),FACE))
 	for row in [[381,78,56],[444,79,39],[505,78,73]]:
 		links = []
 		var end := Vector3(420,row[1],row[2])
-		var start := Vector3(row[0],71 if row[0]==444 else 53,17 if row[0]==444 else 87)
-		var bend := Vector3(start.x,end.y,end.z)
-		links.append(_tube(start,bend,5))
+		var seat:Vector3=(SHORT if row[0]==444 else RAIL)+Vector3.RIGHT*row[0]
+		var bend := Vector3(seat.x,end.y,end.z)
+		# The link meets the fork boss, outside the rail and needle cage.
+		var start:=seat+seat.direction_to(bend)*13.02
+		links.append(_tube(start,bend,4.1))
 		links.append(F.plate(absf(end.x-start.x)+7,7,1.5,9,(end+bend)*.5))
 		for side in [-1,1]:
-			links.append(F.plate(4,12,1,10,end+Vector3(8*side,6,0)))
+			links.append(F.plate(4,10,1,10,end+Vector3(6.2*side,5,0)))
 		var code := "12" if row[0]==381 else ("34" if row[0]==444 else "5R")
 		out["ShiftLinks"+code]=[K.merge(links),DARK,.64,Vector3(0,.162,.04)]
 	# PL 21-68 Fig. 36. The shared 1/2 and 5/R rail is removed
@@ -117,6 +126,10 @@ static func _rails(out:Dictionary) -> void:
 	_fork(out,"34",444,34,0)
 	_fork(out,"5R",505,32,.075)
 
+
+# EDV/DDR gearshift control, 5037358AA bracket and two 6100341 screws.
+const CABLE_SEATS := [Vector3(305,95.12,241),Vector3(349,95.12,236)]
+const CABLE_HEAD := 10.4
 
 ## Two open ferrule seats in a bent steel plate above the axle case.
 ## Slots, feet and spotface dimensions scaled from 1000639464.
@@ -132,23 +145,26 @@ static func _cable_support(out:Dictionary) -> void:
 	var turn := Basis(Vector3.UP,-.56)
 	var origin := Vector3(314,0,191)
 	var support := [F.piece(K.extrude(wall,4),origin-turn.x*314,turn)]
-	var studs := []
+	var feet := []
+	var bolts := []
 	var holes := []
-	for x in [304,346]:
-		var spot := Vector3(x,93.1,218)
-		holes.append(K.circle(5,Vector2(x,218),20))
-		studs.append(F.turn([[0,2],[10,2],[10,4],[0,4]],spot))
-		studs.append(F.turn([[0,4],[8,4],[8,10],[7,11],[0,11]],spot,Basis.IDENTITY,6))
-		# Cast risers below the removable cable stay.
-		var h := 49 if x==304 else 45
-		studs.append(F.turn([[0,-h],[11,-h],[10,-h+7],[10,-3],[12,-2],[0,-2]],spot))
+	var screw:=Fastener.make(12,1.75,25,CABLE_HEAD,12.4,true)
+	for spot:Vector3 in CABLE_SEATS:
+		holes.append(K.circle(6.55,Vector2(spot.x,spot.z),24))
+		bolts.append(Fastener.place(screw,spot,Vector3.UP))
+		# Keep the cast risers on the differential cover, below the
+		# removable foot. Leave a blind seat for each threaded shank.
+		var h := 57 if spot.x==305 else 66
+		feet.append(F.turn([[0,-h],[11,-h],[10.8,-h+7],[10.8,-6],
+			[12.25,-4.03],[6.25,-4.03],[6.25,-28],[0,-28]],spot))
 	var gusset := PackedVector2Array([Vector2(2,95),Vector2(2,121),Vector2(21,95)])
 	for x in [-34,34]:
 		support.append(F.piece(K.extrude(gusset,3),origin+turn.x*x,turn*Basis(Vector3.BACK,Vector3.UP,Vector3.LEFT)))
-	var foot := BlockHead._at(K.rounded_rect(94,64,5),Vector2(311,201))
+	var foot := BlockHead._at(K.rounded_rect(100,88,5),Vector2(313,211))
 	support.append(F.piece(BlockHead._drilled(foot,holes,4),Vector3.UP*93.1,FLAT))
 	out["ShiftCableBracket"]=[K.merge(support),Color("#373738"),.55,Vector3.UP*.23]
-	out["ShiftCableSeats"]=[K.merge(studs),Color("#88847e"),.62,Vector3.UP*.09]
+	out["ShiftCableSeats"]=[K.merge(feet),CAST,.62,Vector3.ZERO]
+	out["ShiftCableBolts"]=[K.merge(bolts),ZINC,.78,Vector3.UP*.30]
 
 
 ## Upper linkage from 1000639459, 1000639458 and the seven-screw
@@ -205,7 +221,7 @@ static func _tower(out:Dictionary) -> void:
 	for v in BOLTS:
 		bores.append(K.circle(4.4,v,20))
 		var p := C+FLAT*Vector3(v.x,v.y,0)
-		plate.append(F.turn([[4.4,7],[9,7],[8,9],[4.4,9],[4.4,7]],p))
+		plate.append(F.turn([[4.4,7],[9,7],[8,8.97],[4.4,8.97],[4.4,7]],p))
 		bolts.append(Fastener.place(screw,p+Vector3.UP*9,Vector3.UP))
 	for p:Vector3 in [CROSSOVER,SELECTOR]:
 		bores.append(K.circle(7,Vector2(p.x-C.x,p.z-C.z)))
@@ -214,26 +230,40 @@ static func _tower(out:Dictionary) -> void:
 		for j in 6:
 			var b := Basis(Vector3.UP,j*PI/3)
 			plate.append(F.piece(K.extrude(wedge,2.6),p,b))
-		internals.append(F.turn([[0,-16],[6.9,-16],[6.9,24],[5.7,25],[5.7,32],[0,32]],p))
-		ends.append(F.turn([[6.9,22],[11,22],[11,23],[10,24],[9,25],[6.9,25],[6.9,22]],p))
+		internals.append(F.turn([[0,-.25],[6.86,-.25],[6.86,24],[5.7,25],[5.7,31.75],[0,31.75]],p))
+		ends.append(F.turn([[6.94,22.03],[11,22.03],[11,23],[10,24],[9,24.96],[6.94,24.96],[6.94,22.03]],p))
 		_lever(out,p==SELECTOR)
-	plate.append(F.piece(BlockHead._drilled(rim,bores,8),C+Vector3.UP*4,FLAT))
+	plate.append(F.piece(BlockHead._drilled(rim,bores,7.95),C+Vector3.UP*4,FLAT))
 	for v in [Vector3(6,0,-15),Vector3(9,0,25)]:
 		plate.append(F.turn([[0,7],[9,7],[8.4,10],[8,14],[7,15],[0,15]],C+v))
 		for i in 6:
 			var b:=Basis(Vector3.UP,TAU*i/6)
 			plate.append(F.piece(K.extrude(PackedVector2Array([Vector2(7,8),Vector2(15,8),Vector2(7,13)]),2),C+v,b))
-	# Vent in Fig. 208 behind the selector's raised section.
+	# Vent in Fig. 200 behind the selector's raised section.
 	plate.append(F.turn([[0,7],[7,7],[6,12],[5,14],[5,20],[6,21],[6,24],[4,24],[4,16],[0,16]],C+Vector3(-16,0,-32)))
-	var shaft := C+Vector3(-49,-11,0)
-	internals.append(_tube(shaft,shaft+Vector3.RIGHT*98,5))
-	for x in [-25,2,23]:
-		internals.append(F.turn([[5,-6],[10,-6],[11,-4],[11,4],[10,6],[5,6],[5,-6]],C+Vector3(x,-11,0),AX))
-	out["SelectorFinger"]=[K.merge([F.plate(8,14,1.4,10,C+Vector3(2,-18,2)),
-		F.plate(9,8,1,23,C+Vector3(2,-10,2))]),ZINC,.76,Vector3.UP*.17]
-	internals.append(F.plate(14,10,2,22,C+Vector3(19,-13,14)))
-	var springs := [F.piece(K.helix(7,17,5,1.4),C+Vector3(-45,-11,0),AX),
-		F.piece(K.helix(7,15,5,1.4),C+Vector3(31,-11,0),AX)]
+	# Fig. 201, underside. The selector sleeve travels on the rod.
+	# The finger traverses the three open slots only after returning
+	# to neutral. Keep the finger clear of the bottom of each slot.
+	var shaft := C+Vector3(-49,-8,-10)
+	internals.append(_tube(shaft,shaft+Vector3.RIGHT*98,4.25))
+	for x in [-25,22,42]:
+		internals.append(F.turn([[4.25,-4],[7.4,-4],[7.4,4],[4.25,4],[4.25,-4]],C+Vector3(x,-8,-10),AX))
+	var carriage:=[F.turn([[4.4,-5],[7.15,-5],[7.15,5],[4.4,5],[4.4,-5]],C+Vector3(2,-8,-10),AX),
+		F.plate(9.8,5.5,1,46,C+Vector3(2,-8,18.5))]
+	# The selector cam pin swings in an elongated window on the
+	# carriage. The crank throw follows the modeled sleeve stroke.
+	var coupler:=BlockHead._drilled(K.rounded_rect(20,12,2),
+		[BlockHead._at(K.rounded_rect(4.9,7.2,2.2),Vector2(-4,0))],5.5)
+	carriage.append(F.piece(coupler,Vector3(410,97,69.25),FLAT))
+	var cam:=[F.turn([[0,-3.3],[4,-3.3],[4,-.25],[0,-.25]],SELECTOR),
+		F.plate(7,2.7,1.2,CAM_THROW,SELECTOR+Vector3(0,-2.8,CAM_THROW*.5)),
+		F.turn([[0,-10.3],[1.85,-10.3],[2.2,-9.9],[2.2,-4],[0,-4]],SELECTOR+Vector3.BACK*CAM_THROW)]
+	out["SelectorCam"]=[K.merge(cam),DARK,.7,Vector3.UP*.22]
+	out["SelectorCarrier"]=[K.merge(carriage),ZINC,.76,Vector3.UP*.19]
+	out["SelectorFinger"]=[K.merge([F.plate(8,9.7,1.4,8.8,C+Vector3(2,-17,2)),
+		F.plate(8.6,1.3,.55,8.8,C+Vector3(2,-11.45,2))]),ZINC,.76,Vector3.UP*.17]
+	var springs := [F.piece(K.helix(5.6,14,5,1.15),C+Vector3(-44,-8,-10),AX),
+		F.piece(K.helix(5.6,10,5,1.15),C+Vector3(27,-8,-10),AX)]
 	out["ShiftPlate"]=[K.merge(plate),CAST,.58,Vector3.UP*.236]
 	out["ShiftPlugs"]=[K.merge(ends),Color("#222631"),.06,Vector3.UP*.282]
 

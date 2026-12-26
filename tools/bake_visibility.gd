@@ -32,4 +32,3 @@ func _initialize():
 	file.close()
 	engine.queue_free()
 	quit()
-

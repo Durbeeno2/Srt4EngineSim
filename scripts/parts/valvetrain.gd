@@ -135,7 +135,7 @@ static func camshaft_core(intake := false) -> ArrayMesh:
 		for p in CMP_KEYS: bores.append(MeshKit.circle(1.6,p,16))
 		parts.append([BlockHead._drilled(MeshKit.circle(12.5),bores,2.3),
 			Transform3D(yz,Vector3.RIGHT*210.65*MeshKit.MM)])
-	var shaft := PackedVector2Array([Vector2(0, 0), Vector2(12.5, 0), Vector2(12.5, x1 - x0), Vector2(0, x1 - x0)])
+	var shaft := PackedVector2Array([Vector2(6.15,0),Vector2(12.5,0),Vector2(12.5,x1-x0),Vector2(0,x1-x0),Vector2(0,27),Vector2(6.15,27),Vector2(6.15,0)])
 	parts.append([MeshKit.lathe(shaft, 18), Transform3D(RotatingParts.y_to_x(), Vector3(x0, 0, 0) * MeshKit.MM)])
 	parts.append([MeshKit.extrude(MeshKit.circle(17.0, Vector2.ZERO, 6), 14.0), Transform3D(yz, Vector3(RotatingParts.cyl_x(0) - 40.0, 0, 0) * MeshKit.MM)])
 	return MeshKit.merge(parts)
@@ -162,15 +162,73 @@ static func spring_base(intake: bool) -> float:
 	return valve_length(intake) - (48.04 if intake else 47.99)
 
 
-## Retainer and keepers move with the stem, lower seat and seal stay fixed.
+## PL/SRT-4 9-107 and Fig. 47. Same 3.61 mm section at both lifts. The
+## end coils are ground to the seat and the moving retainer. Mean radius,
+## end pitch and seating arc are fitted, not measured spring-maker data.
+static func _spring_pose(height: float) -> Array:
+	const STEPS := 192
+	const SIDES := 12
+	const MEAN_RADIUS := 11.5
+	const END_RISE := 3.69
+	const START := 0.16
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var pitch := (height - 2*(START + END_RISE))/(S.SPRING_TURNS-2)
+	for i in STEPS+1:
+		var turn := S.SPRING_TURNS*i/STEPS
+		var angle := TAU*turn
+		var radial := Vector3(cos(angle),0,sin(angle))
+		var y := START + END_RISE*turn + (pitch-END_RISE)*clampf(turn-1,0,S.SPRING_TURNS-2)
+		var rise := END_RISE if turn<1 or turn>S.SPRING_TURNS-1 else pitch
+		var cross_axis := (Vector3.UP + Vector3.UP.cross(radial)*rise/(TAU*MEAN_RADIUS)).normalized()
+		for j in SIDES:
+			var angle_wire := TAU*j/SIDES
+			var normal := radial*cos(angle_wire)+cross_axis*sin(angle_wire)
+			var p := radial*MEAN_RADIUS+Vector3.UP*y+normal*S.SPRING_WIRE*0.5
+			if p.y<0: normal=Vector3.DOWN
+			if p.y>height: normal=Vector3.UP
+			p.y=clampf(p.y,0,height)
+			vertices.append(p*MeshKit.MM)
+			normals.append(normal)
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX]=vertices
+	data[Mesh.ARRAY_NORMAL]=normals
+	if height==S.SPRING_INSTALLED:
+		var indices := PackedInt32Array()
+		for i in STEPS:
+			for j in SIDES:
+				var a := i*SIDES+j
+				var b := i*SIDES+(j+1)%SIDES
+				indices.append_array([a,a+SIDES,b+SIDES,a,b+SIDES,b])
+		for j in range(1,SIDES-1):
+			var last := STEPS*SIDES
+			indices.append_array([0,j+1,j,last,last+j,last+j+1])
+		data[Mesh.ARRAY_INDEX]=indices
+	return data
+
+
 static func spring_wire() -> ArrayMesh:
-	return MeshKit.helix(11.5, S.SPRING_INSTALLED - S.SPRING_WIRE, S.SPRING_TURNS, S.SPRING_WIRE, 10)
+	var mesh := ArrayMesh.new()
+	mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	mesh.add_blend_shape("Lift")
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_spring_pose(S.SPRING_INSTALLED),
+		[_spring_pose(S.SPRING_INSTALLED-S.INTAKE_LIFT)])
+	return mesh
 
 
+## Two tapered locks key into the single stem groove (refs/16-valves/11).
+## The narrow split is left open. Taper and parting clearance estimated.
 static func retainer() -> ArrayMesh:
-	return MeshKit.lathe(PackedVector2Array([Vector2(3, 6), Vector2(3, 0), Vector2(5, -1),
-		Vector2(8, -1), Vector2(9, 0), Vector2(13.4, 0), Vector2(13.4, 1.9),
-		Vector2(11.8, 3.2), Vector2(7.2, 4.2), Vector2(5.3, 4.2), Vector2(5, 6), Vector2(3, 6)]), 32, false)
+	var plate := MeshKit.lathe(PackedVector2Array([Vector2(4.8,5.6),Vector2(3.8,0),
+		Vector2(5,-1),Vector2(8,-1),Vector2(9,0),Vector2(13.4,0),Vector2(13.4,1.9),
+		Vector2(11.8,3.2),Vector2(7.2,4.2),Vector2(5.9,4.2),Vector2(5.2,5.6),
+		Vector2(4.8,5.6)]),48)
+	var lock := RotatingParts.turned_arc(PackedVector2Array([Vector2(3.0,0),Vector2(3.8,0),
+		Vector2(4.8,5.6),Vector2(4.8,6.9),Vector2(4.55,7.2),Vector2(3,7.2),
+		Vector2(2.42,6.4),Vector2(2.42,5.15),Vector2(3.0,4.1)]),.045,PI-.045,24)
+	return MeshKit.merge([[plate,Transform3D.IDENTITY],[lock,Transform3D.IDENTITY],
+		[lock,Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO)]])
 
 
 const FOLLOWER_LEN := 38.0
@@ -254,16 +312,22 @@ static func sprocket(radius: float, teeth: int, width := 26.0, spokes := 0) -> A
 				var f := PI - PI * i / 8.0
 				poly.append(_hole_pt(t0, r_c, rh, f))
 			parts.append([MeshKit.extrude(poly, 9.0), Transform3D(RotatingParts.yz_plane(), Vector3(-3.0, 0, 0) * MeshKit.MM)])
-		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(0, -width * 0.5), Vector2(20.0, -width * 0.5), Vector2(20.0, 4.0), Vector2(18.0, 10.0), Vector2(0, 10.0)]), 28), Transform3D(Basis(Vector3(0, 0, 1), PI / 2), Vector3.ZERO)])
+		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(6.45,-width*.5),Vector2(20,-width*.5),Vector2(20,4),Vector2(18,10),Vector2(6.45,10),Vector2(6.45,-width*.5)]), 28), Transform3D(Basis(Vector3(0, 0, 1), PI / 2), Vector3.ZERO)])
 	else:
 		var pump := teeth == PUMP_TEETH
 		var bore := 9.0 if pump else 24.15
 		parts.append([BlockHead._drilled(outer,[MeshKit.circle(bore)],width),Transform3D(RotatingParts.yz_plane(),Vector3.ZERO)])
 		if not pump:
-			# Back recess clears the projecting front seal boss.
-			parts.append([_annulus(14,24.15,24.34),Transform3D(RotatingParts.y_to_x(),Vector3.LEFT*.83*MeshKit.MM)])
-			for side in [-1,1]:
-				parts.append([_annulus(24.15 if side>0 else 14.0,radius+1.5,1.3),Transform3D(RotatingParts.y_to_x(),Vector3.RIGHT*side*(width*0.5+0.65)*MeshKit.MM)])
+			# PL 9-149 Fig. 105–106. The keyed boss runs past the
+			# outboard guide. Counterbore the back for the wider journal.
+			var slot:=PackedVector2Array([Vector2(-2.46,13),Vector2(2.46,13),
+				Vector2(2.46,17.35),Vector2(-2.46,17.35)])
+			for land in [[-22.6,-14.3,19.7,15.1],[-14.3,-13.,radius+1.5,15.1],
+					[-13.,-3.,24.15,15.1],[-3.,11.34,24.15,16.12]]:
+				var hole:=Geometry2D.merge_polygons(MeshKit.circle(land[3],Vector2.ZERO,56),slot)[0]
+				var hub:=BlockHead._drilled(MeshKit.circle(land[2],Vector2.ZERO,64),[hole],land[1]-land[0])
+				parts.append([hub,Transform3D(RotatingParts.yz_plane(),Vector3.RIGHT*(land[0]+land[1])*.5*MeshKit.MM)])
+			parts.append([_annulus(24.15,radius+1.5,1.3),Transform3D(RotatingParts.y_to_x(),Vector3.RIGHT*(width*.5+.65)*MeshKit.MM)])
 		else:
 			# SRT-4 belt kit refs/09-timing-cover/05, refs/19-timing-belt/01.
 			# Only the timing engagement band is toothed. Smooth circular
@@ -306,7 +370,12 @@ static func bearing(parts:Array,c:Vector3,back:float) -> void:
 	station(parts,c,8.5,-17,-11,6)
 
 
-## Roller and eccentric plate from the stock replacement kit and refs/09-timing-cover/07.
+## Roller and eccentric plate from refs/09-timing-cover/05,07. PL 9-162
+## steps 1–3 and Fig. 144 show the extra screw only for alignment.
+const TENSIONER_BOLT_SEAT := Vector3(BELT_X+21.5,BlockHead.TENSIONER_EAR.y,-BlockHead.TENSIONER_EAR.x)
+const TENSIONER_HEAD := 8.0
+
+
 static func timing_mounts() -> Dictionary:
 	var cast := []
 	var fasteners := []
@@ -321,15 +390,21 @@ static func timing_mounts() -> Dictionary:
 				station(cast,c,18,21.5,32)
 				bearing(fasteners,c,21.5)
 			"tensioner":
-				# Eccentric carrier, two mounting ears behind the smooth roller.
-				var plate := PackedVector2Array([Vector2(-44,-5),Vector2(-38,-15),
-					Vector2(-11,-24),Vector2(37,-10),Vector2(43,0),Vector2(38,10),
-					Vector2(11,23),Vector2(-39,10)])
-				cast.append([MeshKit.extrude(plate,6),Transform3D(RotatingParts.yz_plane(),(c+Vector3.RIGHT*24.5)*MeshKit.MM)])
-				for s in [-1,1]:
-					var ear := c+Vector3(0,0,s*34)
-					station(cast,ear,9,27.5,32)
-					station(fasteners,ear,6,15.5,21.5,6)
+				# A bent web links the registered seats behind the eccentric.
+				# The timing-end pedestal supplies the third long bolt.
+				var plate := PackedVector2Array([Vector2(-73,151),Vector2(-25,105),
+					Vector2(-10,100),Vector2(23,107),Vector2(55,134),Vector2(60,143),
+					Vector2(56,151),Vector2(47,155),Vector2(20,134),Vector2(0,133),
+					Vector2(-17,143),Vector2(-60,170),Vector2(-70,171),Vector2(-78,164)])
+				plate=BlockHead._fillet(plate,[0,1,2,3,4,5,6,7,8,9,10,11,12,13],3.5)
+				var holes:=[MeshKit.circle(5.45,BlockHead.TENSIONER_EAR,32),
+					MeshKit.circle(5.45,BlockHead.TENSIONER_INDEX,32)]
+				var frame:=RotatingParts.yz_plane()
+				cast.append([BlockHead._drilled(plate,holes,6),Transform3D(frame,
+					Vector3.RIGHT*(c.x+24.5)*MeshKit.MM)])
+				const Screw=preload("res://scripts/parts/flange_bolt.gd")
+				fasteners.append(Screw.place(Screw.make(10,0,21,TENSIONER_HEAD,10),
+					TENSIONER_BOLT_SEAT,Vector3.LEFT))
 				station(cast,c+Vector3(0,2,3),17,14.8,21.5)
 				bearing(fasteners,c,15)
 	return {"cast":MeshKit.merge(cast),"bolts":MeshKit.merge(fasteners),"seals":MeshKit.merge(seals)}
@@ -338,8 +413,15 @@ static func timing_mounts() -> Dictionary:
 ## Cam bolts rotate with the sprockets. Each has a round washer and hex head.
 static func cam_bolt() -> ArrayMesh:
 	var parts := []
-	station(parts,Vector3.ZERO,16,-13,-10)
-	station(parts,Vector3.ZERO,10,-21,-13,6)
+	# EDV 2.4L-610 items 1/2: M12 screw through a separate flared washer.
+	const Screw = preload("res://scripts/parts/flange_bolt.gd")
+	var profile:=PackedVector2Array([Vector2(6.5,-14.7),Vector2(12,-14.7),Vector2(17.5,-12),
+		Vector2(17.5,-10),Vector2(15,-10),Vector2(10,-11.8),Vector2(6.5,-11.8),Vector2(6.5,-14.7)])
+	parts.append([MeshKit.lathe(profile,40),Transform3D(RotatingParts.y_to_x(),Vector3.ZERO)])
+	station(parts,Vector3.ZERO,10.9,-21.8,-14.7,6)
+	station(parts,Vector3.ZERO,6,-14.7,13.3)
+	parts.append(Screw.place(Screw.thread(6,1.5,0,24,20),Vector3.RIGHT*13.3,Vector3.LEFT))
+	station(parts,Vector3.ZERO,5.19,37.2,37.3)
 	return MeshKit.merge(parts)
 
 

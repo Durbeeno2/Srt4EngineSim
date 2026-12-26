@@ -6,6 +6,7 @@ class_name InductionParts
 const S = preload("res://scripts/engine_specs.gd")
 
 const Fuel = preload("res://scripts/parts/fuel_system.gd")
+const FlangeBolt = preload("res://scripts/parts/flange_bolt.gd")
 ## Registered Cylinder_Head scan. The flat intake land peaks at -94.0
 ## to -94.1 mm. The oval centre excludes the raised injector notch.
 const HEAD_FACE_Z := -94.05
@@ -225,7 +226,22 @@ static func intake_manifold() -> ArrayMesh:
 	cuts.append([TB_FACE+frame*PCV_ROOT,pcv_axis(),3.1,-26.0,12.0])
 	parts.append([Fuel.port_shell(shell,cuts), Transform3D.IDENTITY])
 	parts.append_array(Fuel.mounts())
+	# PL 9-155 Fig. 124. The cast lug stays with the plenum on removal.
+	const Supports = preload("res://scripts/parts/manifold_supports.gd")
+	parts.append([Supports.intake_lug()])
 	parts.append_array(BlockHead.manifold_pads(true,false))
+	return MeshKit.merge(parts)
+
+
+## PL 9-155, bare intake photo and the five drilled lands in the registered
+## head. Modern Performance 220249-KIT confirms the shared M8 thread.
+## Shank reach follows the interchangeable 30 mm bolt, not a hole-depth spec.
+static func intake_manifold_bolts() -> ArrayMesh:
+	var bolt := FlangeBolt.make(8,1.25,30,6,8.4)
+	var parts := []
+	for pt:Vector2 in BlockHead.mount_pattern(true):
+		var seat := Vector3(pt.x,PORT_Y+pt.y,HEAD_FACE_Z-12)
+		parts.append(FlangeBolt.place(bolt,seat,Vector3.FORWARD))
 	return MeshKit.merge(parts)
 
 
@@ -234,7 +250,7 @@ static func intake_manifold() -> ArrayMesh:
 static func breather_path() -> PackedVector3Array:
 	# Run inside the air duct on the head side, then turn below the elbow.
 	# Both straight ends overlap their hose tails.
-	var p := Vector3((BlockHead.BLOCK_LEN-24)*.5+26,BlockHead.HEAD_TOP+38,-66)
+	var p := Vector3((BlockHead.BLOCK_LEN-24)*.5+26,BlockHead.HEAD_TOP+BlockHead.BREATHER_Y,-66)
 	var hose := PackedVector3Array([p-Vector3.RIGHT*11,p])
 	MeshKit.append_bend(hose,p+Vector3.RIGHT*42,Vector3(274,388,-96),Vector3(285,366,-118))
 	MeshKit.append_bend(hose,Vector3(296,344,-140),Vector3(308,341,-136),Vector3(330,343,-136))
@@ -307,9 +323,10 @@ static func throttle_socket() -> ArrayMesh:
 	var holes := [MeshKit.circle(TB_SOCKET_R,Vector2.ZERO,80)]
 	for ear in TB_BOLTS:
 		rim.append_array(MeshKit.circle(9.4,ear,28))
-		holes.append(MeshKit.circle(4.08,ear,24))
+		# Allow for faceting and the engine's triangle-query precision.
+		holes.append(MeshKit.circle(4.24,ear,24))
 		var lug := PackedVector2Array([Vector2(0,-61),Vector2(7.2,-61),Vector2(9.4,TB_STOP),
-			Vector2(4.08,TB_STOP),Vector2(4.08,-60),Vector2(0,-60)])
+			Vector2(4.24,TB_STOP),Vector2(4.24,-60),Vector2(0,-60)])
 		parts.append(_throttle_piece(MeshKit.lathe(lug,24),Vector3(ear.x,ear.y,0),Basis(Vector3.RIGHT,PI/2)))
 	rim=Geometry2D.convex_hull(rim)
 	rim.resize(rim.size()-1)
@@ -450,15 +467,11 @@ static func throttle_fittings() -> Dictionary:
 	var plastic := []
 	var across := RotatingParts.y_to_x()
 	var along := Basis(Vector3.RIGHT,PI/2)
+	# EDV throttle body plate, item 9. Both 6501690 flange bolts pass
+	# through the spacer and engage the intake casting on 1.25 mm pitch.
+	var mount := FlangeBolt.make(8,1.25,TB_BOLT_LENGTH,6.7,7.6)
 	for p in TB_BOLTS:
-		var foot := Vector3(p.x,p.y,0)
-		# Catalog 6501690. Two M8 x 90 flange bolts, through the body and spacer.
-		var bolt := PackedVector2Array([Vector2(0,-TB_BOLT_LENGTH),Vector2(3.2,-TB_BOLT_LENGTH),
-			Vector2(3.9,1-TB_BOLT_LENGTH),Vector2(3.9,0),Vector2(7.3,0),Vector2(7.3,1.4),
-			Vector2(6.8,1.9),Vector2(0,1.9)])
-		steel.append(_throttle_piece(MeshKit.lathe(bolt,24),foot+Vector3.BACK*TB_BOLT_SEAT,along))
-		steel.append(_throttle_piece(MeshKit.lathe(RotatingParts._cyl_profile(6.4,5),6,false),
-			foot+Vector3.BACK*(TB_BOLT_SEAT+4.2),along))
+		steel.append(_throttle_piece(mount,Vector3(p.x,p.y,TB_BOLT_SEAT),Basis(Vector3.RIGHT,-PI/2)))
 	# TPS with fasteners, stepped connector shrouds and recessed pin sockets.
 	var tps_pins := []
 	var yz := RotatingParts.yz_plane()
@@ -701,6 +714,67 @@ static func _tank_cap(st: SurfaceTool, ring: PackedVector3Array, rear: bool) -> 
 		st.add_vertex(ring[i+int(not rear)]*MeshKit.MM)
 
 
+const IC_LEVELS := [49.0,-9.0]
+const IC_SLOT := 72.0
+const IC_WEB_Z := S.INTERCOOLER_CORE.z*.5-4
+
+
+## PL 11-11 Fig. 18, 2004 EDV charge air cooler list. Four 6506217AA
+## studs and four 6503102 M6 x 1 nuts with captive coned washers.
+## The supporting body rail is outside this model. Stud reach is estimated.
+static func _cooler_seats() -> PackedVector3Array:
+	var seats := PackedVector3Array()
+	for sx in [-1,1]:
+		for level in IC_LEVELS:
+			seats.append(IC_CENTER+Vector3(sx*(S.INTERCOOLER_CORE.x*.5+IC_SLOT),level,IC_WEB_Z-2.5))
+	return seats
+
+
+static func intercooler_nut_tips() -> PackedVector3Array:
+	var tips := _cooler_seats()
+	for i in tips.size(): tips[i]+=Vector3(4.2,0,-7.2)
+	return tips
+
+
+static func intercooler_stud_tips() -> PackedVector3Array:
+	var tips := _cooler_seats()
+	for i in tips.size(): tips[i]+=Vector3.FORWARD*11
+	return tips
+
+
+static func stud_m6() -> ArrayMesh:
+	var stem := MeshKit.lathe(PackedVector2Array([Vector2(0,-16),Vector2(3,-16),
+		Vector2(3,-2),Vector2(2.46,-1.5),Vector2(0,-1.5)]),16)
+	var end := MeshKit.lathe(PackedVector2Array([Vector2(0,11),Vector2(2.46,11),
+		Vector2(2.46,10.9),Vector2(0,10.9)]),16)
+	return MeshKit.merge([[stem],[FlangeBolt.thread(3,1,-1.5,11,16)],[end]])
+
+
+static func washer_nut_m6(coned:bool) -> ArrayMesh:
+	var washer := MeshKit.lathe(PackedVector2Array([Vector2(3.1,0.8 if coned else 0),
+		Vector2(7.8,0),Vector2(8.1,.25),Vector2(8.1,1.1),Vector2(5.6,1.85),
+		Vector2(3.1,1.85),Vector2(3.1,.8 if coned else 0)]),24)
+	var nut := BlockHead._drilled(BlockHead._flange_boundary(MeshKit.circle(5.78,Vector2.ZERO,6)),
+		[MeshKit.circle(3.12)],5.35)
+	return MeshKit.merge([[washer],Fuel.piece(nut,Vector3.UP*4.525,Fuel.FLAT)])
+
+
+static func intercooler_studs() -> ArrayMesh:
+	var parts := []
+	var stud := stud_m6()
+	for p in _cooler_seats():
+		parts.append(Fuel.piece(stud,p,Fuel.aim(Vector3.FORWARD)))
+	return MeshKit.merge(parts)
+
+
+static func intercooler_nuts() -> ArrayMesh:
+	var parts := []
+	var nut := washer_nut_m6(true)
+	for p in _cooler_seats():
+		parts.append(Fuel.piece(nut,p,Fuel.aim(Vector3.FORWARD)))
+	return MeshKit.merge(parts)
+
+
 static func intercooler() -> ArrayMesh:
 	var parts := []
 	var core: Vector3 = S.INTERCOOLER_CORE
@@ -727,13 +801,13 @@ static func intercooler() -> ArrayMesh:
 		parts.append([MeshKit.lathe(PackedVector2Array([Vector2(26.0, -40.0), Vector2(32.0, -40.0), Vector2(32.0, -6.0), Vector2(IC_NECK_BEAD_R, -3.0), Vector2(IC_NECK_BEAD_R, 0.0), Vector2(26.0, 0.0)]), 28), Transform3D(Basis(Vector3.RIGHT, PI / 2), neck * MeshKit.MM)])
 		# Fig 18 looks down the stud axes (+Z), not down Y. Each
 		# slotted cheek has two returns, both rooted inside the casting.
-		var web_z := core.z * 0.5 - 4
-		for level in [49.0, -9.0]:
+		var web_z := IC_WEB_Z
+		for level in IC_LEVELS:
 			var tab := PackedVector2Array([Vector2(40,-15),Vector2(81,-15),
-				Vector2(83,-13),Vector2(83,-5),Vector2(72,-5)])
+				Vector2(83,-13),Vector2(83,-5),Vector2(IC_SLOT,-5)])
 			for i in range(1,9):
 				var a := -PI/2 - i*PI/8
-				tab.append(Vector2(72 + 5*cos(a),5*sin(a)))
+				tab.append(Vector2(IC_SLOT + 5*cos(a),5*sin(a)))
 			tab.append_array(PackedVector2Array([Vector2(83,5),Vector2(83,13),Vector2(81,15),Vector2(40,15)]))
 			for i in tab.size():
 				tab[i].x *= sx
@@ -802,9 +876,11 @@ static func _hot_pipe_sections() -> Array[PackedVector3Array]:
 	tube.append(under)
 	MeshKit.append_bend(tube, under + Vector3.FORWARD * 66.0, cross_start - cross_axis * 66.0, cross_start)
 	tube.append(join)
-	var hose := PackedVector3Array([join])
+	# PL 11-10 Fig. 16, refs/30/00,02. Carry the rigid pipe axis
+	# through the socket and the full band before starting the bend.
+	var hose := PackedVector3Array([join,join+cross_axis*17,join+cross_axis*24])
 	var cooler_straight := neck + Vector3.BACK * 25.0
-	MeshKit.append_bend(hose, join + cross_axis * 50.0, cooler_straight + Vector3.BACK * 24.0, cooler_straight)
+	MeshKit.append_bend(hose, join + cross_axis * 59.0, cooler_straight + Vector3.BACK * 32.0, cooler_straight)
 	hose.append(neck - Vector3.BACK * CHARGE_CUFF_OVERLAP)
 	return [tube, hose]
 
@@ -947,27 +1023,74 @@ static func inlet_clamp() -> ArrayMesh:
 	])
 
 
-## Stock compressor cuff, timing-end rubber elbow, and narrow clamp bands (FSM
-## Fig. 15, refs/30/02, 03 and 08). Clamp planes use the actual spigot axes.
-static func couplers(clamps := false) -> ArrayMesh:
+## PL/SRT-4 11-10 Figs. 15 & 16, refs/30/02. The compressor end stays on
+## the lower pipe as it drops off the two collar studs. Let the short rubber
+## sleeve bend between the clamp and pipe lip without shearing either seat.
+const CUFF_FLEX := .010
+const CUFF_SIDE := Vector3(0,TurboParts.COMPRESSOR_OUTLET_AXIS.z,-TurboParts.COMPRESSOR_OUTLET_AXIS.y)
+const ELBOW_FLEX := .022
+
+static func outlet_cuff() -> ArrayMesh:
 	var mouth := TurboParts.COMPRESSOR_OUTLET_LIP
 	var axis := TurboParts.COMPRESSOR_OUTLET_AXIS
-	var compressor_r := TurboParts.COMPRESSOR_OUTLET_BEAD_R + 3.0
-	var sections := _hot_pipe_sections()
-	var elbow := sections[1]
-	if not clamps:
-		var boot := MeshKit.tube(PackedVector3Array([mouth - axis * CHARGE_CUFF_OVERLAP,
-			mouth + axis * 7.0, mouth + axis * 25.0]), PackedFloat32Array([compressor_r, compressor_r, 28.5]), 32, false)
-		return MeshKit.merge([[boot, Transform3D.IDENTITY],
-			[_charge_hose(elbow, 30.0, 31.0, IC_NECK_BEAD_R + 3.0), Transform3D.IDENTITY]])
+	var r := TurboParts.COMPRESSOR_OUTLET_BEAD_R+3.0
+	var path := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	for d:float in [-CHARGE_CUFF_OVERLAP,-3,2,7,12,17,25]:
+		path.append(mouth+axis*d)
+		radii.append(lerpf(r,28.5,maxf(0,(d-7)/18)))
+	return _flex_end(MeshKit.tube(path,radii,32,false),axis,mouth-axis*3,20,CUFF_SIDE*CUFF_FLEX)
+
+
+## Offset the free end as a unit up to the end of the band. Smooth the
+## transition in rubber only. Apply the inverse transpose of that local
+## deformation to each normal. Distances in mm, display shift in metres.
+static func _flex_end(part:ArrayMesh,axis:Vector3,edge:Vector3,length_mm:float,shift:Vector3) -> ArrayMesh:
+	var home := part.surface_get_arrays(0)
+	var bent := home.duplicate()
+	var verts:PackedVector3Array = home[Mesh.ARRAY_VERTEX].duplicate()
+	var normals:PackedVector3Array = home[Mesh.ARRAY_NORMAL].duplicate()
+	var length := length_mm*MeshKit.MM
+	for i in verts.size():
+		var u := clampf((verts[i]-edge*MeshKit.MM).dot(axis)/length,0,1)
+		verts[i]+=shift*(1-smoothstep(0,1,u))
+		var slope := -6*u*(1-u)/length
+		normals[i]=(normals[i]-axis*slope*normals[i].dot(shift)/(1+slope*axis.dot(shift))).normalized()
+	bent[Mesh.ARRAY_VERTEX]=verts
+	bent[Mesh.ARRAY_NORMAL]=normals
+	bent[Mesh.ARRAY_INDEX]=null
+	var mesh := ArrayMesh.new()
+	mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	mesh.add_blend_shape("Dislodge")
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,home,[bent])
+	return mesh
+
+
+## Stock timing-end elbow (PL 11-10 Fig. 15, refs/30/02, 03 and 08).
+## Both cuffs and bands stay concentric as the cooler socket lets go.
+static func couplers(clamps := false) -> ArrayMesh:
+	var elbow := _hot_pipe_sections()[1]
 	var join_axis := (elbow[1] - elbow[0]).normalized()
-	var joints := [
-		[mouth - axis * CHARGE_CUFF_OVERLAP, axis, compressor_r],
+	var neck := ic_neck(-1.0)
+	var part := _bands([
 		[elbow[0], join_axis, 31.0],
-		[ic_neck(-1.0) - Vector3.BACK * CHARGE_CUFF_OVERLAP, Vector3.BACK, IC_NECK_BEAD_R + 3.0],
+		[neck - Vector3.BACK * CHARGE_CUFF_OVERLAP, Vector3.BACK, IC_NECK_BEAD_R + 3.0],
+	]) if clamps else _charge_hose(elbow,30.0,31.0,IC_NECK_BEAD_R+3.0)
+	var edge := neck+Vector3.BACK*26
+	return _flex_end(part,Vector3.BACK,edge,elbow[0].z-edge.z-38,Vector3.BACK*ELBOW_FLEX)
+
+
+static func charge_clamps(discharge := false) -> ArrayMesh:
+	if discharge:
+		var axis := TurboParts.COMPRESSOR_OUTLET_AXIS
+		return _bands([[TurboParts.COMPRESSOR_OUTLET_LIP-axis*CHARGE_CUFF_OVERLAP,axis,TurboParts.COMPRESSOR_OUTLET_BEAD_R+3.0]])
+	return _bands([
 		[ic_neck(1.0) - Vector3.BACK * CHARGE_CUFF_OVERLAP, Vector3.BACK, IC_NECK_BEAD_R + 3.0],
 		[TB_FACE + TB_DIR * (TB_LENGTH - CHARGE_CUFF_OVERLAP), TB_DIR, TB_BEAD_R + 3.0],
-	]
+	])
+
+
+static func _bands(joints:Array) -> ArrayMesh:
 	var parts := []
 	for joint in joints:
 		var end: Vector3 = joint[0]

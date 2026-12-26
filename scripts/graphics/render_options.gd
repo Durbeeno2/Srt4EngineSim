@@ -57,6 +57,11 @@ func build(hud, panel: VBoxContainer, scale_button: Button) -> void:
 	_model = hud.get_node_or_null("../EngineModel") as EngineModel
 	var studio := hud.get_node_or_null("../StudioEnv") as Node
 	_trace.disabled = not Ray.supported()
+	# A phone only lists what it can use. A computer says what is missing.
+	if InputProfile.touch():
+		_trace.visible = not _trace.disabled
+		_fsr.visible = not _fsr.disabled
+		row.visible = _trace.visible or _fsr.visible
 	_trace.toggled.connect(_toggle_ray.bind(hud))
 	if studio and studio.get_child_count()>0 and studio.get_child(0) is WorldEnvironment:
 		_environment = (studio.get_child(0) as WorldEnvironment).environment
@@ -189,6 +194,7 @@ func _confirm_driver(hdr: bool) -> void:
 	ask.visibility_changed.connect(func():
 		if not ask.visible: ask.queue_free())
 	add_child(ask)
+	InputProfile.dress_dialog(ask,get_viewport())
 	ask.popup_centered()
 
 
@@ -221,18 +227,18 @@ func _refresh() -> void:
 			_toggle_hdr(false)
 			return
 		output = DisplayServer.window_is_hdr_output_enabled()
-		if _hdr.disabled: info.append("Enable HDR on a supported Windows display.")
+		if _hdr.disabled: info.append("Enable HDR on a supported display.")
 		elif _hdr_requested and not output: info.append("HDR requested. Output is still SDR.")
 	info.insert(0,_driver.to_upper()+"  /  "+("HDR" if output else "SDR"))
 	if _dlss and _dlss.button_pressed: info.append("DLSS Quality · 67% input")
 	if _fsr.button_pressed: info.append("FSR Quality · 67% input")
-	elif _fsr.disabled: info.append("FSR unavailable on this renderer.")
-	if _trace.disabled:
+	elif _fsr.disabled and _fsr.visible: info.append("FSR unavailable on this renderer.")
+	if _trace.disabled and not _trace.visible: pass
+	elif _trace.disabled:
 		info.append(_failure if not _failure.is_empty() else "Ray tracing unavailable on this driver.")
 	elif _trace.button_pressed:
 		if _model and (_model._xray or _model._cutaway or _model._strokes_on):
 			info.append("Ray tracing paused for this view.")
 		else:
 			info.append("Ray tracing active" if _ray and _ray.is_active() else "Preparing ray tracing…")
-	if OS.get_name()=="Android" and not _hdr: info.append("Android display output is SDR.")
 	_status.text = "\n".join(info)

@@ -1252,7 +1252,8 @@ func _check_charge_joints(model: EngineModel) -> void:
 	var hot_hose := model.find_child("Couplers", true, false) as MeshInstance3D
 	var cooler := model.find_child("Intercooler", true, false) as MeshInstance3D
 	var clamps := model.find_child("ChargeClamps", true, false) as MeshInstance3D
-	var present := throttle != null and manifold != null and cold_hose != null and hot_hose != null and cooler != null and clamps != null
+	var elbow_bands := model.find_child("HotElbowClamps", true, false) as MeshInstance3D
+	var present := throttle != null and manifold != null and cold_hose != null and hot_hose != null and cooler != null and clamps != null and elbow_bands != null
 	_ok("charge_joint_meshes", present, "hard spigots, rubber ends and clamp bands are present")
 	if not present:
 		return
@@ -1263,6 +1264,7 @@ func _check_charge_joints(model: EngineModel) -> void:
 	var cooler_faces := cooler.mesh.get_faces()
 	var hot_faces := hot_hose.mesh.get_faces()
 	var clamp_faces := clamps.mesh.get_faces()
+	clamp_faces.append_array(elbow_bands.mesh.get_faces())
 	var section := face + axis * (InductionParts.TB_LENGTH - 8.0)
 	var radial := axis.cross(Vector3.UP).normalized() * 0.91 + axis.cross(axis.cross(Vector3.UP)).normalized() * 0.4146
 	var coaxial := true
@@ -1625,7 +1627,7 @@ func _check_separation(model:EngineModel) -> void:
 	_ok("exploded_drive_and_turbine",registered,"two belt tracks stay on crank and turbine initially pulls straight out")
 	var sight := true
 	for name in ["TurbineRegister","TurbineClamp","TurboOilSupply","TurboWaterSupply",
-			"TurboWaterReturn","TurboLineHoses","TurboDrainTube","CHRA","CompressorHousing"]:
+			"TurboWaterReturn","TurboReturnHose","TurboDrainHose","TurboDrainTube","CHRA","CompressorHousing"]:
 		var item := model.find_child(name,true,false) as MeshInstance3D
 		var faces:PackedVector3Array = (hot.global_transform.affine_inverse()*item.global_transform)*item.mesh.get_faces()
 		for offset in [Vector3.ZERO,Vector3.UP*16,Vector3.DOWN*16,Vector3.FORWARD*16,Vector3.BACK*16]:
@@ -1740,7 +1742,10 @@ func _check_flywheel_clearance(model: EngineModel) -> void:
 	var hot_pipe := model.find_child("ChargePipes", true, false) as MeshInstance3D
 	var hot_cuffs := model.find_child("Couplers", true, false) as MeshInstance3D
 	var clamps := model.find_child("ChargeClamps", true, false) as MeshInstance3D
-	if flywheel == null or hot_pipe == null or hot_cuffs == null or clamps == null:
+	var bands := model.find_child("HotElbowClamps",true,false) as MeshInstance3D
+	var boot := model.find_child("CompressorCuff",true,false) as MeshInstance3D
+	var clip := model.find_child("CompressorCuffClamp",true,false) as MeshInstance3D
+	if null in [flywheel,hot_pipe,hot_cuffs,clamps,bands,boot,clip]:
 		_ok("flywheel_charge_clearance", false, "flywheel, charge pipe, cuffs and clamps should be present")
 		return
 	# Revolve the measured wheel/clutch mesh about the crank axis. Test each
@@ -1759,9 +1764,13 @@ func _check_flywheel_clearance(model: EngineModel) -> void:
 	assert(travel.x>0.0)
 	var bracket := model.find_child("HotPipeTabs",true,false) as MeshInstance3D
 	var nuts := model.find_child("HotPipeNuts",true,false) as MeshInstance3D
-	for part in [hot_pipe,bracket,nuts,hot_cuffs,clamps,model.find_child("ColdChargePipe",true,false)]:
-		var drops:bool = part in [hot_pipe,bracket,nuts]
-		var down := EngineModel.Steering.offset(part.name,1)-Vector3(EngineModel.EXPLODE[&"rotating"])
+	for part in [hot_pipe,bracket,nuts,hot_cuffs,bands,boot,clip,clamps,model.find_child("ColdChargePipe",true,false)]:
+		var drops:bool = part in [hot_pipe,bracket,nuts,hot_cuffs,bands,boot,clip]
+		var down := EngineModel.Steering.offset("HotPipeNuts" if part==nuts else "ChargePipes",1)-Vector3(EngineModel.EXPLODE[&"rotating"])
+		# Enclose both extremes of the flexible ends and their bands.
+		var bend := Vector3.ZERO
+		if part in [boot,clip]: bend=InductionParts.CUFF_SIDE*InductionParts.CUFF_FLEX
+		if part in [hot_cuffs,bands]: bend=Vector3.BACK*InductionParts.ELBOW_FLEX
 		var vertices: PackedVector3Array = part.mesh.get_faces()
 		for i in range(0, vertices.size(), 3):
 			var a := vertices[i]
@@ -1778,7 +1787,7 @@ func _check_flywheel_clearance(model: EngineModel) -> void:
 				t1 = 1 if lo.x<=bounds.end.x+.008 else -1
 			if t0<=t1:
 				lo += down if drops else (travel*t0).min(travel*t1)
-				if not drops: hi += (travel*t0).max(travel*t1)
+				hi += bend if drops else (travel*t0).max(travel*t1)
 				var nearest := Vector2(clampf(0,lo.y,hi.y),clampf(0,lo.z,hi.z))
 				swept = minf(swept,nearest.length()-radius)
 			if minf(a.x, minf(b.x, c.x)) > bounds.end.x + 0.008 or maxf(a.x, maxf(b.x, c.x)) < bounds.position.x - 0.008:
@@ -1934,38 +1943,41 @@ func _check_cold_side(model: EngineModel) -> void:
 	var ring := model.find_child("CompressorSnapRing",true,false) as MeshInstance3D
 	var core := model.find_child("CHRA",true,false) as MeshInstance3D
 	var rod := model.find_child("WastegateRod",true,false) as Node3D
-	var rel := rod.position-scroll.position
+	var actuator:=model.find_child("WastegateActuator",true,false) as MeshInstance3D
+	var rel := rod.position-actuator.position
+	var ring_home:=ring.position
 	var rigid := true
 	var stack := true
 	var state := EngineState.new()
 	for step in [0,.2,.4,.55,.7,.9,1,.6,0]:
 		model.set_exploded(step)
-		rigid = rigid and (rod.position-scroll.position).is_equal_approx(rel)
+		rigid = rigid and (rod.position-actuator.position).is_equal_approx(rel)
 		model.apply_state(state)
-		rel = rod.position-scroll.position
-		for key in ["SurgeValve","BoostFittings","CompressorPlate","WastegateActuator"]:
+		rel = rod.position-actuator.position
+		for key in ["CompressorPlate"]:
 			var part := model.find_child(key,true,false) as Node3D
 			rigid = rigid and part.position.is_equal_approx(scroll.position)
-		for key in ["TurboWaterReturn","TurboWaterSupply","TurboOilSupply","TurboDrainTube","TurboLineHoses"]:
+		for key in ["TurboWaterReturn","TurboWaterSupply","TurboOilSupply","TurboDrainTube","TurboReturnHose","TurboDrainHose","SurgeValve","BoostFittings","WastegateActuator"]:
 			var line := model.find_child(key,true,false) as Node3D
-			rigid = rigid and line.global_position.is_equal_approx(core.global_position)
+			if step==0: rigid = rigid and line.global_position.is_equal_approx(core.global_position)
+			if step==1: rigid = rigid and line.global_position.distance_to(scroll.global_position)>.01
 		if step==1:
-			var a := core.get_aabb().end.x
-			var b := ring.get_aabb().position.x+ring.position.x
+			var a := core.get_aabb().position.x
+			var b := ring.get_aabb().end.x+ring.position.x
 			var c := scroll.get_aabb().position.x+scroll.position.x
-			stack = b-a>.05 and c-b>.08
+			stack = a-b>.05 and c-core.get_aabb().end.x>.32
 			var sensor := model.find_child("MAPSensor",true,false) as Node3D
 			var plug := model.find_child("MAPPlug",true,false) as Node3D
 			_ok("map_up", (plug.position-sensor.position).normalized().dot(Vector3.UP)>.999,
 				"plug withdraws upward from the plenum")
-	_ok("cold_side_stack",stack and ring.position.is_zero_approx() and scroll.position.is_zero_approx(),
+	_ok("cold_side_stack",stack and ring.position.is_equal_approx(ring_home) and scroll.position.is_zero_approx(),
 		"separate cartridge, circlip and housing then restore the assembly")
-	_ok("cold_side_groups",rigid,"plumbing follows the cartridge and actuator follows the cold cover")
+	_ok("cold_side_groups",rigid,"plumbing and actuator separate, rod stays on actuator, all return to datum")
 
 
 func _check_turbo_joints(model: EngineModel) -> void:
 	var scroll := model.find_child("CompressorHousing", true, false) as MeshInstance3D
-	var hot_cuff := model.find_child("Couplers", true, false) as MeshInstance3D
+	var hot_cuff := model.find_child("CompressorCuff", true, false) as MeshInstance3D
 	var inlet_hose := model.find_child("InletHose", true, false) as MeshInstance3D
 	var manifold := model.find_child("ExhaustManifold", true, false) as MeshInstance3D
 	var elbow := model.find_child("O2Housing", true, false) as MeshInstance3D
@@ -2342,7 +2354,7 @@ func _check_inspection(cam: OrbitCamera, hud: Hud, model: EngineModel) -> void:
 				and groups.has(&"ac_cores")==(key=="ACSystem") and not groups.has(&"belt"),
 				"line inspection isolates the selected A/C assemblies")
 		if key in hud.ROUTE_NOTES:
-			_ok("route_note_"+key,hud._route_label.visible and hud._route_label.text==hud.ROUTE_NOTES[key],
+			_ok("route_note_"+key,hud._route_label.visible and hud._route_label.text==InputProfile.say(hud.ROUTE_NOTES[key]),
 				"the selected circuit shows its matching connection note")
 		if key in ["TBare","TBell","TEnd","TPair","TInputView","TExterior","TTop","TCase",
 				"TForkPort","TForkOpen","TFill","TDrain","TSpeed","TBackUp"]:
@@ -2440,6 +2452,8 @@ func _check_inspection(cam: OrbitCamera, hud: Hud, model: EngineModel) -> void:
 
 
 func _run() -> bool:
+	await process_frame
+	root.size=Vector2i(1920,1080) # headless starts on a square canvas
 	var main: Node = MainScene.instantiate()
 	root.add_child(main)
 	await process_frame
@@ -2608,13 +2622,27 @@ func _run() -> bool:
 			"crank step disabled while running")
 
 	# --- throttle slider + hold-to-rev wiring
-	var thr_slider: VSlider = root_ctrl.find_child("ThrottleSlider", true, false) as VSlider
-	_ok("throttle_slider_exists", thr_slider != null, "vertical throttle slider exists")
+	var thr_slider: HSlider = root_ctrl.find_child("ThrottleSlider", true, false) as HSlider
+	_ok("throttle_slider_exists", thr_slider != null, "throttle slider exists")
 	if thr_slider != null:
 		thr_slider.value = 0.5
 		_ok("throttle_slider_wires", absf(sim.throttle - 0.5) < 1e-3, "sim.throttle %.2f" % sim.throttle)
 		hud.call("_on_rev_up")
 		_ok("rev_release_zeroes", is_equal_approx(sim.throttle, 0.0), "throttle after release %.2f" % sim.throttle)
+
+	# --- the firing readout changes at each spark, 10 degrees before TDC here
+	var turn := EngineState.new()
+	turn.ignition_advance_deg = 10.0
+	var named := ""
+	for crank in [0.0, 169.0, 171.0, 349.0, 351.0, 529.0, 531.0, 636.0, 709.0, 711.0]:
+		turn.crank_deg = crank
+		named += str(hud._firing_cylinder(turn))
+	_ok("firing_label_follows_spark", named == "1133442221", named)
+	hud.update(turn, 1.0)
+	_ok("firing_label_names_cylinder", hud._fire_lbl.text.begins_with("firing cyl 1 "), hud._fire_lbl.text)
+	turn.burn_mask = 14
+	hud.update(turn, 1.0)
+	_ok("firing_label_skips_a_miss", hud._fire_lbl.text.begins_with("firing — "), hud._fire_lbl.text)
 
 	# --- audio: the generator buffer is being filled
 	await process_frame
@@ -2651,6 +2679,23 @@ func _run() -> bool:
 		bov._render(2205)                   # valve held open: no retrigger
 	_ok("bov_no_retrigger", bov._bypass_env == 0.0, "envelope while held open %.3f" % bov._bypass_env)
 	bov.free()
+
+	# --- closing the app: the audio thread can mix one more block after the player is freed.
+	# Godot's playback only has a bare pointer to its generator, so it must keep it alive.
+	var closing := EngineAudio.new()
+	root.add_child(closing)
+	await process_frame
+	await process_frame
+	var last: AudioStreamPlayback = closing.get_stream_playback()
+	var source := closing.stream.get_instance_id()
+	closing.free()
+	_ok("generator_outlives_player", last != null and is_instance_id_valid(source))
+	last = null
+	for frame in 200:
+		if not is_instance_id_valid(source): break
+		OS.delay_msec(5)
+		await process_frame
+	_ok("generator_released_after_playback", not is_instance_id_valid(source))
 	# Stop feeding the dummy audio driver and keep the player alive for
 	# a full buffer interval before destroying its scene. Simulated frame
 	# time can advance faster than the audio thread under --fixed-fps.

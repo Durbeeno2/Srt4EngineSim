@@ -72,13 +72,18 @@ const CAM_CENTER_SPACING := 118.0           # model estimate, intake cam to exha
 # --- induction / turbo ---
 const TURBO_MODEL: StringName = &"Mitsubishi TD04LR-16GK (reverse rotation)"
 const TURBINE_HOUSING_AREA_CM2 := 6.0
-const TURBINE_WHEEL_INDUCER := 47.2         # TD04L turbine 1.86 in
-const TURBINE_WHEEL_EXDUCER := 41.1         # TD04L 1.62 in
-const TURBINE_BLADES := 9                  # TD04LR reverse-rotation wheel, 41.2/47.2 mm
-const COMPRESSOR_WHEEL_INDUCER := 45.6      # 16G-class, model estimate
-const COMPRESSOR_WHEEL_EXDUCER := 58.0      # model estimate
+# MHI 49377-00220 family, Mamba 012-3144 OE-pattern turbine, Invasion
+# replacement table and Kinugawa compressor fit. Sizes rounded to 0.1 mm.
+# The 9-blade wheel in refs/23/00–02 is sold as a high-flow upgrade.
+const TURBINE_WHEEL_INDUCER := 47.2
+const TURBINE_WHEEL_EXDUCER := 41.2
+const TURBINE_BLADES := 12
+const COMPRESSOR_WHEEL_INDUCER := 43.4
+const COMPRESSOR_WHEEL_EXDUCER := 56.0
 const COMPRESSOR_BLADES := 12               # 6 full + 6 splitter
-const TURBO_MAX_RPM := 190000.0             # simulation ceiling, estimate
+# MHI lists 190,000 rpm and a 2.9 pressure ratio as the TD04 limits.
+# mhi.com, turbochargers for vehicles, technical information.
+const TURBO_MAX_RPM := 190000.0
 const BOOST_TARGET_PSI_2003 := 14.0
 const BOOST_TARGET_PSI_2004 := 15.0
 const WASTEGATE: StringName = &"internal, vacuum actuator, valve at turbine discharge"

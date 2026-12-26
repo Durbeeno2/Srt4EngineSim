@@ -32,7 +32,7 @@ jobs:
           mkdir files
           gh release download "$TAG" -D files
           cd files
-          printf '%s\n' SRT4-Windows-x64.zip SRT4-Android-arm64.apk SRT4-Source.zip Top.png Core.png Exploded.png Valve.png Full.png Open.png > ../required
+          printf '%s\n' SRT4-Windows-x64.zip SRT4-Android-arm64.apk SRT4-macOS-universal.zip SRT4-Linux-x64.tar.gz SRT4-Source.zip Top.png Core.png Exploded.png Valve.png Full.png Open.png > ../required
           diff -u <(sort ../required) <(awk '{print $2}' SHA256SUMS.txt | sort)
           diff -u <(cat ../required <(echo SHA256SUMS.txt) | sort) <(ls -A | sort)
           sha256sum --strict -c SHA256SUMS.txt

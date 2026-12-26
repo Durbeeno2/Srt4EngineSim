@@ -34,7 +34,9 @@ Push-Location $src
 try {
     $v=(Select-String -Path project.godot -Pattern '^config/version="(\d+\.\d+(?:\.\d+)?)"$').Matches[0].Groups[1].Value
     $code=[int](Select-String -Path export_presets.cfg -Pattern '^version/code=(\d+)$').Matches[0].Groups[1].Value
-    if (!(Select-String -Path export_presets.cfg -SimpleMatch -Pattern ('version/name="'+$v+'"'))) {throw 'Version mismatch'}
+    foreach ($field in 'version/name','application/short_version','application/version') {
+        if (!(Select-String -Path export_presets.cfg -SimpleMatch -Pattern ($field+'="'+$v+'"'))) {throw "Version mismatch in $field"}
+    }
     $tag="v$v"
     if ($Publish) {
         $prev=gh release view -R $repo --json tagName --jq .tagName
@@ -43,7 +45,9 @@ try {
         $prior = $prev.TrimStart('v')
         if ([version]$v -le [version]$prior -or $code -le [int]$old) {throw 'Increase both versions first'}
     }
-    if (!(Select-String -Path tools/windows/README.txt -SimpleMatch -Pattern " /   $v   /")) {throw 'Set the Windows guide version'}
+    foreach ($system in 'windows','linux','macos') {
+        if (!(Select-String -Path "tools/$system/README.txt" -SimpleMatch -Pattern " /   $v   /")) {throw "Set the $system guide version"}
+    }
     ./tools/ci/test.ps1 -Godot $Godot
     ./tools/windows/build.ps1 -Godot $Godot
     Compress-Archive export/SRT4-Windows "$out/SRT4-Windows-x64.zip"
@@ -75,6 +79,14 @@ try {
     Copy-Item export/release.apk $apk
     $verify=& $signer verify --print-certs $apk
     if ($LASTEXITCODE -or !($verify -match '^Signer #1 certificate SHA-256 digest: 58fd7d240a092c91a15b43fb47245911e8027888ca75b8ed2106b0c27991d201$')) {throw 'Unexpected APK signer'}
+    if ($Publish) {
+        # The Mac and Linux packages were built and started on their own
+        # systems for this commit. Take them only from a green run.
+        $run=gh run list -R $repo --workflow build.yml --commit $sha --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+        if (!$run) {throw 'Wait for Simulator builds to pass on this commit'}
+        gh run download $run -R $repo --name "previews-$sha" --dir "$dir/checked"
+        foreach ($package in 'SRT4-macOS-universal.zip','SRT4-Linux-x64.tar.gz') {Copy-Item "$dir/checked/$package" $out}
+    }
     Get-ChildItem $out -File | Sort-Object Name | ForEach-Object {
         (Get-FileHash $_.FullName).Hash.ToLower()+'  '+$_.Name
     } | Set-Content "$dir/sums" -Encoding ascii
@@ -90,7 +102,7 @@ $intro=if(Test-Path -LiteralPath $introPath){Get-Content -Raw -LiteralPath $intr
 $intro
 From v0.1, install this release manually once. For other versions, select **Check for updates** on the ignition screen and confirm the download. Updates verify the GitHub package checksum. Windows restarts the simulator and Android asks for installation approval.
 
-Windows includes the simulator and wallpaper. Extract the entire ZIP. Android requires ARM64.
+Windows includes the simulator and wallpaper. Extract the entire ZIP. Android requires ARM64. The Mac app runs on Apple silicon and Intel and is not notarized. The first time, approve it under **System Settings → Privacy & Security**. Linux needs x86-64 and a Vulkan driver.
 See [scan results]($base/scan.txt) and [checksums]($base/SHA256SUMS.txt).
 
 ![SRT-4]($base/Top.png)

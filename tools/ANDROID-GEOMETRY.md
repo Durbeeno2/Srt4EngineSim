@@ -3,7 +3,7 @@
 Start with a clean export copy of the project. Use the same Godot executable for import, geometry compilation and export. From the copy, run these commands before signing.
 
 ```
-godot --headless --import
+godot --headless --single-threaded-scene --import
 godot --headless --script tools/bake_android.gd
 godot --headless --export-debug Android /absolute/path/to/preview.apk
 ```

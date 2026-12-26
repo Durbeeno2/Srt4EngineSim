@@ -82,6 +82,14 @@ static func pinion() -> ArrayMesh:
 		Transform3D(R.yz_plane(),(axis()+Vector3.RIGHT*PARK_X)*K.MM)]])
 
 
+## PL 8F-40/41 Figs 25–27 and PL 9-155 Fig 124. The upper lug adds the
+## ground eye, the middle takes the intake stay's fitted 3 mm steel foot.
+static func seat_depth(eye:Vector2) -> float:
+	if eye == MOUNTS[0]: return 28.0 + 2.0
+	if eye == MOUNTS[1]: return 25.0 + 3.0
+	return 25.0
+
+
 ## Three ears around the bellhousing register. Upper bolt carries the
 ## ground eyelet. The shanks extend through the plate into the case.
 static func _flange(parts: Array, bolts: Array, copper: Array) -> void:
@@ -101,8 +109,7 @@ static func _flange(parts: Array, bolts: Array, copper: Array) -> void:
 			copper.append(_turn(o,[Vector2(5.4,-30),Vector2(10,-30),
 				Vector2(10,-28),Vector2(5.4,-28),Vector2(5.4,-30)]))
 			copper.append(F.plate(5,13,1.5,1.85,o+Vector3(-29,10,8),R.yz_plane()))
-			depth += 2
-		bolts.append(Fastener.place(screw,o-Vector3.RIGHT*depth,Vector3.LEFT))
+		bolts.append(Fastener.place(screw,o-Vector3.RIGHT*seat_depth(eye),Vector3.LEFT))
 	var edge := Geometry2D.convex_hull(outline)
 	edge.resize(edge.size()-1)
 	parts.append([BlockHead._drilled(edge,bores,10),Transform3D(R.yz_plane(),Vector3.RIGHT*(FACE-5)*K.MM)])

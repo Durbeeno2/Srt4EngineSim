@@ -36,6 +36,16 @@ for front in (True,False):
     lobe = np.sin(X*np.pi/96)**2
     wall = base+8.4+(6.3*lobe-1.9)*jacket
     wall = wall + 1.9*np.cos(X*np.pi/96)**12*smooth((72-Y)/48)
+    if not front:
+        # Registered bare EDV block. The two rear core plugs stand on
+        # wide depressed bays. Retain the deck, end webs, and the ribs
+        # between cylinders. The centre of each bay is at Z 64-68,
+        # compared to Z 80-88 at the ribs. Fitting pads below use the
+        # same scan and PL 9-148 Fig. 103, 11-12/13 Figs. 21 and 24.
+        recess = smooth((46-np.minimum(abs(X-144),abs(X+48)))/18)
+        recess = recess*smooth((Y-46)/34)*smooth((219-Y)/20)
+        base = base+(54.5-base)*recess
+        wall = wall+(65.0-wall)*recess
     metal = np.maximum(D-wall,base-D)
     core = np.full(shape,99,dtype='f')
     # Continuous deck and split rails. Cast ledges above the jacket pockets.
@@ -112,13 +122,17 @@ for front in (True,False):
         core[:]=np.minimum(core,radial-5.45)
     else:
         bosses = [(-178,207,103),(-128,199,103),(-194,87,span(87)+16),
-                  (-136,87,span(87)+16),(-194,25,span(25)+10),
-                  (-84,105,109),(-49,73,109),(-12,192,105),(43,94,109),
-                  (105,197,107),(191,82,113),(181,39,119),(-167,42,117),(12,37,120)]
-        for x,y,depth,r in [(130,94,103,6),(171,178,103,6),(40,52,113,9.8)]:
-            radial=np.hypot(X-x,Y-y)
-            join(metal,np.maximum(radial-r-7,abs(D-depth+8)-8),4)
-            core[:]=np.minimum(core,radial-r)
+                  (-136,87,span(87)+16),(-194,25,span(25)+10)]
+        # Registered EDV block, three spotfaces on the crankcase split
+        # rail. Preserve the blind backs. PL 3-8 Fig. 17 and 11-8 Fig. 11
+        # locate the carrier and feed stay here. See MANIFOLD_SUPPORTS.md.
+        for x,y,depth in [(-8.8,15.3,125.7),(73,14.8,129),(134.4,15.3,129)]:
+            r=np.hypot(X-x,Y-y)
+            root=np.maximum(r-12.1+.11*(D-depth),np.maximum(D-depth,104-D))
+            join(metal,root,3)
+            drill=np.maximum(r-5.65-np.maximum(D-depth+1.1,0)*.62,
+                             depth-20.6-D+.36*r)
+            core[:]=np.minimum(core,drill)
         # Triangular webs along the bellhousing edge and alternator mount.
         for x,y,rate in [(172,58,.37),(-163,60,-.97)]:
             dx=abs(X-x-rate*(Y-y))
@@ -155,5 +169,41 @@ for front in (True,False):
         clearance = np.hypot(X+108,Y-149)-11.9 if front and x<0 else 99
         metal[:] = np.maximum(metal, np.minimum(D-depth,np.minimum(33-r,clearance)))
         core[:] = np.minimum(core,np.maximum(r-16.1,seat-11-D))
+    if not front:
+        # PL 3 Fig. 17. Upper carrier seat and the installed stud below
+        # the turbo oil port. Include metal behind both blind sockets.
+        for x,depth,drill in [(-113,102.5,16.5),(-17,110.7,27.5)]:
+            radial=np.hypot(X-x,Y-57)
+            pad=np.maximum(radial-11.9+.12*(D-depth),np.maximum(D-depth,depth-drill-5-D))
+            join(metal,pad,3)
+            metal[:]=np.maximum(metal,np.minimum(D-depth,12.3-radial))
+            core[:]=np.minimum(core,np.maximum(radial-5.65-.5*np.maximum(D-depth+1,0),
+                                               depth-drill-D+.28*radial))
+        # Recessed faces for turbo oil feed, turbo water supply, oil
+        # pressure switch and oil cooler coolant fitting. Preserve their
+        # bores behind the cast edge of the neighbouring core plug.
+        for x,y,depth,r,seat,feed in [(-24,92.5,81,9.15,12.5,3.6),(144,180.5,73,9.15,12.5,5.1),
+                                      (163,92,82,9.15,15.1,3.6),(-73.4,112,84,9.15,13.7,5.5)]:
+            radial=np.hypot(X-x,Y-y)
+            pad=np.maximum(radial-seat+.10*(D-depth),np.maximum(D-depth,base+.7-D))
+            join(metal,pad,3)
+            metal[:]=np.maximum(metal,np.minimum(D-depth,seat+.45-radial))
+            # Keep the smaller fluid passage behind the fitting seat.
+            # Hidden shoulder depths are fitted, not drilling dimensions.
+            socket=np.maximum(radial-r-.5*np.maximum(D-depth+1,0),depth-14.5-D)
+            passage=radial-feed
+            if feed==3.6:  # stop the gallery tappings inside the iron
+                passage=np.maximum(passage,depth-22-D)
+            core[:]=np.minimum(core,np.minimum(socket,passage))
+        # Oil drain nipple slopes up and aft out of the crankcase.
+        # The fitted axis through the exposed stub is 41.5 deg from Y.
+        tilt=np.deg2rad(41.5)
+        c,s=np.cos(tilt),np.sin(tilt)
+        along=(Y-48)*c+(D-113.3)*s
+        radial=np.hypot(X-114,(D-113.3)*c-(Y-48)*s)
+        foot=np.maximum(radial-16.5+.1*along,np.maximum(along,base+.25-D))
+        join(metal,foot,3)
+        metal[:]=np.maximum(metal,np.minimum(along,16.5-radial))
+        core[:]=np.minimum(core,radial-8.95)
     key = 'intake_wall' if front else 'exhaust_wall'
     write_mesh('export/'+key+'.raw',metal,core,np.maximum(metal,-core),origin,pitch,.78,.84)

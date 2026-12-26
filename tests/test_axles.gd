@@ -17,6 +17,55 @@ func check(ok:bool,label:String):
 	failures+=1
 	print("FAIL ",label)
 
+# Check the actual mesh surfaces after placement on the differential axis.
+func _tree_mm(mesh:MeshInstance3D) -> TriangleMesh:
+	var tree := TriangleMesh.new()
+	var mm := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*1000),Vector3.ZERO)
+	tree.create_from_faces(mm*mesh.transform*mesh.mesh.get_faces())
+	return tree
+
+func _seat(tree:TriangleMesh,centre:Vector3,normal:Vector3,label:String):
+	var hit := tree.intersect_segment(centre+normal,centre-normal)
+	check(not hit.is_empty() and hit.position.distance_to(centre)<.12,label+" "+str(centre))
+
+func support_mounts(ax:Node3D):
+	var block := _tree_mm(ax.get_node("../block/Block"))
+	var bracket := _tree_mm(ax.get_node("CarrierSupport"))
+	var upper := _tree_mm(ax.get_node("CarrierSupportBolts"))
+	var lower := _tree_mm(ax.get_node("CarrierBolts"))
+	var sleeves := _tree_mm(ax.get_node("CarrierSleeves"))
+	var z := Vector3.BACK
+	var x := Vector3.RIGHT
+	for pad in [Vector3(-113,57,102.5),Vector3(-8.8,15.3,125.7)]:
+		var p:Vector3 = pad
+		var seat := p+z*11
+		_seat(upper,seat+z*7.1,z,"M10 head")
+		_seat(upper,seat-z*25,-z,"M10 reach")
+		for i in 8:
+			var radial := x.rotated(z,i*PI*.25)
+			_seat(block,p+radial*8,z,"Block spotface")
+			_seat(bracket,p+radial*8,-z,"Bracket lands on block")
+			_seat(bracket,seat+radial*8,z,"M10 pad")
+			_seat(upper,seat+radial*8,-z,"M10 shoulder")
+			var at := seat+radial*4.9
+			check(not bracket.intersect_segment(at,at-z*12),"M10 clears carrier")
+			check(not block.intersect_segment(at,at-z*25),"M10 clears drilled block")
+			var lip := seat+radial*10.6
+			check(not bracket.intersect_segment(lip+z*.2,lip+z*110),"M10 axial removal")
+	for side in [-1,1]:
+		var seat := Vector3(-131,-3,205+side*23)
+		_seat(lower,seat-x*6.1,-x,"M8 head")
+		_seat(lower,seat+x*20,x,"M8 reach")
+		for i in 8:
+			var radial := z.rotated(x,i*PI*.25)
+			_seat(lower,seat+radial*7,x,"M8 shoulder")
+			_seat(sleeves,seat+radial*7,-x,"M8 sleeve outer face")
+			_seat(sleeves,seat+radial*7+x*9,x,"M8 sleeve inner face")
+			_seat(bracket,seat+radial*7+x*9,-x,"Sleeve touches bracket")
+			var at := seat+radial*3.95
+			check(not sleeves.intersect_segment(at,at+x*9),"M8 clears slot")
+			check(not bracket.intersect_segment(at,at+x*20),"M8 clears foot")
+
 # Minimum radial distance to projected case edges over the swept CV path.
 # Includes the screw pads and flutes, which can miss the static joint yet
 # catch the large band as the left stub is withdrawn.
@@ -75,7 +124,8 @@ func bearing_spread(game,ax:Node3D):
 					var housing := ax.get_node("CarrierHousing") as MeshInstance3D
 					check(housing.position.is_equal_approx(ax.get_node("CarrierSleeves").position),"sleeves stay seated "+label)
 					for key in ["CarrierHousing","CarrierBolts","CarrierSupport","CarrierSupportBolts"]:
-						check(outer.position.distance_to(ax.get_node(key).position)>.001,key+" separate "+label)
+						# The first part of the slider is eased. Compare with the travel it requests.
+						check(outer.position.distance_to(ax.get_node(key).position)>.1*game.hud.teardown_progress(t,view),key+" separate "+label)
 	game.hud._inspect("")
 
 func _run():
@@ -93,6 +143,7 @@ func _run():
 	check(not ax.visible and not trans.visible,"optional drive is initially hidden")
 	game.hud._inspect("FrontDrive")
 	check(ax.visible and trans.visible,"inspection shows differential and axles")
+	support_mounts(ax)
 	# Coasting, reverse, asymmetric grip, and counterrotation on stands.
 	for pair in [Vector2(0,0),Vector2(1.7,0),Vector2(-2.6,0),Vector2(13.8,-.41),Vector2(0,1.23)]:
 		state.drive.carrier_angle=pair.x

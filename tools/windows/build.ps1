@@ -4,7 +4,7 @@ Push-Location "$PSScriptRoot\..\.."
 try {
     New-Item -ItemType Directory -Force 'export/SRT4-Windows/Licenses' | Out-Null
     if (!(Test-Path 'export/.gdignore')) {New-Item -ItemType File 'export/.gdignore' | Out-Null}
-    & $Godot --headless --path . --import
+    & $Godot --headless --path . --single-threaded-scene --import
     if ($LASTEXITCODE) {throw 'Import failed'}
     & $Godot --headless --path . --script res://tools/windows/info.gd
     if ($LASTEXITCODE) {throw 'Credits generation failed'}

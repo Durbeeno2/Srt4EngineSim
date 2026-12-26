@@ -2,7 +2,8 @@
 ## three 6102141AA M6x25 screws. 05029415AH donor (YPS 9145), 2004
 ## diagnostics pp 368-370 and MotorTrend 15581969 / 15581966.
 ## Face coordinates are mm. Local Y is the long edge, Z faces the
-## drivetrain. CARDONE 79-9415V lists 228.85 x 152.91 x 50.04 mm for the module
+## drivetrain. PL 8W-80-52 lists the 2.4L Turbo's C2 as gray. Orange is
+## the 2.0L connector. CARDONE 79-9415V lists 228.85 x 152.91 x 50.04 mm for the module
 ## including the sockets. Bracket folds, yaw and individual feature positions
 ## are fitted to photographs. The support seat is a local context section.
 extends RefCounted
@@ -18,7 +19,7 @@ const PULL := Vector3(.47,-.26,-.27)
 const BOLTS := [Vector2(0,108),Vector2(28.6,-108),Vector2(-29.1,-108)]
 const FACE := Color("#29292c")
 const STEEL := Color("#a8a8a4")
-const MARKS := [Color("#17181a"),Color("#c36028"),Color("#e4e3d5"),Color("#428e65")]
+const MARKS := [Color("#17181a"),Color("#85898c"),Color("#e4e3d5"),Color("#428e65")]
 
 static func _part(parent:Node3D, name:String, parts:Array, tint:Color, travel:=PULL, metal:=.04) -> void:
 	var mi := MeshInstance3D.new()

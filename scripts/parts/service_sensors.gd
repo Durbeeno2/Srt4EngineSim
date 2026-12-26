@@ -12,7 +12,13 @@ const K = preload("res://scripts/parts/mesh_kit.gd")
 const UPPER := Vector3(-198,379,146)
 const LOWER := Vector3(188,47,535)
 ## Bore centres follow tools/cast_jackets.py, not measured OEM coordinates.
-const SWITCH := Vector3(-49,73,171)
+## PL 9-148/149 Figs 103–104 and the registered rear casting. The
+## one-way green socket is called out on PL 8W-91-3, Fig 15. 4608303AB,
+## 3/8–18 NPTF by replacement cross-reference, projection is a visual fit.
+const SWITCH_PORT := Vector3(163,92,82)
+const SWITCH := SWITCH_PORT+Vector3.BACK*62.
+const SWITCH_OD := 17.145
+const SWITCH_PITCH := 25.4/18.
 const KNOCK := Vector3(-60,96,-124)
 const Y := Vector3.UP
 
@@ -83,7 +89,7 @@ static func _plug(part: Node3D, end: Vector3, axis: Vector3, ways: int, m: Dicti
 	for i in ways:
 		var p := end+b*Vector3(0 if ways==1 else (-2.6 if i==0 else 2.6),0,0)
 		seals.append(F.turn([[0,0],[2.1,0],[2.1,1],[1.8,1.5],[1.8,2.6],[0,2.6]],p,TurboParts._duct_basis(axis),12))
-	_mesh(part,"Connector",nylon,m.nylon)
+	_mesh(part,"Connector",nylon,EngineMaterial.make(Color("#2e674e"),.05,.5) if ways==1 else m.nylon)
 	_mesh(part,"Seals",seals,m.rubber)
 	_mesh(part,"SlideLock",[F.plate(4,2,.4,5,end+b*Vector3(0,h*.5+3,-8),b)],m.lock)
 
@@ -185,12 +191,16 @@ static func build(parent: Node3D) -> void:
 	for upper in [true,false]:
 		_oxygen(parent,upper,m)
 	var switch := _assembly(parent,"OilPressureSwitch",Vector3(0,0,125))
-	var c := SWITCH-Vector3.BACK*62
+	var c := SWITCH_PORT
 	var b := TurboParts._duct_basis(Vector3.BACK)
+	const Fastener = preload("res://scripts/parts/flange_bolt.gd")
+	var thread:=Fastener.thread(SWITCH_OD*.5,SWITCH_PITCH,0.,11.4,28,1./16.)
 	_mesh(switch,"SwitchBody",[
-		F.turn([[0,-12],[7.5,-12],[8,0],[11,0],[11,3],[0,3]],c,b),
-		F.turn([[0,3],[15.5,3],[15.5,16],[0,16]],c,b,6),
-		F.turn([[0,16],[14.2,16],[14.2,20],[13,21],[0,21]],c,b)],m.steel)
+		[thread,Transform3D(Basis(Vector3.RIGHT,-PI*.5),c*K.MM)],
+		F.turn([[0,-3],[1.55,-3],[1.55,-11.7],[1.9,-12],[6.8,-12],[7.48,-11.4],
+			[7.35,-11.3],[7.35,-1],[7.9,0],[10.7,0],[11,1.1],[11,2.6],[0,2.6]],c,b),
+		F.turn([[0,2.6],[13.3,2.6],[15.5,3.9],[15.5,14.7],[13.4,16],[0,16]],c,b,6),
+		F.turn([[0,16],[14.2,16],[14.2,18],[13.8,18.5],[14.2,19],[14.2,20],[13,21],[0,21]],c,b)],m.steel)
 	_mesh(switch,"SwitchSocket",[
 		F.turn([[0,21],[12,21],[12,26],[9,30],[9,33],[0,33]],c,b),
 		F.plate(16,15,4,12,c+Vector3.BACK*38)],m.nylon)

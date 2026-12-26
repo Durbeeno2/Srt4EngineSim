@@ -1,4 +1,4 @@
-## PL 21-91 to 21-96, Figs. 96/97 and 101-104. Quaife ATB.
+## 2004 PL 21-91 to 21-96, Figs. 96–100. Quaife ATB.
 ## Counts follow the exploded plate. Pitch, helix, preload stack heights,
 ## spline and race profiles are fitted to the model, in millimetres.
 extends RefCounted
@@ -12,6 +12,9 @@ const G = preload("res://scripts/parts/t850_gears.gd")
 const PINION_TEETH := 10
 const SPEED_TEETH := 34  # model count, unverified on the original drive ring
 const SPEED_X := 272.8
+# PL 21-95/96. This is one selectable thickness (4659257).
+# A real unit requires the bearing turning-torque check.
+const SHIM_MM := .98
 const SUN_TEETH := 32
 # CARDONE 66-3421 inboard fitment. The broach and the external gear
 # are distinct. The passenger CV's 32-way socket fits the extension.
@@ -93,14 +96,14 @@ static func _carrier(out:Dictionary) -> void:
 	out["FinalRing"]=[K.merge([F.piece(ring,C),_plate(C-X*5,84,57,8,_bolt_circle(66,5.35))]),STEEL,.81,-X*.238]
 	for i in 12:
 		var p := C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*66)
-		bolts.append(Fastener.place(ring_screw,p+X*8,X))
+		bolts.append(Fastener.place(ring_screw,p+X*8.03,X))
 		p = C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*49)
 		if i==0:
 			out["BodyDowel"]=[K.merge([_turn([[0,-21],[2.95,-21],[2.95,18],[0,18]],p)]),LIGHT,.7,-X*.04]
 		else:
-			# PL 21-94 Fig. 98. Round socket heads on the same side
+			# PL 21-92 Fig. 95. Round socket heads on the same side
 			# as the twelve shouldered ring screws. The twelfth hole is a dowel.
-			screws.append(_turn([[0,-30],[2.8,-30],[2.8,36],[5,36],[5,38],
+			screws.append(_turn([[0,-30],[2.8,-30],[2.8,36.03],[5,36.03],[5,38],
 				[0,38]],p,24))
 			screws.append(F.piece(BlockHead._drilled(K.circle(5,Vector2.ZERO,24),
 				[K.circle(2.9,Vector2.ZERO,6)],4),p+X*40,FACE))
@@ -119,15 +122,32 @@ static func _carrier(out:Dictionary) -> void:
 		out["CarrierFlange" if flange else "CarrierSmall"]=[K.merge(shell),STEEL,.71,X*s*.128]
 		var seat := Vector3(261 if side<0 else 384,C.y,C.z)
 		var rollers := []
+		var cage := [_turn([[30.9,-7.9*s],[31.85,-7.9*s],[31.85,-7.48*s],[30.9,-7.48*s],[30.9,-7.9*s]],seat),
+			_turn([[28.1,7.48*s],[29,7.48*s],[29,7.9*s],[28.1,7.9*s],[28.1,7.48*s]],seat)]
 		for j in 20:
 			var radial := Vector3.UP.rotated(X,j*TAU/20)
 			var p := seat+radial*30
 			var tilt := Basis(Quaternion(Vector3.UP,(X*s-radial*.19).normalized()))
 			rollers.append(F.turn([[0,-7],[3.65,-7],[3.95,-6.6],[3.12,6.6],[2.9,7],[0,7]],p,tilt,16))
-		var races := [_turn([[23,-9],[26,-9],[26.4,9],[23,9],[23,-9]],seat),
-			_turn([[35,-9*s],[37,-9*s],[37,9*s],[32,9*s],[35,-9*s]],seat)]
-		out["TaperRace"+str(side)]=[K.merge(races),DARK,.75,X*s*.35]
+			var between:=radial.rotated(X,PI/20)
+			var axis:=(X*s-between*.19).normalized()
+			var tangent:=axis.cross(between).normalized()
+			cage.append(F.plate(.68,.9,.15,15.8,seat+between*30,Basis(tangent,axis.cross(tangent),axis)))
+		# The cones are pressed onto the two journals (PL Fig. 99).
+		# Only the outer cups stay with the stationary bearing seats.
+		var cone:=_turn([[23.07,-9*s],[27.16,-9*s],[25.08,9*s],[23.07,9*s],[23.07,-9*s]],seat)
+		var cup:=_turn([[36.26,-9*s],[37,-9*s],[37,9*s],[31.86,9*s],[36.26,-9*s]],seat)
+		out["TaperCone"+str(side)]=[K.merge([cone]),STEEL,.77,X*s*.35]
+		out["TaperRace"+str(side)]=[K.merge([cup]),DARK,.75,X*s*.35]
+		rollers.append_array(cage)
 		out["TaperRollers"+str(side)]=[K.merge(rollers),LIGHT,.84,X*s*.35]
+	# PL Figs. 39, 65, EDV items 15 (front) and 4 (cover).
+	# Viewed from the cover, shim on extension side, slinger opposite.
+	var axis_c:=Vector3(0,C.y,C.z)
+	out["TaperShim"]=[K.merge([_turn([[31.6,252-SHIM_MM],[37,252-SHIM_MM],
+		[37,252],[31.6,252],[31.6,252-SHIM_MM]],axis_c)]),LIGHT,.78,-X*.4]
+	out["TaperSlinger"]=[K.merge([_turn([[25,393.06],[36.97,393.06],[36.97,395.98],
+		[32,395.98],[31.1,394.06],[25,394.06],[25,393.06]],axis_c)]),STEEL,.72,X*.4]
 	# Speedometer drive lies between the X270 race and X276 carrier shoulder.
 	var drive := Vector3(SPEED_X,C.y,C.z)
 	out["SpeedDrive"]=[K.merge([F.piece(_wheel(SPEED_TEETH,41,5.3,36,.54,0),drive),

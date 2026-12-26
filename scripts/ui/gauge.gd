@@ -95,49 +95,51 @@ func _draw() -> void:
 	var h := size.y
 	var dial := minf(w, h * 0.86) * (0.82 if ticks == 2 else 1.0)
 	var centre := Vector2(w * 0.5, h * 0.44)
-	var r := dial * 0.5 - 6.0
+	# Drawn at 150 pixels across, then scaled with the pod.
+	var k := dial / 150.0
+	var r := dial * 0.5 - 6.0 * k
 	var span := gauge_max - gauge_min
 	if span <= 0.0:
 		span = 1.0
 
 	# dial backing
 	var ink := COL_TEXT
-	draw_circle(centre, r + 7, Color(0.21, 0.23, 0.26))
-	draw_circle(centre, r + 3, COL_BG)
+	draw_circle(centre, r + 7 * k, Color(0.21, 0.23, 0.26), true, -1.0, true)
+	draw_circle(centre, r + 3 * k, COL_BG, true, -1.0, true)
 	# track
-	draw_arc(centre, r, _t_angle(0.0), _t_angle(1.0), 48, COL_TRACK, 7.0)
+	draw_arc(centre, r, _t_angle(0.0), _t_angle(1.0), 48, COL_TRACK, 7.0 * k)
 	# redline zone
 	if red_from < 1.0:
-		draw_arc(centre, r, _t_angle(red_from), _t_angle(1.0), 24, COL_RED, 7.0)
+		draw_arc(centre, r, _t_angle(red_from), _t_angle(1.0), 24, COL_RED, 7.0 * k)
 
 	# ticks and numbers
 	var font := get_theme_default_font()
-	var font_size := maxf(9.0, dial * 0.075)
+	var font_size := maxf(8.0, dial * 0.075)
 	for i in ticks + 1:
 		var frac := float(i) / float(ticks)
 		var major := true
 		var a := _t_angle(frac)
 		var dir := Vector2(cos(a), sin(a))
 		var in_col: Color = COL_RED if frac >= red_from else ink
-		draw_line(centre + dir * (r - 4.0), centre + dir * (r - 14.0), in_col, 2.5 if major else 1.5)
+		draw_line(centre + dir * (r - 4.0 * k), centre + dir * (r - 14.0 * k), in_col, (2.5 if major else 1.5) * k, true)
 		# minor ticks between majors
 		if i < ticks:
 			var am := _t_angle(frac + 0.5 / float(ticks))
 			var dm := Vector2(cos(am), sin(am))
-			draw_line(centre + dm * (r - 4.0), centre + dm * (r - 9.0), COL_DIM, 1.0)
+			draw_line(centre + dm * (r - 4.0 * k), centre + dm * (r - 9.0 * k), COL_DIM, k, true)
 		var val := gauge_min + span * frac
 		var txt: String = markings[i] if i < markings.size() else str(roundi(val / label_div))
-		var pos := centre + dir * (r - 24.0)
+		var pos := centre + dir * (r - 24.0 * k)
 		draw_string(font, pos - Vector2(_text_w(font, txt, font_size) * 0.5, -font_size * 0.35), txt,
 			HORIZONTAL_ALIGNMENT_CENTER, -1.0, font_size, ink)
 
 	# needle
 	var frac := clampf((shown - gauge_min) / span, 0.0, 1.0)
 	var a := _t_angle(frac)
-	var tip := centre + Vector2(cos(a), sin(a)) * (r - 10.0)
-	draw_line(centre, tip, Color(0.92, 0.23, 0.12), 3.5)
-	draw_circle(centre, 6.0, Color(0.2, 0.22, 0.25))
-	draw_circle(centre, 3.0, COL_ACCENT)
+	var tip := centre + Vector2(cos(a), sin(a)) * (r - 10.0 * k)
+	draw_line(centre, tip, Color(0.92, 0.23, 0.12), 3.5 * k, true)
+	draw_circle(centre, 6.0 * k, Color(0.2, 0.22, 0.25), true, -1.0, true)
+	draw_circle(centre, 3.0 * k, COL_ACCENT, true, -1.0, true)
 
 	# label and value (value turns red inside the redline zone)
 	var in_red := shown >= gauge_min + span * red_from
@@ -147,9 +149,8 @@ func _draw() -> void:
 	var f_size := maxf(12.0, dial * 0.14)
 	draw_string(font, Vector2(w * 0.5, h * 0.80) - Vector2(_text_w(font, value_txt, f_size) * 0.5, 0),
 		value_txt, HORIZONTAL_ALIGNMENT_CENTER, w, f_size, COL_ACCENT if in_red else COL_TEXT)
-	var l_size := maxf(10.0, dial * 0.1)
-	draw_string(font, Vector2(w * 0.5, h * 0.96) - Vector2(_text_w(font, label, l_size) * 0.5, 0),
-		label.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w, l_size, COL_DIM)
+	var l_size := maxf(9.0, dial * 0.09)
+	draw_string(font, Vector2(0, h * 0.96), label.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w, l_size, COL_DIM)
 
 
 ## Stock US 160 MPH faces. Layout measured against the installed 2004

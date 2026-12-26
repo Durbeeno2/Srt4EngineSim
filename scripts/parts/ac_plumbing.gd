@@ -202,6 +202,8 @@ static func travel(id:StringName,offset:Vector3,t:float) -> Vector3:
 	if id.begins_with("ACCondenser"):
 		# Clear the shared stack before the radiator pulls off both hoses.
 		return offset*(.15*smoothstep(0,.003,t)+.85*smoothstep(0,.044,t))
+	# The line bundle leaves before the upper strut slides through its space.
+	t=maxf(t,.041*smoothstep(0,.0005,t))
 	var lift:=Accessories.ac_axis(true)*.0355*smoothstep(.003,.021,t)
 	var clear:=Vector3(-.29*smoothstep(.021,.077,t),0,-.135*smoothstep(.021,.072,t))
 	return lift+clear+offset*t

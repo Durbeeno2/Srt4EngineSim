@@ -16,4 +16,3 @@ func _initialize():
 	var img := root.get_texture().get_image()
 	img.convert(Image.FORMAT_RGB8)
 	quit(img.save_png("res://assets/boot.png"))
-

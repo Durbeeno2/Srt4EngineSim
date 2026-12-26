@@ -48,6 +48,24 @@ static func _ferrule(dst:Array,p:Vector3,axis:Vector3) -> void:
 		[5.45,5.5],[3.3,5.5],[3.3,0]],p,Basis(Quaternion(Y,axis))))
 
 
+## The service guide follows exactly the same path as the physical line.
+## Geometry is authored from rail to firewall, opposite the fuel flow.
+static func supply() -> PackedVector3Array:
+	var back:=Vector3(.14,.17,-.97).normalized()
+	var rear:=FIREWALL+back*6.3
+	var p:=STEM+AX*13+EXIT*6.7+EXIT*5.62
+	var q:=rear+back*5.62
+	var path:=PackedVector3Array([p,p+EXIT*3])
+	# Pass behind the filler neck. The smaller recovery line crosses
+	# on the timing side, below the protected fuel supply.
+	K.append_bend(path,path[-1]+EXIT*11,Vector3(-216,400,-146),Vector3(-283,398,-150))
+	K.append_bend(path,Vector3(-329,397,-151),Vector3(-343,377,-91),Vector3(-343,376,-10))
+	K.append_bend(path,Vector3(-343,426,107),Vector3(-256,465,172),Vector3(-250,462,247))
+	K.append_bend(path,Vector3(-247,460.5,284.5),q+back*55,q+back*3)
+	path.append(q)
+	return path
+
+
 static func build() -> Dictionary:
 	var elbow:=[]
 	var straight:=[]
@@ -66,16 +84,9 @@ static func build() -> Dictionary:
 	_ferrule(elbow,knee[-1],EXIT)
 	var rear:=FIREWALL+back*6.3
 	_ferrule(straight,rear,back)
-	var p:=knee[-1]+EXIT*5.62
-	var q:=rear+back*5.62
-	var path:=PackedVector3Array([p,p+EXIT*3])
-	# Pass behind the filler neck. The smaller recovery line crosses
-	# on the timing side, below the protected fuel supply.
-	K.append_bend(path,path[-1]+EXIT*11,Vector3(-216,400,-146),Vector3(-283,398,-150))
-	K.append_bend(path,Vector3(-329,397,-151),Vector3(-343,377,-91),Vector3(-343,376,-10))
-	K.append_bend(path,Vector3(-343,426,107),Vector3(-256,465,172),Vector3(-250,462,247))
-	K.append_bend(path,Vector3(-247,460.5,284.5),q+back*55,q+back*3)
-	path.append(q)
+	var path:=supply()
+	var p:=path[0]
+	var q:=path[-1]
 	var sizes:=PackedFloat32Array()
 	for v in path:
 		sizes.append(5.12+1.57*smoothstep(2.35,5.8,minf(v.distance_to(p),v.distance_to(q))))
@@ -84,7 +95,7 @@ static func build() -> Dictionary:
 	for end in [[p,EXIT],[q,back]]:
 		sleeve.append(F.turn([[3.3,0],[5.12,0]],end[0],Basis(Quaternion(Y,end[1])),24))
 	return {
-		"FuelSupplyHose":[K.merge(sleeve),Color("#22242a"),.03,TRAVEL],
+		"FuelSupplyHose":[preload("res://scripts/parts/air_separation.gd").over_guard(K.merge(sleeve)),Color("#22242a"),.03,TRAVEL],
 		"FuelSupplyFittings":[K.merge(straight),Color("#303135"),.08,TRAVEL],
 		"FuelRailCoupler":[K.merge(elbow),Color("#303135"),.08,TRAVEL],
 		"FuelSupplyRetainer":[K.merge(rear_locks),Color("#86baca"),.035,TRAVEL],

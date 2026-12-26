@@ -300,6 +300,32 @@ static func _cast_boss(out:Dictionary,land:Array) -> void:
 	_add(out,"BellSeats",seats,Color("#4c4944"),BELL,.30)
 
 
+# PL 21-79 Figs. 71 and 73, front case items 12/13. The two sockets
+# lie across the input shaft, not on the surrounding casting rib bosses.
+# Recess, screw dimensions and angular setting are fitted to those views.
+static func retainer_tip(i:int) -> Vector3:
+	return Vector3(300,34,-19) if i==0 else Vector3(300,-34,19)
+
+
+static func _input_retainer(out:Dictionary,land:Array,ring:Array) -> void:
+	var screws:=[]
+	var outline:=K.circle(29,Vector2.ZERO,64)
+	var holes:=[K.circle(24.6,Vector2.ZERO,64)]
+	for i in 2:
+		var tip:=retainer_tip(i)
+		var v:=Vector2(tip.y,tip.z)
+		outline.append_array(K.circle(8.3,v,32))
+		holes.append(K.circle(3.36,v,24))
+		land.append(_ring(tip+AX*5,AX,8.5,3.35,5))
+		var socket:=BlockHead._drilled(K.circle(5.3,Vector2.ZERO,32),[K.circle(2.65,Vector2.ZERO,6)],2)
+		screws.append(F.piece(socket,tip+AX,YZ))
+		screws.append(F.turn([[0,2],[5.3,2],[5.3,3],[3,3],[3,15],[2.4,15.5],[0,15.5]],tip,RotatingParts.y_to_x(),24))
+	outline=Geometry2D.convex_hull(outline)
+	outline.resize(outline.size()-1)
+	ring.append(F.piece(BlockHead._drilled(outline,holes,1.94),AX*304,YZ))
+	_add(out,"BellRetainerScrews",screws,STEEL,-AX*.122)
+
+
 static func _bell(out:Dictionary) -> void:
 	var slave := ForkWindow.Clutch.SLAVE
 	_add(out,"ForkPlug",[F.piece(ForkWindow.insert())],POLY,ForkWindow.axis()*.105,.06)
@@ -323,8 +349,9 @@ static func _bell(out:Dictionary) -> void:
 	# the exposed spline in the WERKS engine-side view (1000639464).
 	var lip := [F.turn([[13.5,303],[16.5,303],[18,305],[22,305],[22.4,307],
 		[24.5,307],[24.5,312],[13.5,312],[13.5,303]],Vector3.ZERO,RotatingParts.y_to_x(),64)]
-	var ring := [F.turn([[24.5,304],[29,304],[30,305],[26,305],[26,313],
-		[24.5,313],[24.5,304]],Vector3.ZERO,RotatingParts.y_to_x(),64)]
+	var ring := [F.turn([[24.5,303],[24.6,303],[24.6,305],[26,305],[26,313],
+		[24.5,313],[24.5,303]],Vector3.ZERO,RotatingParts.y_to_x(),64)]
+	_input_retainer(out,land,ring)
 	_add(out,"BellInputSeal",lip,Color("#262626"),BELL,.12)
 	_add(out,"BellInputRace",ring,LAND,BELL,.81)
 	land.append(_ring(Vector3(301,22,56),AX,11,5,9))
@@ -374,6 +401,9 @@ static func _bell(out:Dictionary) -> void:
 		var eye:=Vector3(244,EARS[i].x,EARS[i].y)
 		ports.append([eye,AX,6.15,-28,0])
 		ports.append([eye,AX,12.2,-.02,20])
+	for j in 2:
+		ports.append([retainer_tip(j),AX,3.2,4.9,16.1])
+		ports.append([retainer_tip(j),AX,8.38,-.2,4.99])
 	for eye in Starter.MOUNTS:
 		ports.append([Vector3(0,eye.y,-eye.x),AX,5.1,214,249])
 	var shell := F.port_shell(K.merge(land),ports)
@@ -407,13 +437,18 @@ static func _tail(p:Vector2,x:float) -> Vector2:
 	# full clearance over the top fork rail until the end of the rail.
 	var pull:=smoothstep(510,546,x)
 	var top:=smoothstep(0.0,98.0,p.x)
-	return p-Vector2(11+24*top,13)*(p-HUB).normalized()*pull
+	# The reverse wheel runs out to x534. Preserve the flank behind
+	# its tip circle rather than carrying the full draft through the teeth.
+	var shoulder:=smoothstep(120,140,p.y)*(1.0-smoothstep(5,50,p.x))
+	return p-Vector2(11+24*top,lerpf(13,2.7,shoulder))*(p-HUB).normalized()*pull
 
 
 # Twelve cover screws (PL 21-68, Fig 32). The three upper screw seats
 # follow the raised cast lip, with the outer two below its crown.
+# The rear lower pad lies over the change of slope at SECTION[5].
+# Keep the passage outside the oil wall and inside the axle envelope.
 const LUG_CENTRES := [Vector2(85,-64),Vector2(104,9),Vector2(104,77),
-	Vector2(81,132),Vector2(22,164),Vector2(-67,146),Vector2(-119,136),
+	Vector2(81,132),Vector2(22,164),Vector2(-83,159),Vector2(-119,136),
 	Vector2(-142,82),Vector2(-141,-33),Vector2(-107,-95),
 	Vector2(-20,-107),Vector2(31,-94)]
 const END_LUGS := [0,1,2,3,4,5,6,7,8,9,10,11]
@@ -566,6 +601,80 @@ static func _axle_return(body:Array) -> void:
 				DIFF+Vector3(x,s*(119 if x==324 else 77),5),13,6)
 
 
+# PL 21-68 Fig. 35 and 21-73 Fig. 50. A transverse screw through
+# the main case retains the fixed shaft below the end housing joint.
+# Axis derived from the idler. Hex and boss dimensions are fitted.
+static func idler_tip() -> Vector3:
+	return Vector3(G.IDLER_LOCK_X,G.IDLER.y,-113.02)
+
+
+static func _idler_seat(out:Dictionary,body:Array) -> Array:
+	var seat:=idler_tip()+Vector3.BACK*9
+	var axis:=Vector3.FORWARD
+	var screw:=Fastener.make(10,0,G.IDLER.z-seat.z+6,9,10)
+	_add(out,"IdlerBolt",[Fastener.place(screw,seat,axis)],STEEL,axis*.122)
+	var seat_x:=Vector3.RIGHT*G.IDLER_LOCK_X+G.IDLER
+	body.append(_ring(seat-axis*.02,-axis,11,5.35,seat_x.z-seat.z-10.02,24))
+	# The fifth-speed wheel sweeps within 12.9 mm of this axis.
+	body.append(_ring(seat_x-AX*9,AX,12.6,11.25,20.2,48))
+	return [[seat_x,AX,11.2,-12,12],[seat,axis,5.28,-67,.2]]
+
+
+# PL 21-68 Fig. 34, 21-70 Fig. 42 and 21-75/76 Figs. 57–59.
+# The two shift rail bushes are pressed into the opposite castings.
+# The open oil collector is retained by the end cover and enters a
+# pocket beside the rail. Its section and clocking are photo fits.
+const Tower = preload("res://scripts/parts/t850_shift.gd")
+const TROUGH_CENTER := Vector3(0,67,-27)
+
+
+static func _rail_seat(out:Dictionary,wall:Array,front:bool) -> Array:
+	var x:=Tower.SHORT_FRONT if front else Tower.SHORT_END
+	var dir:=-AX if front else AX
+	var p:=Tower.SHORT+x*AX
+	var fit:=Basis(Quaternion(Vector3.UP,dir))
+	wall.append(F.turn([[9.25,0],[12,0],[13,17],[13,28],[0,28],[0,17],[9.25,17],[9.25,0]],p,fit,32))
+	var sleeve:=F.turn([[7.2,-.72],[9.55,-.72],[9.7,-.26],[9.7,-.04],[9.05,-.04],
+		[9.05,14.5],[8.75,15],[7.22,15],[6.79,14.57],[6.79,-.25],[7.2,-.72]],p,fit,36)
+	_add(out,"RailBushFront" if front else "RailBushEnd",[sleeve],STEEL,CORE if front else END,.73)
+	# The trough locates beside the rail bearing. Leave a full socket
+	# in the end wall and a raised half pocket on the front side.
+	var socket:=TROUGH_CENTER+AX*(x if front else x+13)
+	var arc:=PackedVector2Array()
+	for i in 21:
+		arc.append(Vector2.from_angle(PI*.5+PI*i/20.0)*10.2)
+	for i in 21:
+		arc.append(Vector2.from_angle(PI*1.5-PI*i/20.0)*7.65)
+	wall.append(F.piece(K.extrude(arc,17),socket+dir*8.5,YZ))
+	wall.append(_ring(socket+dir*17,dir,10.2,7.65,7))
+	wall.append(F.plate(13,4,1,69,p+dir*21+Vector3(0,-3,-16)))
+	_rib(wall,p+dir*19+Vector3.UP*6,p+dir*23+Vector3.UP*26,7,7)
+	return [[p,dir,9.19,0,16.1],[socket,dir,7.56,-1,24.1]]
+
+
+static func _trough(out:Dictionary) -> void:
+	# EDV/DDR rear cover, 5069185AA. Tapered U profile with an open
+	# scoop, narrow collecting channel and the short locating spout.
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var prev:=PackedVector3Array()
+	for station in [[365,6.8],[377,6.8],[380,5.8],[506,5.8],[515,7.0],[536,7.0]]:
+		var row:=PackedVector3Array()
+		for i in 19:
+			var a:=PI*.5+PI*i/18.0
+			row.append(TROUGH_CENTER+AX*station[0]+Vector3(0,cos(a),sin(a))*station[1])
+		for i in 19:
+			var a:=PI*1.5-PI*i/18.0
+			row.append(TROUGH_CENTER+AX*station[0]+Vector3(0,cos(a),sin(a))*(station[1]-1.4))
+		if not prev.is_empty(): BlockHead._strip(st,prev,row)
+		if station[0] in [365,536]:
+			var inner:=row.slice(19)
+			inner.reverse()
+			BlockHead._strip(st,row.slice(0,19),inner,false)
+		prev=row
+	_add(out,"OilTrough",[F.piece(K._finish(st))],Color("#716961"),END,.18)
+
+
 static func _case(out:Dictionary) -> void:
 	var body := [_shell(316,361,7,false,true),_shell(361,399,7,true,true),
 		_shell(399,475,7,true),_shell(475,493,7)]
@@ -632,12 +741,15 @@ static func _case(out:Dictionary) -> void:
 	body.append(F.turn([[27.2,315],[35,315],[32,319],[30,326],
 		[30,337],[27.2,337],[27.2,315]],Vector3.ZERO,RotatingParts.y_to_x()))
 	# The final pinion sits between the bell and the front bearing.
-	body.append(_ring(Vector3(336,-44,74),AX,28.8,27.5,10))
+	body.append(_ring(Vector3(336,-44,74),AX,28.8,27.21,10,64))
 	body.append(_ring(Vector3(316,44,87),AX,11,6.95,32))
-	body.append(_ring(Vector3(350,67,17),AX,11,6.95,28))
+	var fork_cuts:=_rail_seat(out,body,true)
+	_trough(out)
 	# The lower web overlaps the cradle. Bore both halves of the casting.
 	var drain_cut := [Service.DRAIN,Vector3.DOWN,9.2,-34,3]
-	var pocket := _machine(body,[[Vector3(326,-50,-126),AX,23,-3,12],drain_cut]+tower_cuts+socket_cuts+diff_cuts())
+	var lock_bore:=_idler_seat(out,body)
+	for i in 2: lock_bore.append([retainer_tip(i),AX,3.2,14.5,16.1])
+	var pocket := _machine(body,fork_cuts+lock_bore+[[Vector3(326,-50,-126),AX,23,-3,12],drain_cut,MAGNET_POCKET]+tower_cuts+socket_cuts+diff_cuts())
 	_add(out,"Case",[F.piece(pocket)],AL,CORE)
 
 
@@ -702,10 +814,23 @@ static func _cast_flutes(housing:Array) -> void:
 const PLATE_HOLES := [Vector2(32,-22),Vector2(37,9),Vector2(16,37),Vector2(-4,67),Vector2(-25,106),
 			Vector2(-66,106),Vector2(-83,75),Vector2(-85,25),Vector2(-82,-45),Vector2(-46,-60),Vector2(-13,-44)]
 
+# Trace both edges on the shell's stations so the mating land has a
+# continuous end face even with the geartrain removed (PL Fig. 34).
+static func _lip_profile(dr:float) -> PackedVector2Array:
+	var points:=_outline(dr)
+	var result:=PackedVector2Array()
+	for i in points.size():
+		var n:=5 if i>=9 else 1
+		for step in n:
+			result.append(_curve(points,i,float(step)/n))
+	return result
+
+
 ## Factory Figs. 30 and 32. Eleven plate bolts and twelve housing bolts
 ## are independent sets, with the snap-ring seats exposed at the first split.
 static func _end(out:Dictionary) -> void:
-	var housing := [_shell(493,510,7),_shell(510,525,7),_shell(525,546,7),_shell(493,501,17)]
+	var land:=K.frame_plate(_lip_profile(17),_lip_profile(0),8)
+	var housing := [_shell(501,510,7),_shell(510,525,7),_shell(525,546,7),F.piece(land,AX*497,YZ)]
 	_cast_flutes(housing)
 	var plate := []
 	# Mopar 6100299. The final 17 is not a pitch specification.
@@ -749,7 +874,7 @@ static func _end(out:Dictionary) -> void:
 				plate.append(_ring(center+AX*7,AX,1.6,.9,1.2,14))
 		var bore:=30.5 if row[2]==42 else 27.5 if row[2]==45 else 16.5
 		housing.append(_ring(at-AX*3,-AX,35 if row[2]>35 else 21,bore,9))
-	var backing := [K.circle(7,Vector2(44,87)),K.circle(30.5),K.circle(27.5,Vector2(-44,74)),K.circle(16.5,Vector2(G.IDLER.y,G.IDLER.z))]
+	var backing := [K.circle(30.5,Vector2.ZERO,72),K.circle(27.5,Vector2(-44,74),72),K.circle(16.5,Vector2(G.IDLER.y,G.IDLER.z))]
 	for v in PLATE_HOLES:
 		holes.append(K.circle(3.5,v,12))
 		backing.append(K.circle(3.35,v,12))
@@ -760,7 +885,7 @@ static func _end(out:Dictionary) -> void:
 		plate_edge.append_array(K.circle(13,v,24))
 	plate_edge=Geometry2D.convex_hull(plate_edge)
 	plate_edge.resize(plate_edge.size()-1)
-	plate.append(F.piece(BlockHead._drilled(plate_edge,holes,3),AX*554.9,YZ))
+	plate.append(F.piece(BlockHead._drilled(plate_edge,holes,2.94),AX*554.9,YZ))
 	var tail:=PackedVector2Array()
 	for v in rim: tail.append(_tail(v,546))
 	housing.append(F.piece(BlockHead._drilled(tail,backing,7.4),AX*549.7,YZ))
@@ -782,28 +907,32 @@ static func _end(out:Dictionary) -> void:
 			var shaft:=Vector3(551,next.x,next.y)
 			var stop:=minf(head.distance_to(shaft)*.8,50)
 			_rib(housing,head,shaft+shaft.direction_to(head)*stop,4.,5.5)
-	# Three vertical isolator bracket lands beside the reverse switch.
-	# Coordinates shared with t850_mounts.gd. Keep a blind bottom in
-	# the webs and machine each spotface before adding the stiffeners.
-	var pad_holes := [Vector3(508,114,-37),Vector3(566,114,81),Vector3(559,114,43)]
-	for p in pad_holes:
-		var left:bool = p.x < 530
-		var h := 44 if left else 36
-		housing.append(_ring(p,Vector3.DOWN,13,6.3,2,24))
-		housing.append(F.turn([[6.3,2],[12,2],[13,h-5],[15,h],[0,h],[0,h-5],[6.3,h-5],[6.3,2]],p,
-			Basis(Vector3.RIGHT,PI),28))
-		for sign_z in [-1,1]:
-			var tip:Vector3 = p+Vector3(1 if left else -9,-9,sign_z*7)
-			var heel:Vector3 = p+Vector3(14 if left else -28,-32,sign_z*16)
-			_rib(housing,tip,heel,9,4)
-	var support := _fillet([Vector2(529,24),Vector2(561,28),Vector2(575,81),
-		Vector2(564,96),Vector2(539,101),Vector2(529,92)],6)
-	housing.append(F.piece(K.extrude(support,7),Vector3.UP*79,XZ))
-	for z in [39,79]:
-		housing.append(F.piece(K.extrude(PackedVector2Array([Vector2(550,39),Vector2(550,78),Vector2(570,78)]),6),
-			Vector3.BACK*z))
+	# PL 21-80 Fig. 76, owner photo 1000639458. Three horizontal
+	# blind bosses across the high arch of the end housing. Leave
+	# the back-up lamp switch and the cover screws accessible.
+	const Mount = preload("res://scripts/parts/t850_mounts.gd")
+	var pad_holes:=Mount.TRANS_SEATS
+	for p:Vector3 in pad_holes:
+		housing.append(F.turn([[5.35,0],[12.5,0],[13,-1.5],[13,-26],[0,-26],
+				[0,-22],[5.35,-22],[5.35,0]],p,RotatingParts.y_to_x(),32))
+		for side in [-1,1]:
+			_rib(housing,p+Vector3(-3,-8,side*6),p+Vector3(-16,-27,side*11),7.5,4)
+	for i in 2:
+		var span:Vector3=pad_holes[i+1]-pad_holes[i]
+		var normal:=AX.cross(span).normalized()
+		var mid:Vector3=pad_holes[i]+span*.5
+		for sign_y in [-1,1]:
+			var center:Vector3=mid-AX*9-normal*9*sign_y
+			housing.append(F.plate(15,5,1.6,span.length()-8,center,Basis(AX,-normal,span.normalized())))
 	var toolpaths:=[[Switch.SEAT,Vector3.DOWN,9.1,-1,15]]
 	Service.fill_seat(housing,toolpaths)
+	toolpaths.append_array(_rail_seat(out,housing,false))
+	# Figs. 34 and 76. The long rail ends inside the casting above
+	# the end plate. Stop the counterbore before the exterior skin.
+	housing.append(F.turn([[7.05,545.2],[9.5,545.2],[9.5,551],
+		[0,551],[0,550.1],[7.05,550.1],[7.05,545.2]],
+		Tower.RAIL,RotatingParts.y_to_x(),32))
+	toolpaths.append([Tower.RAIL,AX,6.92,533,550])
 	# The 28 tangent cutting planes must clear the 4 mm shanks but
 	# stay inside the twenty-sided boss bores, including at corners.
 	for i in END_LUGS:
@@ -816,8 +945,18 @@ static func _end(out:Dictionary) -> void:
 		var c:=Vector3(556.4,hole[0].x-3.5,hole[0].y)
 		toolpaths.append([c,AX,3.27,-16,0])
 	for p in pad_holes:
-		toolpaths.append([p,Vector3.DOWN,6.1,-1,29])
-	var cast:=_machine(housing,toolpaths)
+		toolpaths.append([p,AX,5.31,-22,.2])
+		toolpaths.append([p,AX,12.6,.01,18])
+	# PL Figs. 31, 61. The two outer snap rings sit over stepped
+	# shoulders under the end plate. Machine clearance up to the face.
+	var seats:=[]
+	for axis:Vector3 in [G.IN,G.OUT]:
+		var r:=30.0 if axis==G.IN else 27.0
+		var p:=axis+AX*(G.END_CLIP_X-.51)
+		toolpaths.append([p,AX,r+2.1,-.48,3.1])
+		seats.append(_ring(p,-AX,r+2.42,r+.16,.7,72))
+	seats.append(F.piece(_machine(housing,toolpaths)))
+	var cast:=K.merge(seats)
 	_add(out,"EndHousing",[F.piece(cast)],AL,END)
 	_add(out,"EndPlate",plate,Color("#434648"),PLATE,.64)
 	_add(out,"CoverBolts",end_bolts,STEEL,END+AX*.142)
@@ -830,6 +969,8 @@ static func _arch(profile:Array,rear:bool,start:=0.0,stop:=PI) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var old := PackedVector3Array()
+	var section:=PackedVector2Array()
+	var ends:=[PackedVector3Array(),PackedVector3Array()]
 	for v in profile:
 		var row := PackedVector3Array()
 		for i in 33:
@@ -837,19 +978,93 @@ static func _arch(profile:Array,rear:bool,start:=0.0,stop:=PI) -> Array:
 			row.append(DIFF+Vector3(v[0],cos(theta)*v[1],sin(theta)*v[1]*(1 if rear else -1)))
 		if not old.is_empty(): BlockHead._strip(st,old,row,false)
 		old=row
+		section.append(Vector2(v[0],v[1]))
+		ends[0].append(row[0])
+		ends[1].append(row[-1])
+	# Close the split lands and pinion window with the same thin section.
+	# The last station repeats the first. Keep the axle bore hollow.
+	section.resize(section.size()-1)
+	var triangles:=Geometry2D.triangulate_polygon(section)
+	st.set_smooth_group(-1)
+	for side in ends:
+		for index in triangles:
+			st.add_vertex(side[index]*K.MM)
+		triangles.reverse()
 	return F.piece(K._finish(st))
 
 
-const DIFF_SEATS := [Vector2(259,61),Vector2(294,78),Vector2(325,120),Vector2(378,67)]
+# PL 21-77/78 Figs. 65/69 and installed rear view. X, Y from axle,
+# and the spotface height above the joint. The catalog gives four
+# M10x65 screws and two other part numbers but no reliable hole key.
+# Model clearance and visible grip to suit each boss, without assigning
+# a thread, exact under-head length or common SKU to the eight sites.
+const DIFF_SEATS := {
+	-1:[Vector3(259,61,40),Vector3(294,78,31),Vector3(325,120,49),Vector3(378,67,39)],
+	1:[Vector3(259,61,40),Vector3(282,75,34),Vector3(325,120,49),Vector3(378,67,39)]}
+const DIFF_SHANK := 4.48
+const DIFF_HEAD := DIFF_SHANK*1.88
+
+
+static func diff_seat(v:Vector3,side:int) -> Vector3:
+	return DIFF+Vector3(v.x,side*v.y,v.z)
+
 
 static func diff_cuts() -> Array:
 	var cuts:=[]
-	for v in DIFF_SEATS:
-		for side in [-1,1]:
-			var at:=DIFF+Vector3(v.x,side*v.y,15)
-			cuts.append([at,Vector3.BACK,4.12,-31,.1])
-			cuts.append([at,Vector3.BACK,8.25,-.02,90])
+	for side in [-1,1]:
+		for v in DIFF_SEATS[side]:
+			var at:=diff_seat(v,side)
+			cuts.append([at,Vector3.BACK,5.22,-v.z-19,.1])
+			cuts.append([at,Vector3.BACK,9.32,-.02,90])
 	return cuts
+
+
+## PL 21-69/78 Figs. 38, 69, rear three-quarter case photo. The SRT
+## blocker straddles the lower lobe, with the short ear on the extension
+## side. The height of each stud landing is fitted to the local shell.
+const BLOCKER := [Vector3(278,-59,52),Vector3(341,-83,99)]
+const MAGNET := DIFF+Vector3(355,-81,-.15)
+const MAGNET_POCKET := [MAGNET,Vector3.BACK,11.98,-9.5,1]
+
+
+static func blocker_tip(at:Vector3) -> Vector3:
+	return DIFF+at+Vector3(5.25,0,13.6)
+
+
+static func _blocker(out:Dictionary,shell:Array) -> void:
+	var guard:=[]
+	var nuts:=[]
+	var z:=Vector3.BACK
+	for at:Vector3 in BLOCKER:
+		var p:=DIFF+at
+		var depth:=36.0 if at.x<300 else 44.0
+		shell.append(F.turn([[0,-depth],[11,-depth],[9.8,-2],[9,-.04],
+			[3.9,-.04],[3.9,16],[3.3,16.6],[0,16.6]],p,Basis(Vector3.RIGHT,PI/2),28))
+		guard.append(_ring(p,z,10.3,4.25,5))
+		nuts.append(_ring(p+z*5.04,z,8.8,4.12,1.36))
+		nuts.append(F.turn([[4.79,6.4],[7.5,6.4],[7.5,12.99],[6.76,13.6],
+			[4.79,13.6],[4.79,6.4]],p,Basis(Vector3.RIGHT,PI/2),6))
+	# Pressed diagonal return and reinforcing ribs below the ring.
+	_web(guard,[[286.6,-94,259.5,-108,259.5],[291,-98,263,-114,263],
+		[307,-118,313,-135,313],[315,-121,323,-142,323],
+		[329,-113,323,-143,323],[332.4,-117,306.5,-134,306.5]],2.8)
+	_web(guard,[[312,-121,319,-142,319],[315,-101,321,-142,321],
+		[329,-101,321,-142,321],[332,-115,315,-139,315]],4.5)
+	for x in [314,328]:
+		_rib(guard,Vector3(x,-104,325),Vector3(x,-141,325),5,3.8)
+	_add(out,"ImpactBlocker",guard,STEEL,REAR*1.19)
+	_add(out,"ImpactNuts",nuts,LAND,REAR*1.36)
+
+
+static func _magnet(out:Dictionary) -> Array:
+	# PL 21-70/77 Figs. 40, 64. Collector retained in the stationary
+	# case with RTV. Keep the ring opening and the floor of its pocket.
+	var z:=Vector3.BACK
+	var ring:=F.turn([[5.35,0],[11.1,0],[11.6,.5],[11.6,5.9],
+		[11.1,6.4],[5.35,6.4],[5,6],[5,.4],[5.35,0]],MAGNET,Basis(Vector3.RIGHT,-PI/2),40)
+	_add(out,"ChipMagnet",[ring],Color("#42464b"),z*.115,.41)
+	return F.turn([[0,-9.8],[14,-9.8],[14,.12],[11.92,.12],[11.92,-6.47],[0,-6.47]],
+		MAGNET,Basis(Vector3.RIGHT,PI/2),40)
 
 
 static func _diff(out:Dictionary) -> void:
@@ -880,34 +1095,36 @@ static func _diff(out:Dictionary) -> void:
 		edge.reverse()
 		for v in edge: rail.append(Vector2(v.x,sign_y*(v.y+13)))
 		var holes := []
-		for v in DIFF_SEATS:
+		for v in DIFF_SEATS[sign_y]:
 			var c := Vector2(v.x,sign_y*v.y)
-			holes.append(K.circle(4.2,c,14))
-			var p := DIFF+Vector3(c.x,c.y,15)
-			shell.append(_ring(p,-Vector3.BACK,9.7,4.2,15,20))
-			nose.append(_ring(p-Vector3.BACK*15,-Vector3.BACK,9.4,4.2,19,20))
-			_bolt(bolts,p,Vector3.BACK,30)
+			holes.append(K.circle(5.25,c,20))
+			var p:=diff_seat(v,sign_y)
+			shell.append(_ring(p,-Vector3.BACK,10.45,5.23,v.z,24))
+			nose.append(_ring(p-Vector3.BACK*v.z,-Vector3.BACK,10.3,5.23,19,24))
+			_bolt(bolts,p,Vector3.BACK,v.z+16.5,DIFF_SHANK)
 		var face := BlockHead._drilled(rail,holes,8)
 		shell.append(F.piece(face,DIFF+Vector3.BACK*4))
 		nose.append(F.piece(face,DIFF-Vector3.BACK*4))
+	# Follow the cover meridian into the raised ring. Straight chords
+	# leave floating ribs over the narrow shoulders (1000639458).
 	for y in [-42,-20,0,20,42]:
-		var z := sqrt(115*115-y*y)
-		for side in [-1,1]:
-			_rib(shell,DIFF+Vector3(326+side*8,y,z),DIFF+Vector3(326+side*55,y,sqrt(60*60-y*y)),9)
-	# PL Fig 45, two nuts retain the SRT-4 impact blocker at the cover.
-	var guard := []
-	for s in [-1,1]:
-		var axis:=Basis(Vector3.RIGHT,-s*.68)
-		var p:=DIFF+Vector3(325,0,0)
-		var foot:=p+axis.z*131
-		guard.append(F.piece(BlockHead._drilled(K.rounded_rect(26,68,3),[K.circle(4)],5),foot,axis))
-		shell.append(_ring(p+axis.z*114,axis.z,8.5,3.9,14.5))
-		guard.append(_ring(p+axis.z*133.5,axis.z,7.2,3.8,7,6))
-		guard.append(_ring(p+axis.z*111,axis.z,3.7,0,30))
-	guard.append(F.plate(31,144,4,5,DIFF+Vector3(325,0,128)))
+		for span in [profile.slice(2,8),profile.slice(8,13)]:
+			var stations:=[]
+			for v in span:
+				var z:=DIFF.z+sqrt(v[1]*v[1]-y*y)
+				var depth:=clampf((v[1]-50)*.12,2.2,6.0)
+				stations.append([v[0],DIFF.y+y,z-3.0,DIFF.y+y,z+depth])
+			_web(shell,stations,3.5)
+	_blocker(out,shell)
+	# Split seat collars support the two bearing cups all the way to
+	# their inner edges (PL 21-69 Fig. 39). Keep the VSS toe clear.
+	for collar in [[[251.01,37.15],[251.01,52],[255,54.8],[269.9,46],[269.9,37.15],[251.01,37.15]],
+			[[375.06,37.15],[375.06,45],[390,51],[395.98,49],[395.98,37.15],[375.06,37.15]]]:
+		shell.append(_arch(collar,true))
+		nose.append(_arch(collar,false))
 	# Transmission extension and spring-backed radial oil seals.
-	extension.append(F.turn([[31,193],[39,193],[42,196],[42,204],[37,206],[37,237],[49,239],
-		[49,247],[38,247],[38,250],[27,250],[27,204],[31,204],[31,193]],DIFF,RotatingParts.y_to_x(),48))
+	extension.append(F.turn([[31.1,193],[39,193],[42,196],[42,204],[37,206],[37,237],[49,239],
+		[49,246.96],[37.85,246.96],[37.85,251],[27,251],[27,204],[31.1,204],[31.1,193]],DIFF,RotatingParts.y_to_x(),48))
 	# The split cup ends at X396. Beyond it the continuous seal boss
 	# wraps the shaft, with a cast root and a turned entry chamfer.
 	# Match the seal's 48 sides to avoid an inscribed bore clipping it.
@@ -927,20 +1144,23 @@ static func _diff(out:Dictionary) -> void:
 		shaft_cuts.append([at,AX,8.2,-47,.01])
 		var half_case:=shell if n.z>0 else nose
 		half_case.append(_ring(at+AX*9,AX,9,4.4,25,20))
-		extension.append(_ring(at,AX,10,4.4,9))
-		_rib(extension,DIFF+AX*211+n*37,at+n*3,8)
+		extension.append(_ring(at,AX,10,4.4,8.96))
+		# Draft the gusset below the spotface. A straight rib across
+		# the recess leaves detached slivers after machining.
+		var fin:=PackedVector2Array([Vector2(207,36.1),Vector2(238.5,36.1),Vector2(238.5,42.05),
+			Vector2(233,41.7),Vector2(214,38.5)])
+		extension.append(F.piece(K.extrude(fin,3.8),DIFF,Basis(AX,n,AX.cross(n))))
 		extension_bolts.append(Fastener.place(extension_screw,at,-AX))
 	_add(out,"DiffCover",[[F.port_shell(Vss.cover(_machine(shell,diff_cuts())),shaft_cuts)]],AL,REAR)
 	var drain_cuts := []
 	Service.drain_seat(nose,drain_cuts)
-	_add(out,"DiffCradle",[F.piece(_machine(nose,drain_cuts+shaft_cuts+diff_cuts()))],AL,CORE)
+	var cradle:=_machine(nose,[MAGNET_POCKET]+drain_cuts+shaft_cuts+diff_cuts())
+	_add(out,"DiffCradle",[F.piece(cradle),_magnet(out)],AL,CORE)
 	_add(out,"DiffBolts",bolts,STEEL,REAR*1.38)
-	_add(out,"ImpactBlocker",guard,STEEL,REAR*1.19)
 	_add(out,"Extension",[F.piece(_machine(extension,shaft_cuts))],AL,-AX*.205)
 	_add(out,"ExtensionBolts",extension_bolts,STEEL,-AX*.27)
 	_add(out,"ExtensionSeal",[seals[0]],POLY,-AX*.31,.04)
 	_add(out,"CradleSeal",[seals[1]],POLY,AX*.075,.04)
-	_add(out,"ChipMagnet",[F.plate(26,11,2,14,DIFF+Vector3(357,-63,16))],STEEL,Vector3.DOWN*.124)
 
 
 

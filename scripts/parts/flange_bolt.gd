@@ -6,7 +6,7 @@ const K = preload("res://scripts/parts/mesh_kit.gd")
 
 # One right-hand thread swept about the local Y axis. The model's Factory
 # reflection reverses the winding in vehicle space. Fade into the lead-in.
-static func thread(radius: float, pitch: float, start: float, end: float, count: int) -> ArrayMesh:
+static func thread(radius: float, pitch: float, start: float, end: float, count: int, diameter_taper:=0.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows := ceili((end-start)/pitch*5)
@@ -18,7 +18,7 @@ static func thread(radius: float, pitch: float, start: float, end: float, count:
 		for i in count:
 			var f := float(i)/count
 			var phase := fposmod((y-start)/pitch-f,1)
-			var r := radius-pitch*.54*(1-fade*clampf(1.28-absf(phase-.5)*3,0,1))
+			var r := radius-(y-start)*diameter_taper*.5-pitch*.54*(1-fade*clampf(1.28-absf(phase-.5)*3,0,1))
 			ring.append(Vector3(cos(TAU*f)*r,y,sin(TAU*f)*r))
 		if row: BlockHead._strip(st,prev,ring)
 		prev=ring

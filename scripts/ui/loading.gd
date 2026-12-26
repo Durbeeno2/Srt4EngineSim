@@ -14,6 +14,7 @@ var app: Node
 var started: int
 
 func _ready() -> void:
+	InputProfile.open_window(get_window())
 	panel.layer = 30
 	add_child(panel)
 	var bg := ColorRect.new()
@@ -85,6 +86,26 @@ func _present() -> void:
 	set_process(false)
 	add_child(app)
 	panel.queue_free()
+	for flag in OS.get_cmdline_user_args():
+		if flag.begins_with("--srt-check"): _self_check(flag.get_slice("=",1) if "=" in flag else "")
+
+## `-- --srt-check` starts the engine, reports what is running and exits.
+## `--srt-check=screen.png` also saves the picture. Every package has to pass
+## before a release.
+func _self_check(picture: String) -> void:
+	await get_tree().create_timer(1.0).timeout
+	app.get_node("Ignition")._ignite()
+	await get_tree().create_timer(3.0).timeout
+	var parts: int = app.get_node("EngineModel").find_children("*","MeshInstance3D",true,false).size()
+	var rpm: float = app.get_node("EngineSim").state.rpm
+	var ok: bool = parts>1000 and rpm>600.0 and app.get_node("UI").visible
+	var display := "no display" if DisplayServer.get_name()=="headless" else RenderingServer.get_current_rendering_driver_name()+" "+RenderingServer.get_video_adapter_name()
+	print("SRT-4 %s / %s %s / %s / %d parts / %.0f rpm / %s" % [ProjectSettings.get_setting("application/config/version"),
+		OS.get_name(),Engine.get_architecture_name(),display,parts,rpm,"ready" if ok else "FAILED"])
+	if not picture.is_empty() and DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		ok = get_viewport().get_texture().get_image().save_png(picture)==OK and ok
+	get_tree().quit(0 if ok else 1)
 
 func _fail() -> void:
 	set_process(false)

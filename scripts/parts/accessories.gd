@@ -7,6 +7,17 @@
 ## mm, build frame (timing end at -X, intake/front at -Z, exhaust/rear at +Z; see EngineModel).
 class_name Accessories
 
+const Bolt = preload("res://scripts/parts/flange_bolt.gd")
+const STRUT_FEET := [Vector2(-183,199),Vector2(-159,79)]
+const PUMP_EARS := [Vector2(-29,-29),Vector2(-29,29),Vector2(30,29)]
+const SHIELD_X := [47,98]
+const SHIELD_AXIS := Vector3(0,.819152,.573576) # 55° sector of the stamped shield
+const GEN_LOWER := [Vector2(-194,87),Vector2(-136,87),Vector2(-194,25)]
+const AC_SEATS := [Vector3(-207,19,-126),Vector3(-176,44,-126)]
+const AC_X := [70.0,140.0]
+const TENSIONER_PIVOT := Vector3(-304,61,-168)
+const TENSIONER_GRIP := 44.0
+const TENSIONER_REACH := 20.0 # depth in the bracket is fitted
 const S = preload("res://scripts/engine_specs.gd")
 const Fuel = preload("res://scripts/parts/fuel_system.gd")
 
@@ -256,13 +267,17 @@ static func _pulley_web_point(p: Vector2) -> Vector3:
 	return Vector3(p.x, lerpf(13.0, 20.0, smoothstep(15.0, 54.0, p.length())), p.y)
 
 
+static func strut_seat(p:Vector2) -> Vector3:
+	return Vector3(p.x,p.y,-BlockHead._crankcase_half_span(p.y)-25)
+
+
+## PL 19-38 Figs.9–10, EDV 6101503 x2, 6101234 x3. Cup profiles fitted.
 ## SRT-4 FSM 2003, Steering / Pump / Installation, steps 3-5. Three long
 ## fasteners pass through the rear support and pump into the engine cover.
 ## The two block feet straddle the water inlet (owner's stripped-engine photo).
 static func _steering_support(ps: Vector3, body: Array, hardware: Array) -> ArrayMesh:
 	var plates := []
 	var along_x := RotatingParts.y_to_x()
-	var along_z := Basis(Vector3.RIGHT, -PI / 2)
 	var washer := MeshKit.lathe(RotatingParts._cyl_profile(10.5, 3), 28)
 	var hex_head := MeshKit.lathe(RotatingParts._cyl_profile(8, 7), 6, false)
 	var rear := ps + Vector3.RIGHT * 84
@@ -274,7 +289,7 @@ static func _steering_support(ps: Vector3, body: Array, hardware: Array) -> Arra
 	plates.append([MeshKit.frame_plate(outside, inside, 4), Transform3D(RotatingParts.yz_plane(), rear * MeshKit.MM)])
 	var sleeve := MeshKit.lathe(PackedVector2Array([Vector2(5,25), Vector2(10,25), Vector2(11,28),
 		Vector2(11,79), Vector2(10,82), Vector2(5,82), Vector2(5,25)]), 28)
-	for yz in [Vector2(-29,-29), Vector2(-29,29), Vector2(30,29)]:
+	for yz in PUMP_EARS:
 		var lug := ps + Vector3(0, yz.x, yz.y)
 		body.append([sleeve, Transform3D(along_x, lug * MeshKit.MM)])
 		plates.append([MeshKit.lathe(RotatingParts._cyl_profile(12, 16), 28),
@@ -284,7 +299,8 @@ static func _steering_support(ps: Vector3, body: Array, hardware: Array) -> Arra
 		hardware.append([washer, Transform3D(along_x, (lug + Vector3.RIGHT * 87.5) * MeshKit.MM)])
 		hardware.append([hex_head, Transform3D(along_x, (lug + Vector3.RIGHT * 92.5) * MeshKit.MM)])
 	# Threaded cover flange, outboard of the pump body and behind the pulley.
-	var flange := PackedVector2Array([Vector2(-82,-48), Vector2(-82,40), Vector2(-24,44),
+	# The edge beside the water pump terminates clear of the timing case.
+	var flange := PackedVector2Array([Vector2(-61,-48), Vector2(-61,40), Vector2(-24,44),
 		Vector2(43,-18), Vector2(41,-34), Vector2(30,-42), Vector2(-25,-42)])
 	var relief := PackedVector2Array([Vector2(-22,-12), Vector2(-22,16), Vector2(-10,24),
 		Vector2(24,-9), Vector2(20,-16), Vector2(10,-23), Vector2(-11,-23)])
@@ -298,7 +314,9 @@ static func _steering_support(ps: Vector3, body: Array, hardware: Array) -> Arra
 		Vector2(-196,166), Vector2(-186,166), Vector2(-181,161), Vector2(-172,126),
 		Vector2(-169,114), Vector2(-171,104), Vector2(-179,98), Vector2(-185,96), Vector2(-202,96)])
 	var face_z := rear.z + 49
-	plates.append([MeshKit.frame_plate(rim, window, 5), Transform3D(Basis(), Vector3(0,0,face_z) * MeshKit.MM)])
+	var bores:=[window]
+	for foot in STRUT_FEET: bores.append(MeshKit.circle(11.1,foot,32))
+	plates.append([BlockHead._drilled(rim, bores, 5), Transform3D(Basis(), Vector3(0,0,face_z) * MeshKit.MM)])
 	# Fade the pressing's two stiffening beads into the sheet at the fold.
 	for rib in [PackedVector3Array([Vector3(-219,187,face_z), Vector3(-210,187,face_z),
 			Vector3(-200,188,face_z), Vector3(-181,194,face_z)]),
@@ -306,14 +324,17 @@ static func _steering_support(ps: Vector3, body: Array, hardware: Array) -> Arra
 			Vector3(-188,84,face_z), Vector3(-160,80,face_z)])]:
 		plates.append([MeshKit.sweep(rib, PackedFloat32Array([2,5,6,6]), PackedFloat32Array([1,4,5,5]),
 			2.4, 16, true, null, Vector3.FORWARD), Transform3D.IDENTITY])
-	for p in [Vector2(-183,199), Vector2(-159,79)]:
-		var foot := Vector3(p.x, p.y, face_z)
-		var reach := -BlockHead._crankcase_half_span(p.y) - 20 - face_z
-		var spacer := PackedVector2Array([Vector2(5,-4), Vector2(12,-4), Vector2(14,1),
-			Vector2(11,10), Vector2(10,reach), Vector2(5,reach), Vector2(5,-4)])
-		plates.append([MeshKit.lathe(spacer, 28), Transform3D(Basis(Vector3.RIGHT, PI/2), foot * MeshKit.MM)])
-		hardware.append([washer, Transform3D(along_z, (foot + Vector3.FORWARD * 5.5) * MeshKit.MM)])
-		hardware.append([hex_head, Transform3D(along_z, (foot + Vector3.FORWARD * 10.5) * MeshKit.MM)])
+	# The short M10s must reach the block. Recess their seats into the
+	# stamped return, with clearance for both the shank and washer.
+	var screw:=Bolt.make(10,1.5,25,8.5,10.3,true)
+	for p in STRUT_FEET:
+		var seat:=strut_seat(p)
+		var depth:=seat.z-face_z
+		var cup:=PackedVector2Array([Vector2(5.45,0),Vector2(11.1,0),
+			Vector2(11.1,-depth-2.5),Vector2(13.2,-depth-2.5),Vector2(13.2,-depth+1),
+			Vector2(12.2,-depth+5),Vector2(12.2,5),Vector2(5.45,5),Vector2(5.45,0)])
+		plates.append([MeshKit.lathe(cup,32),Transform3D(Basis(Vector3.RIGHT,PI/2),seat*MeshKit.MM)])
+		hardware.append(Bolt.place(screw,seat,Vector3.FORWARD))
 	return MeshKit.merge(plates)
 
 
@@ -386,7 +407,6 @@ static func _generator_mount(gen: Vector3, alu: Array, steel: Array) -> ArrayMes
 	var yz := RotatingParts.yz_plane()
 	var pivot := gen + Vector3(70,-77,-30)
 	var bolt := MeshKit.lathe(RotatingParts._cyl_profile(8.9,7),6,false)
-	var washer := MeshKit.lathe(RotatingParts._cyl_profile(10.5,2),24)
 	var sleeve := PackedVector2Array([Vector2(5.4,-28),Vector2(12,-28),Vector2(13,-26),
 		Vector2(13,-21),Vector2(11,-19),Vector2(11,19),Vector2(13,21),
 		Vector2(13,26),Vector2(12,28),Vector2(5.4,28),Vector2(5.4,-28)])
@@ -396,9 +416,13 @@ static func _generator_mount(gen: Vector3, alu: Array, steel: Array) -> ArrayMes
 	var lug := BlockHead._drilled(ear,[MeshKit.circle(5.4)],12)
 	for side in [-1,1]:
 		alu.append([lug,Transform3D(yz,(pivot+Vector3.RIGHT*side*34)*MeshKit.MM)])
-		steel.append([washer,Transform3D(axis,(pivot+Vector3.RIGHT*side*41)*MeshKit.MM)])
-		steel.append([bolt,Transform3D(axis,(pivot+Vector3.RIGHT*side*45.5)*MeshKit.MM)])
-	steel.append([MeshKit.lathe(RotatingParts._cyl_profile(5,100),24),Transform3D(axis,(pivot+Vector3.RIGHT*2)*MeshKit.MM)])
+	# EDV alternator plate 8-205 items 7 and 11. One through bolt and
+	# a separate locking nut, with the thread projecting past the nut.
+	steel.append(Bolt.place(Bolt.make(10,1.5,105,9,10.5,true),pivot-Vector3.RIGHT*40,Vector3.LEFT))
+	var lock:=MeshKit.lathe(PackedVector2Array([Vector2(5.9,0),Vector2(9.5,0),
+		Vector2(9.5,8),Vector2(8.6,9),Vector2(5.9,9),Vector2(5.9,0)]),6,false)
+	steel.append([Valvetrain._annulus(5.1,10.5,2),Transform3D(axis,(pivot+Vector3.RIGHT*41)*MeshKit.MM)])
+	steel.append([lock,Transform3D(axis,(pivot+Vector3.RIGHT*42)*MeshKit.MM)])
 	# Offset web between the pivot tube and the three block pads. Raised
 	# edge flanges leave the underside of the bridge recessed.
 	var web := PackedVector2Array([Vector2(-241,147),Vector2(-238,144),Vector2(-207,120),
@@ -412,16 +436,18 @@ static func _generator_mount(gen: Vector3, alu: Array, steel: Array) -> ArrayMes
 		Vector2(-123,80),Vector2(-131,71),Vector2(-150,69),Vector2(-163,66),Vector2(-177,55),
 		Vector2(-181,19),Vector2(-188,12),Vector2(-199,12),Vector2(-205,17)])
 	var holes := []
-	for pos in [Vector2(-194,87),Vector2(-136,87),Vector2(-194,25)]:
+	for pos in GEN_LOWER:
 		holes.append(MeshKit.circle(5.5,pos))
 		var foot := Vector3(pos.x,pos.y,0)
 		var z := BlockHead._crankcase_half_span(pos.y)+(10 if pos.y == 25 else 16)
 		var pad := PackedVector2Array([Vector2(5.5,z),Vector2(12,z),Vector2(13,119),
 			Vector2(12,121),Vector2(5.5,121),Vector2(5.5,z)])
 		cast.append([MeshKit.lathe(pad,28),Transform3D(rear,foot*MeshKit.MM)])
-		steel.append([washer,Transform3D(rear,(foot+Vector3.BACK*122)*MeshKit.MM)])
-		steel.append([bolt,Transform3D(rear,(foot+Vector3.BACK*126.5)*MeshKit.MM)])
-		steel.append([MeshKit.lathe(RotatingParts._cyl_profile(5,36),18),Transform3D(rear,(foot+Vector3.BACK*105)*MeshKit.MM)])
+		if pos.y==87:
+			steel.append(Bolt.place(Bolt.make(10,1.5,45,9,10.5,true),foot+Vector3.BACK*121,Vector3.BACK))
+		else:
+			# Third pad by the shield support, length unconfirmed.
+			steel.append(Bolt.place(Bolt.make(10,0,36,9,10.5,true),foot+Vector3.BACK*121,Vector3.BACK))
 	cast.append([BlockHead._drilled(flange,holes,8),Transform3D(Basis(),Vector3.BACK*0.117)])
 	# Upper T-bolt guide and its bent return. Slot runs along the
 	# adjustment screw and remains open on either side of the cross-pin.
@@ -440,15 +466,12 @@ static func _generator_mount(gen: Vector3, alu: Array, steel: Array) -> ArrayMes
 	for p in BlockHead.GENERATOR_UPPER:
 		var foot := Vector3(p.x,p.y,109)
 		feet.append(MeshKit.circle(5.5,p-Vector2(back.x,back.y)))
-		steel.append([washer,Transform3D(rear,(foot+Vector3.BACK)*MeshKit.MM)])
-		steel.append([bolt,Transform3D(rear,(foot+Vector3.BACK*5.5)*MeshKit.MM)])
-		steel.append([MeshKit.lathe(RotatingParts._cyl_profile(4.5,16),20),Transform3D(rear,(foot-Vector3.BACK*6)*MeshKit.MM)])
+		steel.append(Bolt.place(Bolt.make(10,1.5,25,9,10.5,true),foot,Vector3.BACK))
 	cast.append([BlockHead._drilled(MeshKit.rounded_rect(77,32,8),feet,6),Transform3D(Basis(),back*MeshKit.MM)])
 	alu.append([lug,Transform3D(Basis(Vector3.RIGHT,PI)*yz,(upper+Vector3.LEFT*9)*MeshKit.MM)])
 	steel.append([MeshKit.lathe(RotatingParts._cyl_profile(5,43),24),Transform3D(axis,(upper+Vector3.LEFT*3)*MeshKit.MM)])
 	steel.append([bolt,Transform3D(axis,(upper+Vector3.LEFT*18.5)*MeshKit.MM)])
-	steel.append([MeshKit.lathe(RotatingParts._cyl_profile(4,67),20),Transform3D(rear,(upper+Vector3(10,0,3))*MeshKit.MM)])
-	steel.append([bolt,Transform3D(rear,(upper+Vector3(10,0,39))*MeshKit.MM)])
+	steel.append(Bolt.place(Bolt.make(8,1.25,95,7.5,9,true),upper+Vector3(10,0,35.5),Vector3.BACK))
 	return MeshKit.merge(cast)
 
 
@@ -681,81 +704,122 @@ static func bodies() -> Dictionary:
 	for k in range(17,26):
 		lower_shield.append(hs[k])
 	alu.append([MeshKit.extrude(lower_shield,50),Transform3D(RotatingParts.yz_plane(),Vector3(gen.x+53,0,0)*MeshKit.MM)])
-	# Shield fastening at the top of the case (8F Fig. 8).
-	var shield_seat := gen+Vector3(98,0,0)
-	alu.append([MeshKit.lathe(RotatingParts._cyl_profile(7,12),20),Transform3D(Basis(),(shield_seat+Vector3.UP*67)*MeshKit.MM)])
-	steel.append([MeshKit.lathe(RotatingParts._cyl_profile(6,4),6,false),Transform3D(Basis(),(shield_seat+Vector3.UP*75)*MeshKit.MM)])
+	# PL 8F-24 Fig.13 and 8F-27 step 22: two small screws along the
+	# shield's upper edge. Do not apply the lower support torque to these.
+	for x in SHIELD_X:
+		var anchor:=gen+Vector3(x,0,0)
+		var boss:=Valvetrain._annulus(3.1,7,12.5)
+		alu.append([boss,Transform3D(Basis(Quaternion(Vector3.UP,SHIELD_AXIS)),(anchor+SHIELD_AXIS*66.15)*MeshKit.MM)])
+		steel.append(Bolt.place(Bolt.make(5,0,11,4.6,6.25),anchor+SHIELD_AXIS*74,SHIELD_AXIS))
 	var ac := pulley_center("ac")
 	var generator := _batch(alu,dark,steel)
 	_compressor(ac,alu,steel,dark)
 	var feet := []
 	# Cast lugs on both compressor heads and webbed feet against the block.
-	for ex in [70.0,140.0]:
+	for ex in AC_X:
 		var center:Vector3 = ac+Vector3.RIGHT*ex
 		var web := PackedVector2Array([Vector2(-59,18),Vector2(-59,56),
 			Vector2(-65,63),Vector2(-111,48),Vector2(-111,12),Vector2(-94,10),
 			Vector2(-79,24),Vector2(-60,14)])
 		if ex>100:
-			# The inboard foot follows the drafted bedplate wall.
-			web[3].x = -89
-			web[4].x = -89
-			web[5].x = -88
+			# Leave room for the drafted girdle wall and lower bolt head.
+			web[3].x = -86
+			web[4].x = -77
+			web[5].x = -77
 		feet.append(MeshKit.plate(web,12,Transform3D(RotatingParts.yz_plane(),center)))
 		# A pair of lugs on each head. All four fasteners run from
 		# the radiator side toward the lower front support.
 		var section := PackedVector2Array([Vector2(-67,69),Vector2(-96,36),
 			Vector2(-84,-40),Vector2(-71,-70),Vector2(-59,-70),Vector2(-59,70)])
-		if ex>100: section[1].x = -84
+		if ex>100:
+			section[1].x = -76
+			section[2].x = -75
 		feet.append(MeshKit.plate(section,12,Transform3D(RotatingParts.yz_plane(),center)))
 		for side in [-1,1]:
 			var lug := center+Vector3(0,side*63,0)
-			alu.append(MeshKit.plate(MeshKit.rounded_rect(19,25,5),93,Transform3D(Basis(),lug+Vector3(0,-side*9,0))))
-			var boss := PackedVector2Array([Vector2(4.6,32),Vector2(12,32),
-				Vector2(12,59),Vector2(4.6,59),Vector2(4.6,32)])
-			var along_z := Basis(Vector3.RIGHT,PI/2)
-			alu.append([MeshKit.lathe(boss,24),Transform3D(along_z,lug*MeshKit.MM)])
-			feet.append([MeshKit.lathe(RotatingParts._cyl_profile(11,16),24),Transform3D(along_z,(lug+Vector3.BACK*67)*MeshKit.MM)])
-			steel.append([MeshKit.lathe(RotatingParts._cyl_profile(4,127),16),Transform3D(along_z,(lug+Vector3.BACK*9.5)*MeshKit.MM)])
-			alu.append([MeshKit.lathe(RotatingParts._cyl_profile(11,22),24),Transform3D(along_z,(lug+Vector3.FORWARD*42)*MeshKit.MM)])
-			steel.append([MeshKit.lathe(RotatingParts._cyl_profile(10,2),24),Transform3D(along_z,(lug+Vector3.FORWARD*54)*MeshKit.MM)])
-			steel.append([MeshKit.lathe(RotatingParts._cyl_profile(7.5,7),6,false),Transform3D(along_z,(lug+Vector3.FORWARD*58.5)*MeshKit.MM)])
+			# EDV/DDR compressor mounting plate item 4, PL 24-42 Fig.6.
+			# 82 mm grip plus washer and thread engagement in the foot.
+			var pad:=BlockHead._drilled(MeshKit.rounded_rect(20,27,6),
+				[MeshKit.circle(4.5,Vector2(0,side*5),24)],76)
+			alu.append([pad,Transform3D(Basis(),(lug+Vector3(0,-side*5,0))*MeshKit.MM)])
+			for sign_z in [-1,1]:
+				alu.append([Valvetrain._annulus(4.5,11,3),Transform3D(Basis(Vector3.RIGHT,PI/2),
+					(lug+Vector3.BACK*sign_z*39.5)*MeshKit.MM)])
+			feet.append([Valvetrain._annulus(4.1,11,34),Transform3D(Basis(Vector3.RIGHT,PI/2),(lug+Vector3.BACK*58)*MeshKit.MM)])
+			steel.append(Bolt.place(Bolt.make(8,1.25,100,7,9.5,true),lug+Vector3.FORWARD*41,Vector3.FORWARD))
 		if ex<100:
 			feet.append([MeshKit.box(Vector3(27,40,14),center+Vector3(0,30,103)),Transform3D.IDENTITY])
 		else:
-			var foot := PackedVector2Array([Vector2(-84,10),Vector2(-84,50)])
-			for y in [-16,-20,-24,-32,-40,-48,-54,-56]:
-				foot.append(Vector2(-204+BlockHead.bedplate_outer(center.x-13.5,y)+.25,y+66))
+			var foot := PackedVector2Array([Vector2(-74,10),Vector2(-74,50),
+				Vector2(-90,50),Vector2(-90,30),Vector2(-86,22),Vector2(-77,10)])
 			feet.append(MeshKit.plate(foot,27,Transform3D(RotatingParts.yz_plane(),center)))
+	# 5085227AB, EDV/DDR. Modern Performance 681/10621 shows two
+	# staggered front lands above the compressor and a lower mount eye.
+	# PL 9-143 Fig. 92 shows the complementary pair from the timing end.
+	var front_bolts:=[]
+	var top_web:=PackedVector2Array()
+	var front_holes:=[]
+	for seat in AC_SEATS:
+		var xy:=Vector2(seat.x,seat.y)
+		top_web.append_array(MeshKit.circle(13,xy,24))
+		front_holes.append(MeshKit.circle(5.4,xy,24))
+		# Seat on the raised face of the jacket, not its inner wall.
+		var depth:=absf(seat.z)-(115.0 if seat.x< -200 else 110.4)
+		feet.append([Valvetrain._annulus(5.4,11.5,depth),Transform3D(Basis(Vector3.RIGHT,PI/2),
+			(seat+Vector3.BACK*depth*.5)*MeshKit.MM)])
+		front_bolts.append(Bolt.place(Bolt.make(10,1.5,35,9,10.5,true),seat,Vector3.FORWARD))
+	for dx in AC_X: top_web.append_array(MeshKit.circle(8,Vector2(ac.x+dx,1),16))
+	top_web=Geometry2D.convex_hull(top_web)
+	top_web.resize(top_web.size()-1)
+	feet.append([BlockHead._drilled(top_web,front_holes,7),Transform3D(Basis(),Vector3.FORWARD*.119)])
+	# Rib running from the outer compressor foot down to the lower link.
+	var gusset:=PackedVector2Array([Vector2(-244,-115),Vector2(-252,-116),Vector2(-270,-146),
+		Vector2(-270,-154),Vector2(-262,-154),Vector2(-240,-133)])
+	feet.append([MeshKit.extrude(gusset,8),Transform3D(Basis(),Vector3.FORWARD*.122)])
+	var edge:=PackedVector2Array([Vector2(83.4,-158),Vector2(122,-154),Vector2(122,-139),Vector2(80,-151)])
+	feet.append(MeshKit.plate(edge,9,Transform3D(RotatingParts.yz_plane(),Vector3(-266,0,0))))
 	var compressor := _batch(alu,dark,steel)
 	var tn := pulley_center("acc_tensioner")
 	# Litens 4668509AE. The hub, stop and spring can stay put as the
 	# polymer roller turns. Pivot offset scaled from factory Fig. 1.
-	var can := tn+Vector3(0,42,-29)
+	var can := TENSIONER_PIVOT
 	var along := RotatingParts.y_to_x()
 	var drum := PackedVector2Array([Vector2(7,11),Vector2(18,11),Vector2(21,7),
 		Vector2(28,7),Vector2(29,8),Vector2(29,16),Vector2(26,18),Vector2(26,42),
 		Vector2(28,43),Vector2(28,48),Vector2(26,50),Vector2(7,50),Vector2(7,11)])
 	alu.append([MeshKit.lathe(drum,60),Transform3D(along,can*MeshKit.MM)])
-	Valvetrain.station(dark,can,26.4,18,25)
-	Valvetrain.station(steel,can,7,7,50)
-	Valvetrain.station(steel,can,11,6,10)
-	Valvetrain.station(steel,can,8,1,7,6)
+	dark.append([Valvetrain._annulus(7,26.4,7),Transform3D(along,(can+Vector3.RIGHT*21.5)*MeshKit.MM)])
+	steel.append([Valvetrain._annulus(5.45,7,TENSIONER_GRIP),
+		Transform3D(along,(can+Vector3.RIGHT*(6+TENSIONER_GRIP*.5))*MeshKit.MM)])
+	# EDV steering plate 19, items 6/7, 4668509AC and 6101763.
+	# PT 7-12 Fig. 9 shows the same tensioner on the torque strut
+	# bracket. The fixed center fastener runs through the pivot sleeve.
+	steel.append(Bolt.place(Bolt.make(10,1.5,TENSIONER_GRIP+TENSIONER_REACH,8.5,10.3,true),
+		can+Vector3.RIGHT*6,Vector3.LEFT))
 	var yz := RotatingParts.yz_plane()
 	var arm := Geometry2D.convex_hull(MeshKit.circle(14)+MeshKit.circle(21,Vector2(29,42)))
-	alu.append(MeshKit.plate(arm,8,Transform3D(yz,tn+Vector3.RIGHT*7)))
+	arm.resize(arm.size()-1)
+	# The pivot screw seats in the recess and runs through the inner
+	# sleeve. Keep its shoulder distinct from the roller spindle.
+	var holes:=[MeshKit.circle(10.7,Vector2(29,42),48),MeshKit.circle(11.9,Vector2.ZERO,48)]
+	alu.append([BlockHead._drilled(arm,holes,8),Transform3D(yz,(tn+Vector3.RIGHT*7)*MeshKit.MM)])
+	alu.append([Valvetrain._annulus(7,10.7,5),Transform3D(along,(can+Vector3.RIGHT*8.5)*MeshKit.MM)])
 	var rib := MeshKit.rounded_rect(7,48,3.4)
 	for side in [-1,1]:
 		var pos:Vector3 = tn + Vector3(13,21, -14.5) + Vector3(0,-6,-8)*side
 		alu.append(MeshKit.plate(rib,5,Transform3D(yz*Basis(Vector3.BACK,-0.605),pos)))
-	Valvetrain.station(steel,tn,11.8,-22,4)
+	Valvetrain.station(steel,tn,11.8,-22,11)
 	Valvetrain.station(steel,tn,9,-31,-23,6)
 	var dust := PackedVector2Array([Vector2(8,-25),Vector2(13,-25),Vector2(16,-26.5),
 		Vector2(20,-26.5),Vector2(21.5,-25.8),Vector2(22,-23.8),Vector2(21,-23.3),
 		Vector2(19,-23.8),Vector2(15,-23.8),Vector2(11.8,-21),Vector2(8,-21),Vector2(8,-25)])
 	steel.append([MeshKit.lathe(dust,64),Transform3D(along,tn*MeshKit.MM)])
-	var foot := Geometry2D.convex_hull(MeshKit.circle(24)+MeshKit.circle(12,Vector2(-60,-18)))
-	alu.append(MeshKit.plate(foot,12,Transform3D(yz,can+Vector3.RIGHT*55)))
-	Valvetrain.station(alu,can+Vector3(0,-18,60),12,55,91)
-	Valvetrain.station(steel,can+Vector3(0,-18,60),8,43,49,6)
+	# PL 9-143 Fig. 92 and MP 681/10621. Rib above the near
+	# compressor lug and one bored land, clear of the lower guard.
+	var pad:=can+Vector3.RIGHT*50
+	feet.append([Valvetrain._annulus(5.15,14,26),Transform3D(along,(pad+Vector3.RIGHT*13)*MeshKit.MM)])
+	var gusset_top:=PackedVector2Array([Vector2(7,-10),Vector2(-10,-4),
+		Vector2(-41,-55),Vector2(-41,-67),Vector2(-26,-67),Vector2(4,-24)])
+	feet.append(MeshKit.plate(gusset_top,12,Transform3D(yz,pad+Vector3.RIGHT*20)))
 	return {"Generator":generator,"AC":compressor,"locks":MeshKit.merge(locks),"copper":MeshKit.merge(copper),
-		"bracket": bracket, "feet": MeshKit.merge(feet), "alu": MeshKit.merge(alu), "dark": MeshKit.merge(dark), "steel": MeshKit.merge(steel)}
+		"bracket": bracket, "feet": MeshKit.merge(feet), "support":MeshKit.merge(front_bolts), "alu": MeshKit.merge(alu), "dark": MeshKit.merge(dark), "steel": MeshKit.merge(steel)}

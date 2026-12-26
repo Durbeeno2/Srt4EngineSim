@@ -6,7 +6,7 @@
 
 [**Download latest**](https://github.com/Durbeeno2/Srt4EngineSim/releases/latest) &nbsp; &middot; &nbsp; [Build from source](docs/BUILD.md) &nbsp; &middot; &nbsp; [Model notes](docs/MODEL.md) &nbsp; &middot; &nbsp; [GPL v3](LICENSE)
 
-![Running engine with turbo, dashboard, individual cylinder states and throttle controls](docs/images/dashboard.png)
+![Third gear at full boost with the specs, dashboard and driving controls](docs/images/dashboard.png)
 
 </div>
 
@@ -18,10 +18,16 @@ Rotate a running SRT-4 engine, peel away the castings and step the crank through
 | --- | --- |
 | **Windows x64** | Extract `SRT4-Windows-x64.zip` and open **SRT4 Simulator.exe**. Keep the folder intact. |
 | **Windows wallpaper** | Open **SRT4 Wallpaper.exe** beside the simulator. Use the tray icon to change views or exit. |
+| **macOS 11 or later** | Unzip `SRT4-macOS-universal.zip` and drag **SRT-4 Engine Simulator** to Applications. Runs on Apple silicon and Intel. See [first launch on a Mac](#first-launch-on-a-mac). |
+| **Linux x86-64** | Run `tar -xzf SRT4-Linux-x64.tar.gz`, then `./SRT4-Simulator.x86_64` in the new folder. Needs a Vulkan driver. |
 | **Android ARM64** | Install `SRT4-Android-arm64.apk` and turn the device sideways. An older debug build with a different signature cannot be updated in place. |
 | **Source** | Open `project.godot` in Godot 4.7.2 Standard. Press **F5** to run. |
 
 [Latest stable release](https://github.com/Durbeeno2/Srt4EngineSim/releases/latest) &middot; [Build history](https://github.com/Durbeeno2/Srt4EngineSim/actions/workflows/build.yml)
+
+### First launch on a Mac
+
+Apple has not notarized the app, so macOS says it cannot verify the developer. Close the message, open **System Settings → Privacy & Security**, scroll to **Security** and choose **Open Anyway**. You only need to do this once per version.
 
 ## Updating from v0.2 onward
 
@@ -29,17 +35,33 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 
 - **Windows** — Close the wallpaper first. Keep the entire extracted folder in a writable location. The helper stages the update, replaces the program files and restarts the simulator.
 - **Android** — Approve the Android installation prompt. If prompted, allow installation from this app. Android checks the signing identity.
+- **Mac and Linux** — The button opens the download page. Replace the app or folder with the new one.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
-## New in v0.75
+## New in v0.80
 
-Open **Inspect → Gears & LSD → Shift plate** and tap a bolt. Drag **Exploded view** to lift the seven bolts, then move it back to see where each one seats. Tap a supported fastener for its dimensions, part number and torque where verified. See the [T850 hardware](docs/T850.md) and [engine fastener references](docs/ENGINE_FASTENERS.md) for sources and limits.
+Start the engine and open **Engine Lab** beside **Specs**. Trace air, exhaust, coolant, oil and fuel through the running engine. Apply one of 60 faults and compare the live data with 43 trouble codes, or choose **Mystery case** and find the cause yourself. **Scope** records 86 channels and saves a CSV. **Power sweep** compares a fault with your saved baseline.
 
-Turn on **Tools → Tap for part names** to identify a spinning gear or pulley. The label stays steady while the shaft turns. The new **Run**, **Parts**, **Inspect** and **Tools** tabs also put the T850 teardown, revised castings and cooling system within reach.
+On a phone the clutch, brake and gas are pedals and the gears sit in a shift gate, so you can work two pedals at once. On a computer the panels keep their size and a larger window shows more of the engine. Press **F1** for the shortcuts.
 
-Android loads precomputed geometry for 31 assemblies. Use **Check for updates** on the ignition screen to upgrade from v0.70 in place.
+| Engine Lab | Phone layout |
+| --- | --- |
+| ![Air and exhaust flow at 3,500 rpm and full throttle](docs/images/lab-flow.png) | ![Third gear with the gas pedal down](docs/images/touch.png) |
+| **TD04LR center section** | **Fuse box** |
+| ![Compressor wheel, seals, bearings and shaft separated along the center line](docs/images/turbo-core.png) | ![Open tray with cartridge fuses, blade fuses and relays](docs/images/fuse-open.png) |
 
-[Release notes](docs/releases/v0.75.md) · [Download v0.75](https://github.com/Durbeeno2/Srt4EngineSim/releases/tag/v0.75)
+- Open **Inspect → Boost & vacuum → Cartridge** and drag **Exploded view** to withdraw the TD04LR center section along its shaft.
+- Choose **PDC open** or **PDC lid map** under **Electrical** and pick a fuse or relay to see its circuit.
+- Pick any of 364 bolt locations for size, part number and torque where verified. The bedplate, cam caps, manifold supports and engine mounts are new.
+- The thermostat, fans, cranking advance, oxygen sensor timing, catalyst test and code clearing now follow the factory manual.
+
+[Engine Lab guide](docs/POWERTRAIN_LAB.md) · [TD04LR and manifold supports](docs/MANIFOLD_SUPPORTS.md) · [Fuse box](docs/PDC_AUDIT.md) · [Release notes](docs/releases/v0.80.md) · [Download v0.80](https://github.com/Durbeeno2/Srt4EngineSim/releases/tag/v0.80)
+
+## Previous update v0.75
+
+- Open **Inspect → Gears & LSD → Shift plate** and tap a bolt. Drag **Exploded view** to lift the seven bolts and see where each one seats. See the [T850 hardware](docs/T850.md) and [engine fastener references](docs/ENGINE_FASTENERS.md) for sources and limits.
+- Turn on **Tools → Tap for part names** to identify a spinning gear or pulley. The label stays steady while the shaft turns.
+- Use the **Run**, **Parts**, **Inspect** and **Tools** tabs to reach the T850 teardown, revised castings and cooling system.
 
 ## Previous update v0.70
 
@@ -126,14 +148,19 @@ Move **Exploded view** to the end of its travel and orbit to the transmission si
 
 ## Controls
 
-| Action | Mouse | Touch |
+| Action | Mouse and keyboard | Touch |
 | --- | --- | --- |
 | Orbit | Left drag | One finger |
 | Pan | Right drag | Two fingers or enable one-finger pan |
 | Zoom | Wheel | Pinch |
-| Reset camera | Double-click | Double-tap |
+| Reset camera | Double-click or **0** | Double-tap |
+| Rev | Hold **Space**, or **Up** and **Down** | Gas pedal |
+| Clutch and brake | **C** and **B** | Pedals. A quick tap holds the clutch in. |
+| Shift | **1–5**, **N**, **R** | Shift gate |
+| Engine Lab | **L** | **Engine Lab** button |
+| Hide the controls, full screen | **H**, **F11** | |
 
-Use **Hold to rev** or set the throttle slider. **Road load** lets you compare boost behavior under load with free revving. The rendering controls adjust shadows and resolution on slower devices.
+Press **F1** or the **?** button on a computer for the full list. **Tools → Window** changes the text size. For a steady throttle on a phone, use the slider under **Tools**. The rendering controls adjust shadows and resolution on slower devices.
 
 ## Live wallpaper for Windows
 
@@ -147,7 +174,9 @@ Wallpaper mode is experimental. The preview and a temporary Windows desktop host
 
 Godot drives the 3D model, sound and instruments from one shared engine state. The geometry combines procedural parts with precomputed meshes for complex castings. [Model notes](docs/MODEL.md) describe the inputs, approximations and source layout.
 
-**Accuracy matters.** This is an independent educational reconstruction. Several dimensions are estimated from photographs. The torque curve, combustion effects and boost response are illustrative. Use measured data for engineering decisions.
+Boost comes from air and exhaust moving through the throttle, turbo and wastegate. Pressures, temperatures and oil and coolant flow are calculated as the engine runs. Dimensions, torque ratings, sensor ranges, trouble codes and controller settings were checked against the factory service and diagnostic manuals. The [Engine Lab guide](docs/POWERTRAIN_LAB.md) lists each source and what remains fitted.
+
+**Accuracy matters.** This is an independent educational reconstruction. Several dimensions are estimated from photographs. Turbo efficiency, heat transfer and combustion effects are estimates, and full-throttle torque is limited to the published curve. Use measured data for engineering decisions.
 
 ## Contributing
 

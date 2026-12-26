@@ -3,6 +3,10 @@ extends Button
 const API := "https://api.github.com/repos/Durbeeno2/Srt4EngineSim/releases/latest"
 const DOWNLOAD := "https://github.com/Durbeeno2/Srt4EngineSim/releases/latest"
 
+# The package for each system in a release.
+const PACKAGES := {"Windows":"SRT4-Windows-x64.zip","Android":"SRT4-Android-arm64.apk",
+	"macOS":"SRT4-macOS-universal.zip","Linux":"SRT4-Linux-x64.tar.gz"}
+
 static func newer(tag: String, installed: String) -> bool:
 	if not tag.begins_with("v"):
 		return false
@@ -28,14 +32,17 @@ var dialog := ConfirmationDialog.new()
 var busy := false
 var package_path := ""
 var android := OS.get_name() == "Android"
+# Mac and Linux packages have no installer helper. Open the download page.
+var by_hand := OS.get_name() in ["macOS","Linux"]
 
-static func select_asset(data, installed: String, mobile: bool) -> Dictionary:
+static func select_asset(data, installed: String, system: String) -> Dictionary:
 	if not data is Dictionary or data.get("draft",true) or data.get("prerelease",true):
 		return {}
 	var tag := str(data.get("tag_name",""))
 	if not newer(tag,installed) or not data.get("assets") is Array:
 		return {}
-	var name := "SRT4-Android-arm64.apk" if mobile else "SRT4-Windows-x64.zip"
+	var name: String = PACKAGES.get(system,"")
+	if name.is_empty(): return {}
 	var url := DOWNLOAD.trim_suffix("latest")+"download/"+tag+"/"+name
 	for item in data.assets:
 		if not item is Dictionary or item.get("name") != name or item.get("browser_download_url") != url:
@@ -46,20 +53,36 @@ static func select_asset(data, installed: String, mobile: bool) -> Dictionary:
 			return {"url":url, "tag":tag, "size":size, "hash":digest.substr(7).to_lower()}
 	return {}
 
+static func page_for(tag: String) -> String:
+	return DOWNLOAD.trim_suffix("latest")+"tag/"+tag
+
 func _ready() -> void:
 	text = "Check for updates"
-	add_theme_font_size_override("font_size",24)
-	add_theme_color_override("font_color",Color("#ffb16a"))
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	custom_minimum_size = Vector2(280,68)
 	grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
-	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,Control.PRESET_MODE_MINSIZE,88)
+	_place()
+	get_viewport().size_changed.connect(_place)
 	add_child(dialog)
+	InputProfile.dress_dialog(dialog,get_viewport())
 	dialog.title = "SRT-4 Engine Simulator"
 	dialog.confirmed.connect(_download)
 	pressed.connect(_check)
 	set_process(false)
+
+func _place() -> void:
+	var u := InputProfile.dp(get_viewport()) if InputProfile.touch() else 1.0
+	add_theme_font_size_override("font_size",roundi((15. if InputProfile.touch() else 17.)*u))
+	custom_minimum_size = Vector2(196,48)*u if InputProfile.touch() else Vector2(200,42)
+	InputProfile.dress_button(self,u)
+	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]: add_theme_color_override(state,Color("#ffb16a"))
+	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,Control.PRESET_MODE_MINSIZE,roundi((18. if InputProfile.touch() else 30.)*u))
+	var clear := InputProfile.safe_rect(get_viewport())
+	var edge := get_viewport_rect().size-clear.end
+	offset_left -= edge.x
+	offset_right -= edge.x
+	offset_top -= edge.y
+	offset_bottom -= edge.y
 
 func _request(limit: int, timeout_seconds: int) -> HTTPRequest:
 	var req := HTTPRequest.new()
@@ -104,21 +127,25 @@ func _complete(result: int, status: int, _headers: PackedStringArray, body: Pack
 	if not newer(str(data.tag_name), current):
 		_status("Up to date  v"+current)
 		return
-	asset = select_asset(data,current,android)
+	asset = select_asset(data,current,OS.get_name())
 	if asset.is_empty():
 		_status("Update unavailable")
 		return
 	_status("Update to "+asset.tag)
-	dialog.ok_button_text = "Download and install"
+	dialog.ok_button_text = "Open download page" if by_hand else "Download and install"
 	dialog.cancel_button_text = "Later"
 	var hint := "Close the wallpaper first. The simulator will restart after updating."
 	if android:
 		hint = "Approve installation in Android. Allow updates from this app if prompted."
+	if by_hand: hint = "Download it from GitHub, then replace this copy."
 	dialog.dialog_text = "Update v%s to %s?  (%.1f MB)\n\n%s" % [current,asset.tag,asset.size/1000000.0,hint]
 	dialog.popup_centered()
 
 func _download() -> void:
 	if asset.is_empty() or busy: return
+	if by_hand:
+		OS.shell_open(page_for(asset.tag))
+		return
 	package_path = "user://srt4-update." + ("apk" if android else "zip")
 	busy = true
 	http = _request(asset.size,300)

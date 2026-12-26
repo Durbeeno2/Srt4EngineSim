@@ -14,174 +14,369 @@ const TORQUE_TABLE := {
 	4400.0: 250.0, 5000.0: 240.0, 5300.0: 228.0, 6000.0: 190.0, 6240.0: 175.0,
 }
 
-const RPM_RISE_TAU := 0.26        # ~0.6 s at full throttle (3 tau, SPEC)
-const RPM_FALL_TAU := 0.4         # ~1.2 s falling
-const LIMITER_BOUNCE := 6100.0    # rev limiter bounce target (SPEC)
-const AMBIENT_C := 25.0
-## Free-revving engine on the stand (no vehicle load): full throttle aims a little past the limiter
-## so the rev limiter is what stops it, as on the real engine in neutral.
-const OVERREV_TARGET := 200.0
+const F = preload("res://scripts/sim/fluid_network.gd")
+const Liquid = preload("res://scripts/sim/liquid_circuits.gd")
+const PCM = preload("res://scripts/sim/engine_controller.gd")
+const Combustion = preload("res://scripts/sim/combustion.gd")
+const Diagnostics = preload("res://scripts/sim/diagnostics.gd")
+const Cases = preload("res://scripts/sim/fault_cases.gd")
+const MAX_STEP := 1./240.
+const RPM_KEYS := [1000.,1500.,2000.,2200.,3000.,4400.,5000.,5300.,6000.,6240.]
 
 var state: EngineState = EngineState.new()
 var turbo := Turbo.new()
-
-var throttle := 0.0               ## 0..1 pedal, copied into state each tick
-var slowmo := 1.0                 ## 1, 0.25, 0.1, 0.02 - scales crank advance only
+var liquid := Liquid.new()
+var pcm := PCM.new()
+var burn := Combustion.new()
+var obd := Diagnostics.new()
+var recorder:=preload("res://scripts/sim/run_recorder.gd").new()
+var dyno:=preload("res://scripts/sim/brake_dyno.gd").new()
+var time_rate:=1.0
+var faults:Dictionary={}
+var throttle := 0.0
+var slowmo := 1.0  ## Scales animation, not flow or OBD clocks.
 var paused := false
 var running := true
-var loaded := false
+var loaded := false  ## Main app uses T850. Off-tree fixtures use the speed-controlled stand.
 var trip_miles := 0.0
+var elapsed := 0.0
+var bench_rpm := 0.0
+var bench_mph := 0.0
+var reason := ""
+var cranking := false
+var _crank_secs := 0.0
+var _start_delay:=.32
+var _no_work := 0.0
+var _crank := 0.0
+
+
 func road_speed_mph() -> float:
 	return absf(state.drive.speed)*2.23694 if loaded else 0.0
 
 
-var _cut := false                 ## rev-limiter fuel cut (oscillates around REDLINE)
-var _crank := 0.0                 ## unwrapped crank angle; state.crank_deg is the wrapped view
+func air_speed_mph() -> float:
+	return bench_mph if bench_rpm>0. else road_speed_mph()
 
 
-func _process(delta: float) -> void:
-	if (running or loaded) and not paused:
-		tick(delta)
-		trip_miles += road_speed_mph() * delta / 3600.0
+func set_fault(id:String,enable:bool) -> bool:
+	return Cases.select(faults,id,enable)
 
 
-## +/- crank buttons: rotate the cycle while paused (or not).
-func step_crank(deg: float) -> void:
-	_crank += deg
+func repair_all() -> void:
+	faults.clear()
+
+
+func clear_codes() -> void:
+	obd.clear(liquid.coolant_c)
+	pcm.clear_trims()
+	state.mil=false
+
+
+func key_off() -> void:
+	if pcm.key: obd.finish_trip()
+	_stationary()
+	reason=""
+	pcm.key=false
+	pcm.asd=false
+	pcm.pump_relay=false
+	pcm.closed_loop=false
+	pcm.fuel_cut=true
+	pcm.mode="Key off"
+	pcm.stft=0.
+	pcm.pulse_ms=0.
+	pcm.duty=0.
+	running=false
+	cranking=false
+	state.rpm=0.
+	throttle=0.
+	state.running=false
+	state.torque_lbft=0.
+	state.power_hp=0.
+	_sync()
+
+
+func _stationary() -> void:
+	dyno.cancel(self)
+	bench_rpm=0.
+	bench_mph=0.
+	pcm.starter_active=false
+	pcm.crank_sync=false
+	pcm.cam_sync=false
+	pcm.combustion_enabled=false
+	pcm.fuel_cut=true
+	pcm.closed_loop=false
+	pcm.duty=0.
+	pcm.pulse_ms=0.
+	liquid.at_rest()
+	pcm.purge_duty=0.
+	pcm.purge_multiplier=1.
+	turbo.purge_cmd=0.
+	turbo.purge_air_gs=0.
+	turbo.purge_suction_gs=0.
+	turbo.purge_tee_gs=0.
+	turbo.ejector_gs=0.
+	turbo.blowby_gs=0.
+	turbo.cylinder_gs=0.
+	turbo.fuel_gs=0.
+	turbo.combustion_fraction=0.
+	burn.fuel_mg.fill(0.)
+	burn.fuel_gs.fill(0.)
+	burn.firing_cyl= -1
+	burn.fuel_mask=0
+	burn.spark_mask=0
+	burn.burn_mask=0
+	burn.work=0.
+	burn.burn_fraction=0.
+	burn.afr=0.
+
+
+func key_on() -> void:
+	if pcm.key: return
+	pcm.begin(liquid.coolant_c>65.,liquid.coolant_c)
+	pcm.mode="Key on"
+	pcm.closed_loop=false
+	obd.key_on(liquid.coolant_c)
+	_no_work=0.
+	reason=""
+	_sync()
+
+
+func request_start(starter:=false) -> bool:
+	if loaded and state.drive.gear!=0 and (state.drive.pedal<.95 or state.drive.clutch<.9):
+		state.drive.warn("Clutch in to start")
+		return false
+	key_on()
+	if pcm.battery_soc<=.02:
+		reason="Battery discharged"
+		return false
+	state.drive.stalled=false
+	_no_work=0.
+	_crank_secs=0.
+	reason=""
+	_start_delay=.32 if starter else .22
+	cranking=true
+	running=false
+	pcm.starter_active=true
+	state.rpm=235.
+	_sync()
+	return true
+
+
+## Rigs operate only at rest in neutral. The road-speed signal and air
+## stream in this mode are imposed dynamometer inputs, not axle motion.
+func set_bench(rpm:float,pedal:float,mph:=0.) -> bool:
+	if rpm>0. and loaded and (state.drive.gear!=0 or state.drive.target!=0 or absf(state.drive.speed)>.1):
+		reason="Stop and select neutral first"
+		return false
+	bench_rpm=clampf(rpm,750.,6200.) if rpm>0. else 0.
+	bench_mph=clampf(mph,0.,100.) if rpm>0. else 0.
+	throttle=clampf(pedal,0.,1.)
+	reason=""
+	return true
+
+
+## Start a controlled warm or cold soak without erasing learned trims,
+## stored DTCs or installed faults. Fuel level stays at its actual value.
+func soak(warm:bool) -> bool:
+	if loaded and (state.drive.gear!=0 or state.drive.target!=0 or absf(state.drive.speed)>.1):
+		reason="Stop and select neutral first"
+		return false
+	key_off()
+	liquid.reset(warm)
+	turbo.reset(liquid.ambient_c,F.ambient(liquid.altitude_m),warm)
+	key_on()
+	return request_start(true)
+
+
+func _process(delta:float) -> void:
+	if not paused:
+		var dt:=delta*time_rate
+		tick(dt)
+		trip_miles+=road_speed_mph()*dt/3600.
+
+
+func step_crank(deg:float) -> void:
+	_crank+=deg
 	if state.drive.clutch<.16:
 		state.drive.input_angle+=deg_to_rad(deg)
 		if state.drive.gear!=0:
 			state.drive.carrier_angle+=deg_to_rad(deg)/(state.drive.FINAL*state.drive.ratio(state.drive.gear))
-	state.crank_cycles = floori(_crank / 720.0)
-	state.crank_deg = fposmod(_crank, 720.0)
-	_fill_cycle()
-	state.throttle = throttle
-	state.throttle_plate_deg = throttle * 90.0
+	_sync()
 
 
-## One simulation step; dt in seconds, NOT scaled by slow-motion (spool math is real time).
-func tick(dt: float) -> void:
-	var s := state
-	if not running:
-		if loaded: s.drive.advance(dt,0,0,0,false,slowmo)
-		s.torque_lbft=0
-		s.power_hp=0
-		s.running = false
-		s.rpm = 0.0
-		s.throttle = throttle
-		s.throttle_plate_deg = throttle * 90.0
-		turbo.step(dt, 0.0, 0.0)
-		_fill_turbo()
+## Bound the gas and controller integration steps even on a slow phone.
+## No elapsed time is silently discarded during a coarse frame.
+func tick(dt:float) -> void:
+	if dt<=0. or not is_finite(dt): return
+	throttle=clampf(throttle,0.,1.)
+	turbo.ambient_c=liquid.ambient_c
+	turbo.baro=F.ambient(liquid.altitude_m)
+	var n:=ceili(dt/MAX_STEP)
+	var h:=dt/n
+	for i in n:
+		_advance(h)
+		if dyno.active: dyno.advance(h,self)
+		recorder.sample(h,self)
+	_sync()
+
+
+func _advance(h:float) -> void:
+	elapsed+=h
+	var d:=state.drive
+	if bench_rpm>0 and (d.gear!=0 or d.target!=0):
+		set_bench(0.,0.)
+	var free:=d.gear==0 or d.clutch>.80
+	var unloaded:=loaded and free and bench_rpm<=0.
+	if not running and not cranking: state.rpm=0.
+	var rpm:=state.rpm
+	turbo.road_mps=air_speed_mph()*.44704
+	pcm.command(h,rpm,throttle,running,free,unloaded,turbo,liquid,faults)
+	turbo.step(h,rpm,throttle,faults)
+	burn.step(h,rpm,pcm,turbo,liquid,faults)
+	liquid.heat(h,rpm,turbo.road_mps,burn.burn_fraction,pcm.fan_drive,faults,slowmo)
+	obd.sample(h,rpm,air_speed_mph(),running,pcm,turbo,liquid,burn)
+	_output(rpm)
+	if cranking:
+		_crank_secs+=h
+		_crank+=rpm*6.*h*slowmo
+		if _crank_secs>=_start_delay and burn.burn_mask and pcm.battery_v>9. and liquid.rail_kpa>145. and pcm.pump_feedback and liquid.tank_l>0.:
+			pcm.starter_active=false
+			state.rpm=pcm.idle_target
+			running=true
+			cranking=false
+		elif _crank_secs>=3.:
+			_stop("Cranks without starting")
 		return
-
-	# --- rpm: first-order response toward the free-rev target, with a hysteresis rev limiter
-	var rpm_target := EngineSpecs.IDLE_RPM + throttle * (EngineSpecs.REDLINE_RPM + OVERREV_TARGET - EngineSpecs.IDLE_RPM)
-	if s.rpm >= EngineSpecs.REDLINE_RPM:
-		_cut = true
-	elif s.rpm <= LIMITER_BOUNCE:
-		_cut = false
-	if _cut:
-		rpm_target = LIMITER_BOUNCE - 60.0
-	var tau := RPM_RISE_TAU if rpm_target > s.rpm else RPM_FALL_TAU
-	var alpha := clampf(dt / tau, 0.0, 1.0)
-	if loaded:
-		var map_ratio := clampf((turbo.boost_psi + 14.7) / (EngineSpecs.BOOST_TARGET_PSI_2004 + 14.7), 0.18, 1.0)
-		var drive := 0.0 if _cut else _torque_at(s.rpm) * 1.35582 * throttle * map_ratio
-		s.rpm = s.drive.advance(dt,s.rpm,throttle,drive,true,slowmo)
-		_crank += rad_to_deg(s.drive.crank_delta)
-		if s.drive.stalled:
-			running=false
-			throttle=0
+	if not running:
+		if loaded: d.advance(h,0,0,0,false,slowmo)
+		return
+	# A test stand can supply load, never combustion. A failed supply,
+	# missing reference signal or complete ignition failure still stops it.
+	if burn.work<=.02 and not (pcm.rev_cut or pcm.decel_cut or pcm.boost_cut):
+		_no_work+=h
+	else: _no_work=0.
+	if _no_work>.40 or liquid.metal_c>172. or liquid.coolant_c>132.:
+		_stop("No combustion" if _no_work>.40 else "Thermal test limit")
+		return
+	if loaded and bench_rpm<=0:
+		# T850 owns inertial speed, including clutch drag, stalls and
+		# tire forces. Its neutral governor models unmeasured idle torque.
+		var idle_correction:=0.
+		if free and throttle<.02:
+			var excess:=maxf(0.,turbo.vacuum_leak_gs+turbo.pcv_gs-3.47)
+			var target:=_idle_speed(excess)
+			var omega:=rpm*d.RAD
+			# Correct the target of the governor, not just its input torque.
+			# The stock controller closes its bypass at excess idle speed.
+			var base:=clampf((EngineSpecs.IDLE_RPM*d.RAD-omega)*3.8+14.6,0.,80.)
+			idle_correction=clampf((target*d.RAD-omega)*3.8+14.6,0.,80.)-base
+		var torque:=state.torque_lbft*1.35582+idle_correction
+		state.rpm=d.advance(h,rpm,throttle,torque,true,slowmo)
+		_crank+=rad_to_deg(d.crank_delta)
+		if d.stalled: _stop("Clutch stall")
 	else:
-		s.rpm += (rpm_target - s.rpm) * alpha
-		s.rpm = clampf(s.rpm, 0.0, EngineSpecs.REDLINE_RPM + 40.0)
-		_crank += s.rpm / 60.0 * 360.0 * dt * slowmo
-		s.drive.input_angle=deg_to_rad(_crank)
-	s.crank_cycles = floori(_crank / 720.0)
-	s.crank_deg = fposmod(_crank, 720.0)
-	s.throttle = throttle
-	s.throttle_plate_deg = throttle * 90.0
-
-	# --- turbo (real time) and output
-	turbo.step(dt, s.rpm, throttle)
-	_fill_cycle()
-	_fill_turbo()
-	_fill_output(dt)
+		# Speed-controlled brake stand, including the original bench tests.
+		var excess:=maxf(0.,turbo.vacuum_leak_gs+turbo.pcv_gs-3.47)
+		var target:=bench_rpm if bench_rpm>0. else lerpf(_idle_speed(excess),6200.,throttle)
+		var tau:=.13 if bench_rpm>0. else (.26 if target>rpm else .4)
+		state.rpm+=(target-rpm)*(1.-exp(-h/tau))
+		var delta:=state.rpm*6.*h*slowmo
+		_crank+=delta
+		d.input_w=state.rpm*d.RAD
+		d.input_angle+=deg_to_rad(delta)
 
 
-func _fill_cycle() -> void:
-	var s := state
-	s.running = running
-	s.fuel_cut = _cut
+func _idle_speed(excess:float) -> float:
+	# A commanded pintle position cannot restore speed if the passage
+	# is obstructed or jammed wide open. Use actual bypass area.
+	var error:=turbo.idle_actual_mm2-pcm.idle_area
+	var offset:=clampf(error*10.5,-265.,610.)
+	return pcm.idle_target+offset+excess*117.-burn.missed_fraction*105.
+
+
+func _stop(message:String) -> void:
+	_stationary()
+	reason=message
+	running=false
+	cranking=false
+	throttle=0.
+	state.rpm=0.
+	state.torque_lbft=0.
+	state.power_hp=0.
+	state.drive.stalled=true
+
+
+## The full-load table is an envelope. Cylinder charge relative to a
+## warmed loaded engine, not the throttle angle, sets available torque.
+func _output(rpm:float) -> void:
+	var ref_map:=F.SEA+EngineSpecs.BOOST_TARGET_PSI_2004*F.KPA_PSI*smoothstep(1200.,2400.,rpm)
+	# Reference density of the stand at nominal sea level with a hot
+	# stationary charge cooler, approximately 51 °C at full flow.
+	var charge:=turbo.manifold.kpa()*324.15/(turbo.manifold.c+273.15)
+	var fraction:=clampf((charge-38.)/(ref_map-38.),0.,1.)
+	# Closed-throttle work is absorbed by pumping losses and idle accessories.
+	var load:=fraction*smoothstep(0.,.11,throttle)
+	if faults.has("restriction"): load*=clampf(1.-turbo.exhaust.kpa()/1150.,.4,1.)
+	state.torque_lbft=_torque_at(rpm)*load*burn.work if running else 0.
+	state.power_hp=state.torque_lbft*rpm/5252.
+
+
+func _sync() -> void:
+	var s:=state
+	s.running=running
+	s.key_on=pcm.key
+	s.cranking=cranking
+	s.closed_loop=pcm.closed_loop
+	s.mil=pcm.key and obd.illuminated
+	s.fuel_cut=pcm.fuel_cut or not (running or cranking)
+	s.throttle=throttle
+	s.throttle_plate_deg=throttle*90.
+	s.turbo_rpm=turbo.turbo_rpm
+	s.boost_psi=turbo.boost_psi
+	s.wastegate_open=turbo.wastegate_open
+	s.bypass_open=turbo.bypass_open
+	s.intake_air_temp_c=turbo.intake_air_temp_c
+	s.intercooler_out_temp_c=turbo.intercooler_out_temp_c
+	s.exhaust_gas_temp_c=turbo.exhaust_gas_temp_c
+	s.mass_airflow_gs=turbo.cylinder_gs
+	s.manifold_kpa=turbo.manifold.kpa()
+	s.charge_kpa=turbo.charge.kpa()
+	s.baro_kpa=turbo.baro
+	s.throttle_gs=turbo.throttle_gs
+	s.pcv_flow=turbo.pcv_gs
+	s.coolant_c=liquid.coolant_c
+	s.coolant_lpm=liquid.coolant_lpm
+	s.oil_kpa=liquid.oil_kpa
+	s.oil_lpm=liquid.oil_pump_lpm-liquid.relief_lpm
+	s.fan_angle=liquid.fan_angle
+	s.fan_fraction=liquid.fan
+	s.fuel_fraction=liquid.tank_l/Liquid.FUEL_L
+	s.fuel_gs=liquid.fuel_gs
+	s.afr=burn.afr
+	s.ignition_advance_deg=pcm.advance_deg
+	s.burn_mask=burn.burn_mask if running or cranking else 0
+	s.spark_mask=burn.spark_mask if running or cranking else 0
+	s.fuel_mask=burn.fuel_mask if running or cranking else 0
+	s.crank_cycles=floori(_crank/720.)
+	s.crank_deg=fposmod(_crank,720.)
 	for c in 4:
-		var a := Kinematics.local_angle(s.crank_deg, c)
-		s.piston_mm[c] = Kinematics.piston_mm(a)
-		s.rod_angle_deg[c] = Kinematics.rod_angle_deg(a)
-		s.stroke_phase[c] = Kinematics.phase_name(a)
-		s.intake_lift_mm[c] = Kinematics.intake_lift_mm(a)
-		s.exhaust_lift_mm[c] = Kinematics.exhaust_lift_mm(a)
-		s.combustion[c] = Kinematics.combustion(a)
-		s.spark[c] = Kinematics.spark(a, s.ignition_advance_deg)
-	s.intake_cam_deg = fposmod(s.crank_deg * 0.5, 360.0)
-	s.exhaust_cam_deg = s.intake_cam_deg
+		var a:=Kinematics.local_angle(s.crank_deg,c)
+		s.piston_mm[c]=Kinematics.piston_mm(a)
+		s.rod_angle_deg[c]=Kinematics.rod_angle_deg(a)
+		s.stroke_phase[c]=Kinematics.phase_name(a)
+		s.intake_lift_mm[c]=Kinematics.intake_lift_mm(a)
+		s.exhaust_lift_mm[c]=Kinematics.exhaust_lift_mm(a)
+		s.combustion[c]=Kinematics.combustion(a) if s.burn_mask&(1<<c) else 0.
+		s.spark[c]=Kinematics.spark(a,s.ignition_advance_deg) if s.spark_mask&(1<<c) else 0.
+	s.intake_cam_deg=fposmod(s.crank_deg*.5,360.)
+	s.exhaust_cam_deg=s.intake_cam_deg
 
 
-func _fill_turbo() -> void:
-	var s := state
-	s.turbo_rpm = turbo.turbo_rpm
-	s.boost_psi = turbo.boost_psi
-	s.wastegate_open = turbo.wastegate_open
-	s.bypass_open = turbo.bypass_open
-	s.intake_air_temp_c = turbo.intake_air_temp_c
-	s.intercooler_out_temp_c = turbo.intercooler_out_temp_c
-	s.exhaust_gas_temp_c = turbo.exhaust_gas_temp_c
-	# rough mass airflow: VE-limited boost + vacuum flow, smoothed (SPEC keeps it simple)
-	var map := s.boost_psi
-	var maf_target := 1.2 + maxf(map, 0.0) * 0.35 + throttle * 8.0
-	s.mass_airflow_gs = lerpf(s.mass_airflow_gs, maf_target, 0.1)
-
-
-func _fill_output(dt: float) -> void:
-	var s := state
-	# torque: the table is the full-throttle/full-boost value; load scales it by throttle and
-	# manifold pressure, so full boost (15 psi gauge) gives exactly the table figure
-	var t_full := _torque_at(s.rpm)
-	var boost_n := clampf(s.boost_psi / EngineSpecs.BOOST_TARGET_PSI_2004, 0.0, 1.0)
-	var map_load := clampf((s.boost_psi + 14.7) / (EngineSpecs.BOOST_TARGET_PSI_2004 + 14.7), 0.0, 1.0)
-	var load := clampf(throttle * map_load, 0.0, 1.0)
-	var t_raw := t_full * load
-	if _cut:
-		t_raw = 0.0
-	# rpm and boost are already smoothed, so torque follows them directly (no extra lag)
-	s.torque_lbft = t_raw
-	s.power_hp = s.torque_lbft * s.rpm / 5252.0
-
-	# AFR: 14.7 cruise, rich under boost (11.0-11.5 at 15 psi)
-	var afr_target := lerpf(14.7, 11.25, boost_n)
-	s.afr = lerpf(s.afr, afr_target, 0.15)
-
-	# ignition advance: ~10 at idle, ~30 at light-load cruise, ~12 at full boost
-	var advance: float
-	if boost_n > 0.5:
-		advance = lerpf(24.0, 12.0, clampf((boost_n - 0.5) / 0.5, 0.0, 1.0))
-	else:
-		advance = lerpf(10.0, 30.0, clampf((s.rpm - EngineSpecs.IDLE_RPM) / 2500.0, 0.0, 1.0) * (1.0 - throttle))
-	if _cut:
-		advance = 8.0
-	s.ignition_advance_deg = lerpf(s.ignition_advance_deg, advance, 0.2)
-
-
-static func _torque_at(rpm: float) -> float:
-	var keys := TORQUE_TABLE.keys()
-	keys.sort()
-	var prev := float(keys[0])
-	var prev_t: float = TORQUE_TABLE[prev]
-	for k in keys:
-		var kf := float(k)
-		if rpm <= kf:
-			if kf == prev:
-				return prev_t
-			return lerpf(prev_t, TORQUE_TABLE[kf], (rpm - prev) / (kf - prev))
-		prev = kf
-		prev_t = TORQUE_TABLE[kf]
-	return prev_t   # above the table: hold the last point
+static func _torque_at(rpm:float) -> float:
+	var prev:float=RPM_KEYS[0]
+	for k:float in RPM_KEYS:
+		if rpm<=k:
+			if k==prev: return TORQUE_TABLE[prev]
+			return lerpf(TORQUE_TABLE[prev],TORQUE_TABLE[k],(rpm-prev)/(k-prev))
+		prev=k
+	return TORQUE_TABLE[prev]

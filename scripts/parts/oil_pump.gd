@@ -87,12 +87,12 @@ static func build() -> Dictionary:
 	# Peripheral rail, bosses and the discharge register are separate
 	# from the iron cover. The oil ports and fastener holes stay open.
 	var rail_y := BlockHead.BEDPLATE_BOTTOM
-	var perimeter := _hull(MOUNTS+[Vector2(-88,rail_y+8),Vector2(82,rail_y+8),
+	var perimeter := _hull(MOUNTS+BlockHead.REAR_SHARED+[Vector2(-76,62),Vector2(-46,58),Vector2(-88,rail_y+8),Vector2(82,rail_y+8),
 		Vector2(28,47),Vector2(63,-14),Vector2(-14,61)],8)
 	var rim: PackedVector2Array = Geometry2D.offset_polygon(plate,1.35,Geometry2D.JOIN_ROUND)[0]
 	for i in rim.size(): rim[i].y = maxf(rim[i].y,rail_y+.32)
 	var holes := [rim,MeshKit.circle(11.2,DISCHARGE,40)]
-	for pt in MOUNTS: holes.append(MeshKit.circle(3.55,pt,24))
+	for pt in MOUNTS+BlockHead.REAR_SHARED: holes.append(MeshKit.circle(4.45,pt,24))
 	casting.append(_sheet(perimeter,holes,-226,-215.02))
 	# Short webs tie the central pocket into the perimeter flange.
 	for path in [[Vector2(-37,37),Vector2(-50,43),Vector2(-64,44)],
@@ -103,15 +103,14 @@ static func build() -> Dictionary:
 		var points := PackedVector3Array()
 		for pt in path: points.append(_where(pt,-228))
 		casting.append([MeshKit.sweep(points,1.9,3.15,3.6,14,true,null,Vector3.RIGHT)])
-	for pt in MOUNTS:
-		casting.append(_turn([Vector2(3.6,0),Vector2(7.55,0),Vector2(7.95,1.5),
-			Vector2(7.95,4.5),Vector2(3.6,4.5),Vector2(3.6,0)],pt,-230,32))
-		bolts.append(_turn([Vector2(0,-230),Vector2(3,-230),Vector2(3,-207.5),
-			Vector2(2.55,-207),Vector2(0,-207)],pt,0,20))
-		bolts.append(_turn([Vector2(0,-231.35),Vector2(6.65,-231.35),
-			Vector2(6.65,-230),Vector2(0,-230)],pt,0,28))
-		bolts.append(_turn([Vector2(0,-235.5),Vector2(4.9,-235.5),Vector2(5.6,-234.85),
-			Vector2(5.6,-231.35),Vector2(0,-231.35)],pt,0,6))
+	# Three EDV 6100296 screws and two shared M8 cover bores. The
+	# service plate gives no length per hole. Keep a fitted 23 mm reach.
+	const Screw = preload("res://scripts/parts/flange_bolt.gd")
+	var bolt:=Screw.make(8,1.25,24.56,6.5,7.85,true)
+	for pt in MOUNTS+BlockHead.REAR_SHARED:
+		casting.append(_turn([Vector2(4.45,0),Vector2(7.55,0),Vector2(7.95,1.5),
+			Vector2(7.95,4.5),Vector2(4.45,4.5),Vector2(4.45,0)],pt,-230,32))
+		if pt in MOUNTS: bolts.append(Screw.place(bolt,_where(pt,-230),Vector3.LEFT))
 	# Follow the cast shoulder around the eccentric seat, breaking at
 	# the two vertical galleries. Taper the webs into the mounting ears.
 	var arch := PackedVector3Array()
@@ -195,7 +194,7 @@ static func pickup_seat() -> ArrayMesh:
 	var keep := Transform2D(0,Vector2(0,BlockHead.BEDPLATE_BOTTOM+10))*MeshKit.rounded_rect(48,20,1)
 	var heel := Geometry2D.intersect_polygons(BlockHead.pickup_relief(),keep)[0]
 	return MeshKit.merge([ [BlockHead._drilled(MeshKit.rounded_rect(19,38,7),
-		[MeshKit.circle(6.8,Vector2(0,8)),MeshKit.circle(3,Vector2(0,-10))],34),xf],
+		[MeshKit.circle(6.8,Vector2(0,8)),MeshKit.circle(3.05,Vector2(0,-10))],34),xf],
 		[MeshKit.extrude(heel,9),Transform3D(RotatingParts.yz_plane(),Vector3(-210.5,0,0)*MM)] ])
 
 
