@@ -108,6 +108,7 @@ func build() -> void:
 	button("More","+",RIGHT+252,300,72,60,_case.bind(1),30)
 	button("Begin","Start this case",RIGHT+344,300,356,60,_begin,24)
 	button("Reveal","Show the fault",RIGHT+344,372,356,60,_reveal,24)
+	_layout()
 	_change(METER)
 
 
@@ -1028,10 +1029,19 @@ func _wrap(text:String,x:float,y:float,w:float,px:int,color:Color) -> void:
 	paragraph(text,x,y,w,px,color)
 
 
+## Top of the guided card and the heights of its four steps, above the line at 518.
+## One to three rows of test buttons stand over it.
+static func guided_rows(tests:int) -> PackedFloat32Array:
+	var top:=88.+60.*ceilf(tests*.5)
+	var out:=PackedFloat32Array([top])
+	for i in 4: out.append(top+110.+i*minf(46.,(494.-top-110.)/3.))
+	return out
+
+
 func _draw_guided() -> void:
 	var t:=_current()
-	# One to three rows of test buttons stand above.
-	var top:=88.+60.*ceilf(Guide.of(t[1]).size()*.5)
+	var steps:=guided_rows(Guide.of(t[1]).size())
+	var top:=steps[0]
 	panel(RIGHT,top,716,728-top)
 	word(t[2],RIGHT+22,top+34,470,29,TEXT,true)
 	word(t[10],RIGHT+22,top+70,676,20,MUTED)
@@ -1039,9 +1049,8 @@ func _draw_guided() -> void:
 	for id:String in t[4]: need.append("Pull the "+Loom.RELAYS[id.trim_prefix("@")][0] if id.begins_with("@") else "Unplug "+str(SHORT.get(id,Loom.PLUGS[id][0])).to_lower())
 	var lines:=[["1",Guide.KEYS[t[3]]],["2",", ".join(need) if not need.is_empty() else "Leave everything plugged in"],
 		["3","Red lead:  "+_name(t[6])],["4","Black lead:  "+_name(t[7])]]
-	var pitch:=minf(46.,(528.-top)/5.-2.)
 	for i in 4:
-		var y:=top+112.+i*pitch
+		var y:=steps[i+1]
 		draw_circle(Vector2(RIGHT+36,y),14,PANEL2,true,-1,true)
 		word(lines[i][0],RIGHT+22,y,28,19,ORANGE,true,1)
 		word(lines[i][1],RIGHT+62,y,636,21,TEXT)

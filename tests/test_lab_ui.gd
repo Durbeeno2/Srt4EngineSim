@@ -44,6 +44,11 @@ func wiring(panel:EngineLab,sim:E,hud) -> void:
 	panel.select(6)
 	var ui=panel.pages[6]
 	var w=sim.wiring
+	# Opened for the first time: the connector on show has its cavities and the chosen one is among them.
+	check(ui._pads.size()==3 and ui._has(ui.spot),"cavities of the first connector")
+	for c in ui.Guide.circuits():
+		var steps:PackedFloat32Array=ui.guided_rows(ui.Guide.of(c).size())
+		check(steps[4]+22.<=518. and steps[2]-steps[1]>=32. and steps[1]-steps[0]>=100.,"steps of the %s tests clear the line below"%c)
 	for mode in 6:
 		ui.controls["Mode"+str(mode)].pressed.emit()
 		await process_frame
