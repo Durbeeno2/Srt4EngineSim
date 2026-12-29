@@ -41,50 +41,37 @@ static func turned_arc(section: PackedVector2Array, a: float, b: float, steps: i
 	return MeshKit._finish(st)
 
 
-## Forged crankshaft (factory part, fully counterweighted: eight counterweights). The forged
-## body (webs, counterweights, nose, flange) and the ground journals are separate meshes so the
-## journals can be shiny and the webs dark as-forged. Built along X, pins at +-CRANK_THROW in Y.
+## Stations along X measured on a factory crankshaft, in mm. Journals from
+## shoulder to shoulder, then the pins from cheek to cheek.
+const MAINS := [Vector2(-203.5,-178.25),Vector2(-110.05,-82.15),Vector2(-14.1,13.8),
+	Vector2(81.95,109.95),Vector2(178.1,210.9)]
+const PIN_HALF := 13.05
+const NOSE_END := -297.68
+const DRIVE_FLATS := Vector2(-232.4,-220.6)
+const SPROCKET_SEAT := Vector2(-272.5,-251.3)
+const RING_SEAT := 171.45
+const FLANGE_FACE := 224.86
+const FLANGE_R := 45.62
+
+
+## The forging with its eight counterweights, balance drillings and the
+## milled seat of the trigger ring. Everything turned or ground follows in
+## crank_journals().
 static func crankshaft() -> ArrayMesh:
-	var parts := []
-	var r := S.CRANK_THROW
-	var web_t := 17.0
-	var pin_len := 24.0
-	for i in 4:
-		var x := cyl_x(i)
-		var up := 1.0 if S.THROW_ANGLE_DEG[i] == 0.0 else -1.0
-		for side in [-1.0, 1.0]:
-			var wx: float = x + side * (pin_len * 0.5 + web_t * 0.5)
-			var poly := _web_polygon(r, up, i in [1,2])
-			# web body plus a narrower chamfer layer on each face (forging draft)
-			parts.append([MeshKit.extrude(poly, web_t - 4.0), Transform3D(yz_plane(), Vector3(wx, 0, 0) * MeshKit.MM)])
-			var inner := Geometry2D.offset_polygon(poly, -3.0)
-			if not inner.is_empty():
-				parts.append([MeshKit.extrude(inner[0], web_t), Transform3D(yz_plane(), Vector3(wx, 0, 0) * MeshKit.MM)])
-	# PL 9-151 Fig. 112, refs/10-crankshaft/03. Drive flats ahead of the
-	# first main, then the 32 mm front seal journal and sprocket nose.
-	var gear := preload("res://scripts/parts/gerotor.gd")
-	parts.append(MeshKit.plate(gear.drive(0),16.46,
-		Transform3D(yz_plane(),Vector3(-220.23,0,0))))
-	# Registered crank sections. PL 9-149 Fig. 106 shows the Woodruff
-	# seat immediately inboard of the step. The camera can only see
-	# the entry of the blind hole. Its drill point clears the 87.5 screw.
-	var nose := PackedVector2Array([Vector2(0,-228.46),Vector2(16,-228.46),
-		Vector2(16,-247.7),Vector2(14.98,-249)])
-	var tip := PackedVector2Array([Vector2(14.98,-272),Vector2(14.68,-272.6),
-		Vector2(14.68,-296.65),Vector2(13.65,-297.7),Vector2(7.1,-297.7),
-		Vector2(6.25,-296.85),Vector2(6.25,-231.2),Vector2(0,-229.2)])
-	for section in [nose,tip]:
-		parts.append([MeshKit.lathe(section,40),Transform3D(y_to_x(),Vector3.ZERO)])
-	parts.append([_key_seat(),Transform3D.IDENTITY])
-	# PL 9-133 Fig. 66. Eight tapped holes share the plate's asymmetric pattern.
-	parts.append(_drive_disc(46,16,14,FLYWHEEL_X-7,_drive_holes(5.12)))
-	return MeshKit.merge(parts)
+	return preload("res://assets/crank_forged.res") as ArrayMesh
+
+
+## A turned section about the crank axis: (radius, x), outward at the lower
+## end, along the outside, then back in.
+static func _turned(section: PackedVector2Array, sides := 128) -> ArrayMesh:
+	return MeshKit.merge([[MeshKit.lathe(section,sides),Transform3D(y_to_x(),Vector3.ZERO)]])
 
 
 ## PL 9-149, Figs. 105–106. The registered slot is on the No. 1 throw
 ## centerline. The 4.7 mm width, arc radius and head clearance are fitted.
 const KEY_X := -260.1
 const KEY_R := 9.15
+const SEAT_R := 14.95
 const KEY_CENTER := 20.95
 
 
@@ -93,7 +80,7 @@ static func _key_seat() -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ring:=PackedVector3Array()
 	for i in range(1,40):
-		ring.append(Vector3(0,cos(i*TAU/40.),sin(i*TAU/40.))*14.98)
+		ring.append(Vector3(0,cos(i*TAU/40.),sin(i*TAU/40.))*SEAT_R)
 	var floor:=PackedVector3Array()
 	for i in 25:
 		var dx:=lerpf(-8.,8.,i/24.)
@@ -103,10 +90,10 @@ static func _key_seat() -> ArrayMesh:
 	var last:=PackedVector3Array()
 	var last_cut:=PackedVector3Array()
 	var last_wall:=PackedVector3Array()
-	for p in [Vector3(-272,15,0)]+Array(floor)+[Vector3(-249,15,0)]:
+	for p in [Vector3(SPROCKET_SEAT.x,15,0)]+Array(floor)+[Vector3(SPROCKET_SEAT.y,15,0)]:
 		var at:=Transform3D(Basis.IDENTITY,Vector3.RIGHT*p.x)
 		var span:=at*ring
-		var cut:=PackedVector3Array([span[-1],at.origin+Vector3.UP*14.98,span[0]])
+		var cut:=PackedVector3Array([span[-1],at.origin+Vector3.UP*SEAT_R,span[0]])
 		var wall:=cut.duplicate()
 		for i in 3: cut[i].y=minf(cut[i].y,p.y)
 		if not last.is_empty():
@@ -166,16 +153,17 @@ static func drilling(axis: Vector3, radius: float, inner: float, outer: float, c
 	return MeshKit._finish(st)
 
 
-## The registered bare crank has cross-drillings on mains 1, 2, 4, 5
-## and one opening on each rod pin. Angles relative to No. 1 throw.
+## Cross-drillings on mains 1, 2, 4 and 5 and one opening on each pin.
+## Angles from the No. 1 throw, minus toward the front of the car.
 const MAIN_PORT_DEG := -55.0
-const PIN_PORT_DEG := [-52.0,124.0,124.0,-52.0]
+const MAIN_PORT_X := {0:-192.3,1:-98.3,3:96.6,4:191.4}
+const PIN_PORT_DEG := [-49.0,127.0,127.0,-51.0]
 const OIL_HOLE_R := 2.6
-const THRUST_FACE := 14.0
+const THRUST_FACE := 13.95
 const THRUST_WEB := 11.7
-const THRUST_LIP := 13.9
+const THRUST_LIP := 13.85
 const WEB_FEED_DEG := 32.0
-const MAIN_SADDLE_R := S.MAIN_JOURNAL_D*.5+1.55
+const MAIN_SADDLE_R := 31.86
 
 
 static func _drill_journal(mesh: ArrayMesh, angle: float, through: bool) -> ArrayMesh:
@@ -184,33 +172,57 @@ static func _drill_journal(mesh: ArrayMesh, angle: float, through: bool) -> Arra
 		[[Vector3.ZERO,axis,OIL_HOLE_R,-31 if through else 0,31]])
 
 
-## Registered crank sections put the two thrust faces 28 mm apart.
-## The rod wears on opposed flats 22.26 apart with the existing 22.02
-## wide side lands. Selected floats 0.20 and 0.24 mm, PL/SRT-4 9-105.
+## Mains, pins, lands, nose, flange and pilot. Selected floats 0.20 and
+## 0.24 mm, PL/SRT-4 9-105.
 static func crank_journals() -> ArrayMesh:
 	var parts := []
-	var pose := Transform3D(y_to_x(),Vector3.ZERO)
 	var r := S.MAIN_JOURNAL_D*.5
-	var end := MeshKit.merge([[MeshKit.lathe(_journal_profile(r,40),128),pose]])
-	var main := MeshKit.merge([[MeshKit.lathe(PackedVector2Array([Vector2(0,-20),
-		Vector2(36,-20),Vector2(36,-THRUST_FACE),Vector2(r,-THRUST_FACE),
-		Vector2(r,THRUST_FACE),Vector2(36,THRUST_FACE),Vector2(36,20),Vector2(0,20)]),128),pose]])
-	var outer := _drill_journal(end,MAIN_PORT_DEG,true)
-	var middle := _drill_journal(main,MAIN_PORT_DEG,true)
 	for k in 5:
-		var x := (k-2)*S.BORE_SPACING
-		var mesh := main if k==2 else (outer if k==0 or k==4 else middle)
-		parts.append([mesh,Transform3D(Basis(),Vector3.RIGHT*x*MeshKit.MM)])
+		var a: float = MAINS[k].x
+		var b: float = MAINS[k].y
+		var land := 43.0 if k==2 else 36.1
+		# Rolled reliefs at both ends. The lands stand just proud of the forging.
+		var section := PackedVector2Array([Vector2(18.4,a),Vector2(29.5,a),Vector2(r,a+.5)]) if k==0 else PackedVector2Array([
+			Vector2(land-1,a-.6),Vector2(land,a-.6),Vector2(land,a+.02),Vector2(r-.25,a+.02),Vector2(r-.25,a+.9),Vector2(r,a+1.3)])
+		if k<4: section.append_array(PackedVector2Array([Vector2(r,b-1.3),Vector2(r-.25,b-.9),Vector2(r-.25,b-.02),Vector2(land,b-.02),Vector2(land,b+.6),Vector2(land-1,b+.6)]))
+		else: section.append_array(PackedVector2Array([Vector2(r,b-1.3),Vector2(r-.25,b-.9),Vector2(r-.25,b+2)]))
+		var mesh := _turned(section)
+		if MAIN_PORT_X.has(k):
+			var axis := Vector3.UP.rotated(Vector3.RIGHT,deg_to_rad(MAIN_PORT_DEG))
+			mesh = preload("res://scripts/parts/fuel_system.gd").port_shell(mesh,[[Vector3.RIGHT*MAIN_PORT_X[k],axis,OIL_HOLE_R,-31,31]])
+		parts.append([mesh,Transform3D.IDENTITY])
 	r = S.ROD_JOURNAL_D*.5
-	var pin := MeshKit.merge([[MeshKit.lathe(PackedVector2Array([Vector2(0,-12),
-		Vector2(30,-12),Vector2(30,-11.13),Vector2(26.5,-11.13),Vector2(r,-9.5),
-		Vector2(r,9.5),Vector2(26.5,11.13),Vector2(30,11.13),Vector2(30,12),Vector2(0,12)]),128),pose]])
-	var pins := {}
+	var h := PIN_HALF
+	var pin := _turned(PackedVector2Array([Vector2(28.4,-h-.6),Vector2(29.4,-h-.6),Vector2(29.4,-h+.02),Vector2(r-.25,-h+.02),
+		Vector2(r-.25,-h+.9),Vector2(r,-h+1.3),Vector2(r,h-1.3),Vector2(r-.25,h-.9),Vector2(r-.25,h-.02),Vector2(29.4,h-.02),
+		Vector2(29.4,h+.6),Vector2(28.4,h+.6)]))
 	for i in 4:
 		var up := 1.0 if S.THROW_ANGLE_DEG[i] == 0.0 else -1.0
-		var angle: float = PIN_PORT_DEG[i]
-		if not pins.has(angle): pins[angle] = _drill_journal(pin,angle,false)
-		parts.append([pins[angle],Transform3D(Basis(),Vector3(cyl_x(i),up*S.CRANK_THROW,0)*MeshKit.MM)])
+		parts.append([_drill_journal(pin,PIN_PORT_DEG[i],false),Transform3D(Basis(),Vector3(cyl_x(i),up*S.CRANK_THROW,0)*MeshKit.MM)])
+	# PL 9-151 Fig. 112. Seal journal, flats that drive the oil pump and the
+	# seat of the balance chain sprocket.
+	parts.append([_turned(PackedVector2Array([Vector2(14.4,SPROCKET_SEAT.y),Vector2(SEAT_R,SPROCKET_SEAT.y),Vector2(14.6,-250.7),Vector2(14.6,-249.6),
+		Vector2(SEAT_R,-248.9),Vector2(15.95,-246),Vector2(15.95,-234.6),Vector2(15.65,-234.1),Vector2(15.65,-232.8),Vector2(16.35,-232.4),Vector2(14,-232.4)])),Transform3D.IDENTITY])
+	var gear := preload("res://scripts/parts/gerotor.gd")
+	parts.append([BlockHead._drilled(gear.drive(0),[MeshKit.circle(6.25,Vector2.ZERO,40)],DRIVE_FLATS.y-DRIVE_FLATS.x),
+		Transform3D(yz_plane(),Vector3((DRIVE_FLATS.x+DRIVE_FLATS.y)*.5,0,0)*MeshKit.MM)])
+	parts.append([_turned(PackedVector2Array([Vector2(12,DRIVE_FLATS.y),Vector2(17.95,DRIVE_FLATS.y),Vector2(18.3,-219.4),Vector2(18.5,-216.95),
+		Vector2(18.5,-203.5),Vector2(12,-203.5)])),Transform3D.IDENTITY])
+	parts.append([_key_seat(),Transform3D.IDENTITY])
+	# Nose with the bore for the damper bolt. PL 9-149 Fig. 106.
+	parts.append([_turned(PackedVector2Array([Vector2(0,-229.2),Vector2(6.25,-232.8),Vector2(6.25,-296.3),Vector2(7.35,NOSE_END),Vector2(14.05,NOSE_END),
+		Vector2(14.35,-297.45),Vector2(14.66,-296.7),Vector2(14.66,-275),Vector2(14.4,-274.4),Vector2(14.4,-273),Vector2(SEAT_R,SPROCKET_SEAT.x)]),64),Transform3D.IDENTITY])
+	# PL 9-133 Fig. 66. Flange, eight tapped holes, four blind ones, pilot.
+	var tapped := _drive_holes(5.0)
+	var all := _drive_holes(5.0)
+	for k in 4: all.append(MeshKit.circle(4.95,Vector2.from_angle(deg_to_rad(69.8-90*k))*31,24))
+	var step := 215.7
+	parts.append(_drive_disc(44.35,26.2,FLANGE_FACE-step,(FLANGE_FACE+step)*.5,all))
+	parts.append(_drive_disc(44.35,26.2,step-MAINS[4].y,(step+MAINS[4].y)*.5,tapped))
+	parts.append([_turned(PackedVector2Array([Vector2(29,MAINS[4].y),Vector2(42,MAINS[4].y),Vector2(FLANGE_R,212.2),Vector2(FLANGE_R,223.9),
+		Vector2(44.3,FLANGE_FACE),Vector2(43.5,FLANGE_FACE)])),Transform3D.IDENTITY])
+	parts.append([_turned(PackedVector2Array([Vector2(26.2,FLANGE_FACE),Vector2(26.2,223.88),Vector2(23.98,223.88),Vector2(23.98,229.6),Vector2(23.6,229.92),
+		Vector2(20.95,229.92),Vector2(16.75,223.9),Vector2(16.75,213.7),Vector2(0,204.7)]),96),Transform3D.IDENTITY])
 	return MeshKit.merge(parts)
 
 
@@ -221,8 +233,8 @@ static func crank_oil_holes() -> ArrayMesh:
 	var main_r := S.MAIN_JOURNAL_D*.5
 	var axis := Vector3.UP.rotated(Vector3.RIGHT,deg_to_rad(MAIN_PORT_DEG))
 	var main := drilling(axis,OIL_HOLE_R,-main_r,main_r)
-	for k in [-2,-1,1,2]:
-		parts.append([main,Transform3D(Basis(),Vector3.RIGHT*k*S.BORE_SPACING*MeshKit.MM)])
+	for k in MAIN_PORT_X:
+		parts.append([main,Transform3D(Basis(),Vector3.RIGHT*MAIN_PORT_X[k]*MeshKit.MM)])
 	for i in 4:
 		var up := 1.0 if S.THROW_ANGLE_DEG[i] == 0.0 else -1.0
 		axis = Vector3.UP.rotated(Vector3.RIGHT,deg_to_rad(PIN_PORT_DEG[i]))
@@ -231,38 +243,9 @@ static func crank_oil_holes() -> ArrayMesh:
 	return MeshKit.merge(parts)
 
 
-static func _journal_profile(radius: float, length: float) -> PackedVector2Array:
-	var h := length * 0.5
-	return PackedVector2Array([Vector2(0, -h), Vector2(radius + 2.5, -h), Vector2(radius + 0.5, -h + 1.5), Vector2(radius, -h + 2.5), Vector2(radius, h - 2.5), Vector2(radius + 0.5, h - 1.5), Vector2(radius + 2.5, h), Vector2(0, h)])
-
-
 static func _cyl_profile(radius: float, length: float) -> PackedVector2Array:
 	var h := length * 0.5
 	return PackedVector2Array([Vector2(0, -h), Vector2(radius - 1.0, -h), Vector2(radius, -h + 1.0), Vector2(radius, h - 1.0), Vector2(radius - 1.0, h), Vector2(0, h)])
-
-
-## Free sections of the registered crank (X about -165, -123, -69 and
-## -27 mm), refs/10-crankshaft. An 81 mm swing radius and a narrowed
-## waist behind the main distinguish the forged cheeks from a convex fan.
-## The faces are mirrored about the crankpin plane. Preserve the existing
-## axial journal clearances at the oil drive, shells and trigger wheel.
-static func _web_polygon(throw: float, up: float, inner: bool) -> PackedVector2Array:
-	var profile := PackedVector2Array()
-	var angle := deg_to_rad(70.0 if inner else 66.0)
-	for k in 41:
-		var a := lerpf(-angle,angle,k/40.0)
-		profile.append(Vector2(81*sin(a),-81*cos(a)))
-	var side := PackedVector2Array([Vector2(71,-26) if inner else Vector2(70,-30),
-		Vector2(47,-25) if inner else Vector2(43,-29),
-		Vector2(36,-21) if inner else Vector2(32,-22),Vector2(35.5,-10),
-		Vector2(40,0),Vector2(44,15),Vector2(44.6,25),Vector2(42,40),
-		Vector2(35,throw+4.5),Vector2(28,throw+14.5),Vector2(20,throw+21.5),
-		Vector2(13,throw+24.5),Vector2(0,throw+25.5)])
-	profile.append_array(side)
-	for i in range(side.size()-2,-1,-1):
-		profile.append(Vector2(-side[i].x,side[i].y))
-	for i in profile.size(): profile[i].y *= up
-	return profile
 
 
 ## Group 9, VIN S piston/rod description and refs/12-pistons/00,06.
@@ -283,7 +266,7 @@ static func cap_screws() -> ArrayMesh:
 			Vector2(6.8,0),Vector2(4,0),Vector2(4,31),Vector2(0,31)])
 		parts.append([MeshKit.lathe(seat,28),Transform3D(Basis(),c*MeshKit.MM)])
 		parts.append([_sleeve(S.ROD_HOUSING_D*0.5,29.45,0.42,96),
-			Transform3D(y_to_x(),Vector3.RIGHT*side*10.8*MeshKit.MM)])
+			Transform3D(y_to_x(),Vector3.RIGHT*side*12.71*MeshKit.MM)])
 	return MeshKit.merge(parts)
 
 
@@ -479,8 +462,10 @@ static func _bearing_half(section: PackedVector2Array, upper: bool, holes: Array
 static func rod_bearing() -> ArrayMesh:
 	var inner := S.ROD_BEARING_ID*.5
 	var outer := S.ROD_HOUSING_D*.5
-	var section := PackedVector2Array([Vector2(inner,-8.9),Vector2(inner+.1,-9),
-		Vector2(outer,-9),Vector2(outer,9),Vector2(inner+.1,9),Vector2(inner,8.9)])
+	# Width of the shells is an estimate, 4 mm less than the rod.
+	var half := 10.9
+	var section := PackedVector2Array([Vector2(inner,-half+.1),Vector2(inner+.1,-half),
+		Vector2(outer,-half),Vector2(outer,half),Vector2(inner+.1,half),Vector2(inner,half-.1)])
 	var upper := _bearing_half(section,true,[Vector2(30,.88)],inner,outer)
 	var lower := _bearing_half(section,false,[],inner,outer)
 	return MeshKit.merge([[upper,Transform3D.IDENTITY],[lower,Transform3D.IDENTITY]])
@@ -515,19 +500,22 @@ static func main_shells(upper: bool) -> ArrayMesh:
 	var thrust := _main_half(upper,THRUST_WEB,true)
 	for j in range(-2,3):
 		var mesh := thrust if j==0 else (middle if absi(j)==1 else end)
-		parts.append([mesh,Transform3D(Basis(),Vector3.RIGHT*j*S.BORE_SPACING*MeshKit.MM)])
+		# The thrust flanges stand between the measured shoulders of main 3.
+		var x: float = (MAINS[2].x+MAINS[2].y)*.5 if j==0 else j*S.BORE_SPACING
+		parts.append([mesh,Transform3D(Basis(),Vector3.RIGHT*x*MeshKit.MM)])
 	return MeshKit.merge(parts)
 
 
-## Model dimensions shared with the starter pinion. Factory pitch unverified.
-const RING_TEETH := 132
-const RING_TIP := 141.0
-const RING_ROOT := 136.5
-const FLYWHEEL_X := 2.0 * S.BORE_SPACING + 34.0
+## Driveplate ring gear, shared with the starter pinion. 139 teeth at 12
+## pitch, 298.4 mm over the tips.
+const RING_TEETH := 139
+const RING_TIP := 149.2
+const RING_ROOT := 144.5
+const FLYWHEEL_X := FLANGE_FACE
 
 
-# Registered transmission end of the crank scan. The two offset bores
-# fall at 140 and 185 degrees in build Y,Z. Radius fitted to 36.5 mm.
+# Transmission end of the measured crank. The two offset bores fall at 140
+# and 185 degrees in build Y,Z, on a 36.5 mm radius.
 const CRANK_BOLT_ANGLES := [0,45,90,140,185,225,270,315]
 const DRIVE_FACE := Basis(Vector3.UP,Vector3.BACK,Vector3.RIGHT)
 const DriveHardware = preload("res://scripts/parts/flange_bolt.gd")
@@ -591,7 +579,7 @@ static func flywheel(with_clutch := true) -> ArrayMesh:
 		else:
 			plate_holes.append(MeshKit.circle(5.85,p,22))
 		tapped.append(MeshKit.circle(5.14,p,24))
-	parts.append(_drive_disc(125.2,22,2.5,1.25,plate_holes))
+	parts.append(_drive_disc(134.8,22,2.5,1.25,plate_holes))
 	parts.append(_drive_disc(48,22,2,3.5,_drive_holes(5.35)))
 	parts.append(_drive_disc(125,54,12,8.5,tapped))
 	parts.append(_drive_disc(126,54,7.5,18.25,[]))
@@ -600,7 +588,7 @@ static func flywheel(with_clutch := true) -> ArrayMesh:
 		var offset:=Vector3(-.85,87*cos(a),87*sin(a))
 		var relief:=MeshKit.extrude(MeshKit.rounded_rect(17,46,8.4),1.7)
 		parts.append([relief,Transform3D(Basis(Vector3.RIGHT,a)*DRIVE_FACE,offset*MeshKit.MM)])
-	# ring gear: 132 teeth on a band round the rim
+	# Ring gear welded to the rim of the driveplate.
 	var teeth := PackedVector2Array()
 	for t in RING_TEETH:
 		for k in 4:
@@ -609,7 +597,7 @@ static func flywheel(with_clutch := true) -> ArrayMesh:
 	var inner := PackedVector2Array()
 	for i in teeth.size():
 		var a2 := TAU * i / teeth.size()
-		inner.append(Vector2(cos(a2), sin(a2)) * 125.0)
+		inner.append(Vector2(cos(a2), sin(a2)) * 134.5)
 	parts.append([MeshKit.frame_plate(teeth, inner, 13.0), Transform3D(yz_plane(), Vector3(7.0, 0, 0) * MeshKit.MM)])
 	if not with_clutch: return MeshKit.merge(parts)
 	# pressure plate cover

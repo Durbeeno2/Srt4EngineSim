@@ -10,14 +10,18 @@ const Q = preload("res://scripts/parts/t850_quaife.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const Bolt = preload("res://scripts/parts/flange_bolt.gd")
+const Vss = preload("res://scripts/parts/t850_vss.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
-const CENTER := Vector3(0,Q.C.y,Q.C.z)
+const Fit = preload("res://scripts/parts/t850_fit.gd")
+static var CENTER := Fit.axis(Vector3(0,Q.C.y,Q.C.z))
 const STATION := -126.0
 const COUPLING := -148.0
 const STUB := -192.0
-const TIP := 312.25
+const TIP := 296.3
+# Inside the extension housing the stations follow PL 21-53 Fig. 1.
+const SPLINE := 269.0
 const PULL := -X*.14
 const STEEL := Color("#9da4a8")
 const HARD := Color("#606367")
@@ -29,9 +33,11 @@ const CAGE_RATE := .5*(1.0-BALL_DIA/BALL_PCD)
 const EARS := [Vector2(-23,39),Vector2(23,39)]
 # Registered rear spotfaces in the block frame. PL 3-8 Fig. 17 and
 # 3-21 Figs. 1–2 show the timing-end screw higher than the inner one.
-const BLOCK_PADS := [Vector3(-113,57,102.5),Vector3(-8.8,15.3,125.7)]
+const BLOCK_PADS := [Vector3(-112.7,56.7,103.05),Vector3(-8.6,15.0,125.7)]
 const PAD_GRIP := 11.0
 const PAD_HEAD := 7.1
+# Height of the bearing land over the lowest station of the roof.
+const RISE := 8.3
 
 static func _part(parent:Node3D,id:String,parts:Array,tint:Color,travel:=PULL,rate:=0.0,metal:=.7) -> void:
 	var mi := MeshInstance3D.new()
@@ -47,6 +53,10 @@ static func _part(parent:Node3D,id:String,parts:Array,tint:Color,travel:=PULL,ra
 		mi.set_meta("axle_rate",rate)
 	parent.add_child(mi)
 
+# Station read from the gearbox drawing, along the crankshaft.
+static func _in(x:float) -> float:
+	return Fit.station(x)
+
 static func _turn(profile:Array,station:=0.0) -> Array:
 	return F.turn(profile,X*station,Q.AX,64)
 
@@ -57,9 +67,8 @@ static func _shaft(parent:Node3D) -> void:
 		[13.45,-188.8],[13.45,-186.25],[14.65,-186.05],[14.65,-185],[0,-185]]),
 		_turn([[0,-151],[14.65,-151],[14.65,-149.6],[16.1,-149],[16.1,-146],
 		[17.5,-144],[17.5,-119],[19.6,-119],[19.6,-115],[20.9,-112],
-		[20.9,95],[20.3,98],[20.3,109],[19.7,110],[19.7,113],[18.1,116],
-		[18.1,136],[16.1,138],[16.1,165],[19.9,168],[19.9,213],
-		[16.1,218],[16.1,244],[15.9,246],[15.9,282],[12.7,285],[0,285]])]
+		[20.9,_in(95)],[20.3,_in(98)],[20.3,_in(109)],[19.9,_in(112)],[19.9,_in(130.2)],[17.95,_in(131.6)],
+		[17.95,_in(156.6)],[14.8,_in(157.6)],[14.8,_in(174.6)],[14.5,_in(176.5)],[14.5,SPLINE-1],[12.7,SPLINE],[0,SPLINE]])]
 	_part(parent,"IntermediateShaft",shaft,Color("#878987"),PULL,1)
 	var profile := PackedVector2Array()
 	for j in 128:
@@ -68,8 +77,10 @@ static func _shaft(parent:Node3D) -> void:
 		var angle := (j+(.08 if j%4<2 else -.08))*TAU/128
 		profile.append(Vector2.from_angle(angle)*(16.0 if j%4 in [1,2] else 14.65))
 	var splines := [F.piece(K.extrude(profile,34),X*(-168),Q.FACE),
-		F.piece(K.extrude(Q.side_profile(true),TIP-285),X*((TIP+285)*.5),Q.FACE)]
+		F.piece(K.extrude(Q.side_profile(true),TIP-SPLINE),X*((TIP+SPLINE)*.5),Q.FACE)]
 	_part(parent,"IntermediateSplines",splines,STEEL,PULL,1)
+	# Speed sensor gear beside the bearing neck of the extension housing.
+	_part(parent,"SpeedDrive",[[Vss.drive(),Transform3D(Basis(),-CENTER*K.MM)*Fit.frame()]],STEEL,PULL,1)
 	var arc := PackedVector3Array()
 	for j in 50:
 		arc.append(X*(-187.5)+Y.rotated(X,.13+j*(TAU-.26)/49)*14.69)
@@ -100,7 +111,8 @@ static func _bearing(parent:Node3D) -> void:
 		seals.append(_turn([[21.86,5.4*side],[26.65,5.4*side],[26.65,6.55*side],
 			[26,6.55*side],[25.8,6.35*side],[22.5,6.35*side],[21.86,6.55*side],[21.86,5.4*side]],STATION))
 		cage.append(_turn([[23,4.18*side],[25.5,4.18*side],[25.5,4.7*side],[23,4.7*side],[23,4.18*side]],STATION))
-	_part(parent,"CarrierSeals",seals,Color("#202228"),PULL,0,.08)
+	_part(parent,"CarrierSeals",[seals[0]],Color("#202228"),PULL,0,.08)
+	_part(parent,"CarrierSealInboard",[seals[1]],Color("#202228"),PULL,0,.08)
 	var balls := []
 	var sphere := []
 	for i in 11: sphere.append([BALL_DIA*.5*sin(PI*i/10),-BALL_DIA*.5*cos(PI*i/10)])
@@ -195,6 +207,7 @@ static func _support(parent:Node3D) -> void:
 	# Paired edge stations in block mm. The two legs start at different
 	# heights and depths, then return behind the two machined M8 lands.
 	# Keep the M10 heads and their straight withdrawal paths unobstructed.
+	# The rear end rises to the land above the bearing.
 	for row in [
 		[-104,65,106,45, -17,27,129,6],
 		[-104,65,112,45, -17,27,135,6],
@@ -207,6 +220,12 @@ static func _support(parent:Node3D) -> void:
 		[-121,15,178,4, -93,16,211,3],
 		[-121,13,210,4, -101,13,226,3],
 		[-120,12,235,4, -106,12,235,4]]:
+		row=row.duplicate()
+		for i in [1,3]: row[i]+=RISE*smoothstep(118.0,198.0,row[2])
+		for i in [5,7]: row[i]+=RISE*smoothstep(134.0,205.0,row[6])
+		var last:bool=row[2]==235
+		# The outer end follows the axle line, the feet stay on the block.
+		for i in [2,6]: row[i]+=(CENTER.z-205.0)*smoothstep(130.0,200.0,row[i])
 		var u := Vector3(row[0],row[1],row[2])
 		var v := Vector3(row[4],row[5],row[6])
 		var along := (v-u).normalized()
@@ -224,11 +243,11 @@ static func _support(parent:Node3D) -> void:
 			# open underneath from this rib to the horizontal carrier foot.
 			shell.set_smooth_group(-1)
 			for j in [11,10,9,11,9,8]: shell.add_vertex(point[j]*K.MM)
-		if row[2]==106 or row[2]==235:
+		if row[2]==106 or last:
 			var ring := PackedVector2Array()
 			for j in (8 if row[2]==106 else point.size()):
 				ring.append(Vector2(point[j].x,point[j].y))
-			if row[2]==235:
+			if last:
 				point.reverse()
 				ring.reverse()
 			for k in Geometry2D.triangulate_polygon(ring): shell.add_vertex(K.MM*point[k])

@@ -13,9 +13,9 @@ const DesktopLayout := preload("res://scripts/ui/desktop_layout.gd")
 
 ## View groups of the 3D model (scripts/engine_model.gd GROUPS), in display order.
 const GROUPS := [&"block", &"head", &"covers", &"cams", &"valvetrain", &"rotating",
-	&"belt", &"intake", &"exhaust", &"turbo", &"intercooler", &"airbox", &"solenoids", &"transmission", &"axles", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator", &"recovery", &"sensors", &"wiring"]
+	&"belt", &"intake", &"exhaust", &"turbo", &"shields", &"intercooler", &"airbox", &"solenoids", &"transmission", &"axles", &"engine_mount", &"trans_mount", &"ac_lines", &"ac_cores", &"ac_compressor", &"heater", &"fuel_line", &"radiator", &"recovery", &"sensors", &"wiring", &"body"]
 ## Groups the HUD starts with switched off (covers: internals on show by default).
-const GROUPS_OFF := [&"recovery",&"wiring",&"radiator",&"heater",&"ac_lines",&"ac_cores",&"covers",&"transmission",&"axles",&"engine_mount",&"trans_mount"]
+const GROUPS_OFF := [&"body",&"shields",&"recovery",&"wiring",&"radiator",&"heater",&"ac_lines",&"ac_cores",&"covers",&"transmission",&"axles",&"engine_mount",&"trans_mount"]
 
 const BG := Color(0.06, 0.07, 0.09, 0.82)
 const TEXT := Color(0.82, 0.85, 0.88)
@@ -68,6 +68,8 @@ var _camera_buttons := {}
 var _pan_button: Button
 var _reset_button: Button
 var _labels_btn: Button
+var _meter_btn: Button
+var _meter: Control # meter card over the engine, made on first use
 var _focus_buttons: Array[Button] = []
 var _temporary_groups: Array[StringName] = []
 var _route_label: Label
@@ -75,7 +77,7 @@ var _parts_hint: Label
 const ROUTE_NOTES := {
 	"FrontDrive":"The Quaife drives the left tripod directly. An intermediate shaft carries the right output across the engine.",
 	"IntermediateDrive":"The support bearing locates the passenger-side shaft. Its inner race turns with the shaft.",
-	"CarrierView":"Two bolts retain the bearing housing on the support. Two more attach the support to the block.",
+	"CarrierView":"Move Exploded view to press the bearing off the shaft and out of its housing. The factory replaces shaft and bearing as one unit.",
 	"LeftAxleView":"Driver side. The inner stub engages the left differential gear. The toothed ring turns with the wheel.",
 	"RightAxleView":"Passenger side. The inner cup slides over the intermediate shaft. Both sides have equal working spans.",
 	"InnerCV":"The tripod can plunge in the cup as the suspension moves. Use Exploded View to inspect the rollers.",
@@ -103,6 +105,7 @@ const ROUTE_NOTES := {
 	"DownstreamO2":"The downstream sensor monitors oxygen after the catalyst.",
 	"CoolingModule":"Coolant enters the top tank, flows down through the radiator and returns to the pump through the lower hose.",
 	"RadCore":"The upper inlet is on the driver side. The lower outlet and drain are on the passenger side.",
+	"CoolingStack":"From the front: charge air cooler, condenser, radiator, shroud and fans. Move Exploded view to separate the stack.",
 	"RadFans":"The engine side carries a five-blade driver fan and a seven-blade passenger fan in one shroud.",
 	"RadHoses":"The upper hose joins the thermostat outlet to the radiator. The lower hose returns coolant to the water pump inlet tube.",
 	"HeaterLoop":"Coolant leaves the thermostat housing, passes through the heater core and returns to the pump through the larger pipe.",
@@ -117,9 +120,9 @@ const ROUTE_NOTES := {
 	"ACRear":"The expansion valve meters liquid into the evaporator. The low-pressure switch mounts on the valve.",
 	"PSPump":"Pressure leaves the pump through the tube nut. The clamped return feeds the reservoir.",
 	"PSLines":"Pump to rack under pressure. The rack outlet feeds the cooler, then the reservoir. The rack is omitted.",
-	"PSCooler":"The cooler sits on two crossmember pads. The short hose connects the rack outlet to the cooler.",
+	"PSCooler":"The cooler hangs on the front of the crossmember. The gear's outlet feeds its upper pass, the lower one returns to the reservoir.",
 	"HotMounts":"The studs capture both steering clamps. Two M8 nuts secure the lower charge pipe beneath them.",
-	"TExterior":"The short slave line rises to the quick connector. The master side is hidden here. Choose Hydraulics for both halves.",
+	"TExterior":"The slave line runs back to the quick connector below the left mount. The master side is hidden here. Choose Hydraulics for both halves.",
 	"TTop":"Tap a bolt for size and torque where known. Shift to watch the selector and crossover move.",
 	"TCase":"Use Exploded view to lift the shift cover and separate the end housing from the stamped cover.",
 	"Starter":"Three bolts attach the starter to the T850. The pinion is shown retracted.",
@@ -134,7 +137,8 @@ const ROUTE_NOTES := {
 	"TSpeed":"The three-pin vehicle speed sensor reads the differential. The reverse switch is on the end housing.",
 	"TEnd":"End housing removed. The two shaft bearings and reverse idler are exposed.",
 	"TPair":"Input shaft below, intermediate shaft above. Front bearings and reverse idler hidden for comparison.",
-	"TInputView":"The 3–4 synchronizer rides on the input shaft. Use CLUTCH and select 3 or 4 to see it move.",
+	"TInputView":"Input gearset. The 3–4 synchronizer rides on this shaft. Move Exploded view to lay out every part in assembly order.",
+	"TOutputView":"Output gearset on the intermediate shaft, with the final drive pinion. Move Exploded view to lay out every part in assembly order.",
 	"TBell":"The slave rod rocks the fork on its ball. Press CLUTCH to move the bearing toward the flywheel.",
 	"TSelector":"Watch a fork slide its sleeve. The synchronizer matches speed before the teeth engage.",
 	"T850":"2004 SRT-4 T850 • Tap CLUTCH, pick a gear, then release the clutch with light throttle. Use BRAKE to stop.",
@@ -283,6 +287,8 @@ func set_sim(s: Node) -> void:
 func set_model(m: Node) -> void:
 	model = m
 	var cam := get_node_or_null("../Camera3D") as OrbitCamera
+	if model is EngineModel:
+		for g in GROUPS_OFF: model.set_group_visible(g,false)
 	if cam and model is EngineModel:
 		cam.track_model(model)
 		_guide.bind(model,cam)
@@ -294,7 +300,7 @@ const TEMPORARY_DETAILS := OrbitCamera.LAB_DETAILS+["BeltDrive","ThrottleBody","
 	"DipstickRange","CoverPCV","OilCoolerCore","CoolerLines","OilFilter","PanBolts"]
 const INSPECT_SECONDARY := {"ConverterPipe":&"sensors","Wastegate":&"exhaust","Turbo":&"exhaust","Recovery":&"head","TIPSensor":&"wiring","FrontDrive":&"transmission","ThrottlePlugs":&"wiring","ThrottleBody":&"wiring","RadHoses":&"head","HeaterLoop":&"block","FuelLine":&"intake","FuelUnion":&"intake",
 	"ACLoop":&"ac_compressor","ACSystem":&"ac_compressor","ACDrier":&"ac_lines","BeltDrive":&"ac_compressor",
-	"HotMounts":&"belt","TBare":&"trans_mount","PCVHose":&"covers","ChargeInsert":&"solenoids","PurgeTee":&"intake","PistonSet":&"block","CrankSensor":&"rotating","CamSensor":&"cams"}
+	"HotMounts":&"belt","TBare":&"trans_mount","TSpeed":&"axles","PCVHose":&"covers","ChargeInsert":&"solenoids","PurgeTee":&"intake","PistonSet":&"block","CrankSensor":&"rotating","CamSensor":&"cams"}
 const INSPECT_GROUP := {
 	"CoilPack":&"covers","Thermostat":&"head","Turbo":&"turbo","TurboCartridge":&"turbo","TurboRotor":&"turbo",
 	"TurboJournals":&"turbo","TurboThrust":&"turbo",
@@ -307,12 +313,12 @@ const INSPECT_GROUP := {
 	"UpstreamO2":&"sensors","DownstreamO2":&"sensors","OilPressureSwitch":&"sensors","KnockSensor":&"sensors",
 	"Recovery":&"recovery","Controller":&"wiring","PowerCenter":&"wiring","BatteryPack":&"wiring",
 	"EngineLoom":&"wiring","TransLoom":&"wiring","MainCables":&"wiring","Electrical":&"wiring",
-	"CoolingModule":&"radiator","RadCore":&"radiator","RadFans":&"radiator","RadHoses":&"radiator",
+	"CoolingStack":&"radiator","CoolingModule":&"radiator","RadCore":&"radiator","RadFans":&"radiator","RadHoses":&"radiator",
 	"HeaterLoop":&"heater","HeaterPack":&"heater","FuelLine":&"fuel_line","FuelUnion":&"fuel_line",
 	"EngineMounts":&"engine_mount","TransMounts":&"trans_mount","UpperStrut":&"engine_mount","LowerStrut":&"engine_mount",
 	"PSLines":&"belt","PSPump":&"belt","PSCooler":&"belt","HotMounts":&"intercooler",
 	"Starter":&"transmission","StarterFit":&"transmission","FlywheelCover":&"transmission",
-	"TExterior":&"transmission","TTop":&"transmission","TBare":&"transmission","TEnd":&"transmission","TPair":&"transmission","TInputView":&"transmission",
+	"TExterior":&"transmission","TTop":&"transmission","TBare":&"transmission","TEnd":&"transmission","TPair":&"transmission","TInputView":&"transmission","TOutputView":&"transmission",
 	"TBell":&"transmission","TSelector":&"transmission","T850":&"transmission","TInside":&"transmission","TCase":&"transmission","GearTrain":&"transmission","Synchros":&"transmission","TReverseView":&"transmission","Quaife":&"transmission","QuaifeCore":&"transmission","ShiftTower":&"transmission","ShiftForks":&"transmission","TClutch":&"transmission","TRelease":&"transmission","THydraulics":&"transmission","TSlave":&"transmission",
 	"TForkPort":&"transmission","TForkOpen":&"transmission","TSpeed":&"transmission","TFill":&"transmission","TDrain":&"transmission","TBackUp":&"transmission",
 	"PCVHose":&"intake","ChargeInsert":&"intercooler","PurgeTee":&"solenoids","PurgeValve":&"solenoids",
@@ -348,7 +354,7 @@ func _inspection_changed(part: String) -> void:
 	# Restore the parent group when leaving a close-up.
 	# The camera's reset gesture also comes through this signal.
 	for group in _temporary_groups:
-		model.set_group_visible(group,_group_buttons[group].button_pressed)
+		model.set_group_visible(group,_group_buttons[group].button_pressed or meter_open() and group in [&"wiring",&"solenoids"])
 	_temporary_groups.clear()
 	if _explode_slider and _explode_slider.value>0 and _explode_slider.value<.15:
 		var mapped:=teardown_progress(_explode_slider.value,part)
@@ -358,6 +364,7 @@ func _inspection_changed(part: String) -> void:
 		if INSPECT_SECONDARY.has(part):
 			_temporary_groups.append(INSPECT_SECONDARY[part])
 		if part=="ACSystem": _temporary_groups.append(&"ac_cores")
+		if part=="CoolingStack": _temporary_groups.append_array([&"ac_cores",&"intercooler"])
 		if part=="RadHoses": _temporary_groups.append(&"block")
 		for group in _temporary_groups:
 			model.set_group_visible(group,true)
@@ -394,6 +401,7 @@ func _inspect(part: String) -> void:
 			_group_buttons[group].button_pressed = true
 			model.set_group_visible(group,true)
 	cam.inspect(model,part)
+	if _layout is TouchLayout: _layout.picked(part)
 
 
 func set_audio(a: Node) -> void:
@@ -486,6 +494,7 @@ func _open_lab() -> void:
 		_lab=Lab.new()
 		_lab.name="PowertrainLab"
 		_lab.sim=sim
+		if audio and "waves" in audio: _lab.waves=audio.waves
 		_lab.inspect.connect(_close_lab)
 		_lab_back.add_child(_lab)
 		_lab_back.resized.connect(_fit_lab)
@@ -703,8 +712,8 @@ func _input(event: InputEvent) -> void:
 const INSPECTIONS := {
 	"Engine": [
 		["PistonSet","Piston + rod"],["Crankshaft","Crankshaft"],["Shafts","Shafts only"],["BeltDrive","Pulleys"],
-		["OilCap","Oil cap"],["CoverPCV","PCV valve"],["GeneratorBracket","Alt. mount"],
-		["Alternator","Alternator"],["Starter","Starter only"],["StarterFit","Starter fit"],
+		["OilCap","Oil cap"],["CoverPCV","PCV valve"],["GeneratorBracket","Gen. mount"],
+		["Alternator","Generator"],["Starter","Starter only"],["StarterFit","Starter fit"],
 		["FlywheelCover","Flywheel cover"],["EngineMounts","Engine mount"],["TransMounts","Trans mount"],
 		["UpperStrut","Upper strut"],["LowerStrut","Lower strut"]],
 	"Intake & fuel": [
@@ -725,7 +734,7 @@ const INSPECTIONS := {
 		["OilCoolerCore","Oil cooler"],["CoolerLines","Cooler lines"],["OilFilter","Oil filter"],["DipstickHandle","Dipstick"],
 		["DipstickTube","Guide tube"],["DipstickRange","MIN / MAX"]],
 	"Cooling": [
-		["CoolingModule","Rad assembly"],["RadCore","Radiator"],["RadFans","Rad fans"],
+		["CoolingStack","Core stack"],["CoolingModule","Rad assembly"],["RadCore","Radiator"],["RadFans","Rad fans"],
 		["RadHoses","Rad hoses"],["Recovery","Coolant bottle"],["WaterPump","Water pump"],
 		["WaterImpeller","Impeller"],["WaterSpindle","Pump shaft"],["WaterFlange","Pump seal"],
 		["HeaterLoop","Heater hoses"],["HeaterPack","Heater core"],["Thermostat","Thermostat"]],
@@ -747,7 +756,7 @@ const INSPECTIONS := {
 		["TBell","Bellhousing"],["TCase","Housing"],["TFill","Fill plug"],
 		["TDrain","Drain socket"],["TSpeed","Speed sensor"],["TBackUp","Reverse light"]],
 	"Gears & LSD": [
-		["TPair","Shaft pair"],["TInputView","Input shaft"],["GearTrain","Gear train"],
+		["TPair","Shaft pair"],["TInputView","Input gearset"],["TOutputView","Output gearset"],["GearTrain","Gear train"],
 		["TSelector","Engagement"],["Synchros","Synchros"],["TReverseView","Reverse"],
 		["Quaife","Quaife LSD"],["QuaifeCore","LSD internals"],["ShiftTower","Shift plate"],
 		["ShiftForks","Shift forks"]],
@@ -995,6 +1004,13 @@ func _build_right_panel() -> void:
 	pins.toggled.connect(_guide.enable_labels)
 	_labels_btn = pins
 	v.add_child(pins)
+	_meter_btn = Button.new()
+	_meter_btn.name = "MeterFaults"
+	_meter_btn.text = "Meter & faults"
+	_meter_btn.toggle_mode = true
+	_style_button(_meter_btn,true)
+	_meter_btn.toggled.connect(show_meter)
+	v.add_child(_meter_btn)
 	var modes := GridContainer.new()
 	modes.columns = 2
 	v.add_child(modes)
@@ -1035,7 +1051,7 @@ func _build_right_panel() -> void:
 	for g in GROUPS:
 		var b := Button.new()
 		b.name = "Toggle" + String(g).capitalize()
-		b.text = {&"axles":"Axles & carrier",&"ac_lines":"A/C lines",&"ac_cores":"A/C cores & drier",&"ac_compressor":"A/C compressor",
+		b.text = {&"shields":"Heat shields",&"axles":"Axles & carrier",&"ac_lines":"A/C lines",&"ac_cores":"A/C cores & drier",&"ac_compressor":"A/C compressor",
 			&"recovery":"Coolant bottle", &"sensors":"O₂, knock & oil", &"wiring":"PCM, power & looms",
 			&"radiator":"Radiator & hoses",&"heater":"Heater core & hoses",&"fuel_line":"Fuel line"}.get(g,String(g).capitalize())
 		_style_button(b, true)
@@ -1048,9 +1064,9 @@ func _build_right_panel() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.text = {&"ac_cores":"Cores & drier", &"ac_compressor":"Compressor",
 			&"heater":"Heater loop", &"radiator":"Radiator", &"wiring":"PCM & wiring",
-			&"engine_mount":"Engine mount", &"trans_mount":"Trans mount"}.get(g,b.text)
+			&"engine_mount":"Engine mount", &"trans_mount":"Trans mount", &"body":"Body outline"}.get(g,b.text)
 		var engine_group: bool = g in [&"block",&"head",&"covers",&"cams",&"valvetrain",&"rotating",
-			&"belt",&"intake",&"exhaust",&"turbo",&"intercooler",&"airbox",&"solenoids",&"fuel_line"]
+			&"belt",&"intake",&"exhaust",&"turbo",&"shields",&"intercooler",&"airbox",&"solenoids",&"fuel_line"]
 		grids["Engine" if engine_group else "Vehicle"].add_child(b)
 
 	_explode_title = _h_sect("EXPLODED VIEW    0%")
@@ -1219,6 +1235,35 @@ func _place_gauges(area: Rect2) -> void:
 
 
 # ------------------------------------------------------------------ callbacks
+## Meter and fault card over the 3D engine. It takes the place of the specs.
+func show_meter(on: bool) -> void:
+	if on and not _meter:
+		_meter = preload("res://scripts/ui/meter_card.gd").new()
+		_meter.sim = sim
+		_meter.guide = _guide
+		_root.add_child(_meter.overlay)
+		_root.move_child(_meter.overlay,1)
+		_root.add_child(_meter)
+		_guide.meter = _meter
+		_meter.closed.connect(func(): _meter_btn.set_pressed_no_signal(false); show_meter(false))
+	if not _meter: return
+	if not on and _meter.open: _meter.show_card(false) # comes back here through closed
+	if on:
+		_meter.show_card(true)
+		_left_collapsed = true
+		if _layout is TouchLayout and not _layout._wide(): _right_collapsed = true
+	# The harness has to be there to be touched. The buttons on Parts keep their state.
+	for g in [&"wiring",&"solenoids"]: model.set_group_visible(g,on or _group_buttons[g].button_pressed or g in _temporary_groups)
+	var cam := get_node_or_null("../Camera3D")
+	if cam: cam.metering = on
+	_meter_btn.set_pressed_no_signal(on)
+	_update_layout()
+
+
+func meter_open() -> bool:
+	return _meter!=null and _meter.open
+
+
 func _on_start_stop(on: bool) -> void:
 	if on and sim:
 		if sim.state.drive.pedal<.95 or sim.state.drive.clutch<.9:
@@ -1326,6 +1371,7 @@ func update(state: EngineStateScript, delta: float) -> void:
 	_tq_avg = lerpf(_tq_avg, state.torque_lbft, 0.15)
 	_drive.refresh(state.drive)
 	_layout.refresh(state.drive)
+	_show_cooling()
 	var d:=state.drive
 	_driveline_lbl.text="T850  %s    %+.1f mph    In %.0f rpm\nL  %+.0f rpm     %+.0f Nm\nR  %+.0f rpm     %+.0f Nm" % [
 		d.label(d.gear),d.speed*2.23694,d.input_w/d.RAD,
@@ -1336,7 +1382,7 @@ func update(state: EngineStateScript, delta: float) -> void:
 		if sim.obd.heat_lamp: warnings.append("TEMP")
 		if sim.obd.battery_lamp: warnings.append("BATT")
 		if state.mil: warnings.append("MIL")
-		_lab_button.text="LAB  ·  "+warnings[0] if not warnings.is_empty() else "ENGINE LAB"
+		_lab_button.text=_layout.lab_text(warnings[0] if not warnings.is_empty() else "")
 		_lab_button.add_theme_color_override("font_color",Lab.RED if not warnings.is_empty() else ACCENT)
 		if _release_rig.visible and sim.bench_rpm==0.: _throttle_slider.set_value_no_signal(sim.throttle)
 		_release_rig.visible=sim.bench_rpm>0.
@@ -1372,6 +1418,17 @@ func update(state: EngineStateScript, delta: float) -> void:
 	var indicated:float=sim.pcm.ect_c if sim else state.coolant_c
 	(coolant_gauge as GaugeScript).set_value(indicated*1.8+32.)
 	(fuel_gauge as GaugeScript).set_value(state.fuel_fraction)
+
+
+const COOLING_VIEWS := ["CoolingStack","CoolingModule","RadFans","Thermostat"]
+
+## The fans and the thermostat on screen follow Engine Lab. Say what they do.
+func _show_cooling() -> void:
+	var cam := get_node_or_null("../Camera3D") as OrbitCamera
+	if not cam or not sim is Lab.Simulation or cam.inspection not in COOLING_VIEWS: return
+	var asked: String = ["off","low speed","high speed"][sim.pcm.fan_stage]
+	_parts_hint.text = "Fans %s, %d%%  ·  Coolant %d °C  ·  Thermostat %d%% open" % [
+		asked,roundi(hud_state.fan_fraction*100),roundi(hud_state.coolant_c),roundi(hud_state.thermostat*100)]
 
 
 func _update_phases(state: EngineStateScript) -> void:

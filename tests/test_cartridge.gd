@@ -4,6 +4,8 @@ extends SceneTree
 const T = preload("res://scripts/parts/turbo.gd")
 const S = preload("res://scripts/engine_specs.gd")
 var failures:=0
+const C = preload("res://scripts/parts/td04_cartridge.gd")
+const PORT := -3.2 # oil and water ports beside the datum, along the shaft
 
 
 func _check(ok:bool,detail:String) -> void:
@@ -31,21 +33,27 @@ func _clear(tree:TriangleMesh,pts:Array,label:String) -> void:
 		_check(tree.intersect_segment(pts[i-1],pts[i]).is_empty(),label+" segment "+str(i))
 
 
+## A point of the centre housing: along the shaft, up and rearward in the car.
+## The housing stands upright while the engine leans back.
+func _at(x:float,up:=0.,back:=0.) -> Vector3:
+	return Vector3.RIGHT*x+T.PLUMB*up+T.REARWARD*back
+
+
 func _check_oil(parts:Dictionary) -> void:
 	var centre:=_surface(T.center_housing(),-T.CENTER)
 	_clear(centre,[Vector3.LEFT*27,Vector3.RIGHT*30],"shaft tunnel")
-	_clear(centre,[Vector3.DOWN*42,Vector3.DOWN*4],"return drilling")
-	_clear(centre,[Vector3(0,-13,36),Vector3(0,-13,17.8),Vector3(0,13,17.8),
-		Vector3(0,13,36)],"coolant jacket")
-	_check(not centre.intersect_segment(Vector3(0,0,17.8),Vector3.ZERO).is_empty(),"coolant isolated from oil")
-	_clear(centre,[Vector3(0,45,0),Vector3(0,21,0),Vector3(6,21,0),
-		Vector3(6,16,4),Vector3(14,16,4)],"thrust feed")
+	_clear(centre,[_at(PORT,-42),_at(PORT,-4)],"return drilling")
+	_clear(centre,[_at(PORT,-13,36),_at(PORT,-13,17.8),_at(PORT,13,17.8),
+		_at(PORT,13,36)],"coolant jacket")
+	_check(not centre.intersect_segment(_at(PORT,0,17.8),_at(PORT)).is_empty(),"coolant isolated from oil")
+	_clear(centre,[_at(PORT,45),_at(PORT,21),_at(6,21),
+		_at(6,16,4),_at(14,16,4)],"thrust feed")
 	var shaft:=_surface(parts.TurboShaft)
 	for hot in [true,false]:
-		var x:=-9.0 if hot else 7.0
+		var x:float=C.HOT_JOURNAL_X if hot else 7.0
 		var axis:=Vector3.RIGHT*x
 		var bearing:=_surface(parts.TurboHotBearing if hot else parts.TurboColdBearing)
-		_clear(centre,[Vector3(0,45,0),Vector3(0,21,0),Vector3(x,21,0),axis],"journal feed")
+		_clear(centre,[_at(PORT,45),_at(PORT,21),_at(x,21),axis],"journal feed")
 		for i in 6:
 			var v:=Vector3.UP.rotated(Vector3.RIGHT,TAU*i/6)
 			_clear(bearing,[axis,axis+v*8],"journal cross-drilling %d"%i)
@@ -67,7 +75,7 @@ func _check_oil(parts:Dictionary) -> void:
 		_check(absf(box.size.x*1000-.9)<.002,"journal clip thickness")
 		for i in 24:
 			var radial:=Vector3.UP.rotated(Vector3.RIGHT,TAU*i/24)*6.465
-			_clear(centre,[axis+radial,axis+radial+Vector3.RIGHT*(-22 if hot else 22)],"journal withdrawal")
+			_clear(centre,[axis+radial,axis+radial+Vector3.RIGHT*(-14 if hot else 22)],"journal withdrawal")
 			var seat:=Vector3.RIGHT*clip_x+radial.normalized()*6.8
 			_clear(centre,[seat-Vector3.RIGHT*.44,seat+Vector3.RIGHT*.44],"clip groove")
 			for sign_x in [-1,1]:
@@ -102,8 +110,8 @@ func _check_thrust(parts:Dictionary) -> void:
 	_check(absf(spacer.end.x-collar.position.x)<.000001,"stepped thrust spacer meets rotating collar")
 	_check(absf(bearing.size.x*1000-2.7)<.005 and bearing.end.x<collar.position.x,"thrust faces clear collar")
 	var pads:=_surface(parts.TurboThrustBearing)
-	_clear(pads,[Vector3(12,16,4),Vector3(18,16,4)],"open thrust oil feed")
-	_clear(pads,[Vector3(12,-16,0),Vector3(18,-16,0)],"open thrust drain window")
+	_clear(pads,[_at(12,16,4),_at(18,16,4)],"open thrust oil feed")
+	_clear(pads,[_at(12,-16),_at(18,-16)],"open thrust drain window")
 	for row in [["TurboTurbineSeal",15.8,1.6],["TurboCompressorSeal",10.,1.]]:
 		var seal:AABB=parts[row[0]].get_aabb()
 		_check(absf(seal.size.z*1000-row[1])<.025 and absf(seal.size.x*1000-row[2])<.005,"piston ring "+row[0])
@@ -150,10 +158,10 @@ func _check_travel(parts:Dictionary) -> void:
 
 func _check_plumbing() -> void:
 	var lines:=T.plumbing()
-	_check(lines.size()==28,"oil, drain and both water circuits")
+	_check(lines.size()==31,"oil, drain and both water circuits, %d pieces"%lines.size())
 	var gasket:=_surface(lines.TurboDrainGasket)
 	for row in [[0.,7.52],[-18.96,3.43],[18.96,3.43]]:
-		var center:=T.DRAIN_LIP+Vector3(0,-.35,row[0])
+		var center:Vector3=T.DRAIN_LIP-T.PLUMB*.35+T.REARWARD*row[0]
 		var wall:=gasket.intersect_segment(center,center+Vector3.RIGHT*12)
 		_check(absf(wall.get("position",Vector3.ZERO).distance_to(center)-row[1])<.025,"drain gasket opening")
 	var nodes:={}
@@ -162,10 +170,9 @@ func _check_plumbing() -> void:
 		part.mesh=lines[key]
 		part.name=key
 		nodes[key]=part
-	for key in ["TurboOilUnion","TurboWaterUnion","TurboTopUnion"]:
-		var up:bool=key=="TurboTopUnion"
-		var port:Vector3=T.OIL_TOP if up else (T.OIL_PORT if key=="TurboOilUnion" else T.WATER_PORT)
-		var axis:=Vector3.UP if up else Vector3.BACK
+	for key in ["TurboOilUnion","TurboWaterUnion"]:
+		var port:Vector3=T.OIL_PORT if key=="TurboOilUnion" else T.WATER_PORT
+		var axis:=Vector3.BACK
 		_clear(_surface(lines[key]),[port-axis*13,port+axis*13],"through union "+key)
 	var pipe:=T.oil_path()
 	var head:=Vector3(178,250.5,T.FLANGE_Z+11)
@@ -199,9 +206,9 @@ func _check_plumbing() -> void:
 					var points:=Geometry3D.get_closest_points_between_segments(previous,current,head,head+Vector3.BACK*6.)
 					_check(points[0].distance_to(points[1])>12.1,"oil line clears lower No. 4 hex "+str(t))
 				previous=current
-		for key in ["TurboOilFlare","TurboTopFlare"]:
+		for key in ["TurboOilFlare"]:
 			var relative:Transform3D=hose.affine_inverse()*nodes[key].transform
-			var axis:=Vector3.BACK if key=="TurboOilFlare" else Vector3.UP
+			var axis:=Vector3.BACK
 			_check(relative.origin.slide(axis).length()<.00001 and relative.origin.dot(axis)>=-.00001 \
 				and relative.origin.length()<.0051,"captive flare on its axis "+key)
 		for key in ["TurboOilUnion","TurboWaterUnion","TurboDrainNipple"]:

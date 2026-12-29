@@ -4,11 +4,12 @@
 ## when the manual turns it on the bench. Keep each mating axis continuous.
 extends RefCounted
 
+const Cl = preload("res://scripts/parts/t850_clutch.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 const BENCH := ["T850","TInside","TEnd","TBare","TTop","TCase","TExterior"]
-const GEAR_VIEWS := ["GearTrain","TPair","TInputView","TReverseView","Synchros","TSelector"]
+const GEAR_VIEWS := ["GearTrain","TPair","TInputView","TOutputView","TReverseView","Synchros","TSelector"]
 const FORK_VIEWS := ["ShiftForks","TSelector"]
 
 static func phase(t: float) -> String:
@@ -40,14 +41,13 @@ static func _case(id: String, d: Vector3, t: float) -> Vector3:
 		"T850FillPlug": return X*.56*cover+d*smoothstep(.23,.32,t)
 		"T850BellFasteners": return Vector3.ZERO # Keep the engine joint hardware in the bell flange.
 		"T850BellRetainerScrews": return -X*(.022*smoothstep(.108,.122,t)+.083*smoothstep(.122,.152,t))
-		"T850BellInputSeal","T850BellInputRace": return -X*.083*smoothstep(.122,.152,t)
 		"T850IdlerBolt": return d*smoothstep(.51,.56,t)
 		"T850BellCap","T850ForkPlug": return d*smoothstep(0,.10,t)
 		"T850CradleSeal": return X*.075*smoothstep(.12,.18,t)
 		"T850ExtensionSeal": return -X*(.10*smoothstep(.19,.215,t)+.20*smoothstep(.90,.94,t))
 		"T850ExtensionBolts": return -X*(.058*smoothstep(.21,.24,t)+.20*smoothstep(.90,.94,t))
 		"T850Extension": return -X*.20*smoothstep(.90,.94,t)
-		"T850DiffBolts": return Z*(.095*smoothstep(.84,.86,t)+.40*smoothstep(.86,.90,t))
+		"T850DiffBolts","T850ImpactStuds": return Z*(.095*smoothstep(.84,.86,t)+.40*smoothstep(.86,.90,t))
 		"T850ImpactNuts": return Z*(.06*smoothstep(.82,.83,t)+.47*smoothstep(.83,.84,t))
 		"T850ImpactBlocker": return Z*.47*smoothstep(.83,.84,t)
 		"T850DiffCover": return Z*.40*smoothstep(.86,.90,t)
@@ -62,9 +62,10 @@ static func _train(id: String, t: float) -> Vector3:
 	# The lifting bar carries both shafts, all engaged forks, the short
 	# rail and reverse idler as a single unit (Figs. 35–37, 47–50).
 	var lift := X*.35*smoothstep(.58,.72,t)
-	# Figs. 41–44. The front needle cup and countershaft outer race
-	# stay in the main casting until the train and differential are out.
-	if id.begins_with("TInputFrontBearing"): return X*.064*smoothstep(.99,1,t)
+	# Figs. 41–44. The input bearing with its guide tube and the countershaft outer race
+	# stay in the main casting until the train and differential are out. The flange of the
+	# input bearing sits in the bell, so it leaves toward the clutch.
+	if id.begins_with("TInputFrontBearing"): return -X*.040*smoothstep(.985,1,t)
 	if id=="TIntermediateFrontBearing": return X*.058*smoothstep(.985,.995,t)
 	if id.ends_with("EndCirclip"):
 		var input := id.begins_with("TInput")
@@ -78,14 +79,14 @@ static func _train(id: String, t: float) -> Vector3:
 	if id.begins_with("TReverseIdler"):
 		return lift-X*.075*smoothstep(.735,.82,t)+Vector3(0,-.085,-.115)*smoothstep(.72,.77,t)
 	if _fork(id):
-		# Shoes stay on their forks and all three forks lift clear of the
+		# Shift lug and link stay on the 3/4 rail and all three forks lift clear of the
 		# sleeve grooves before they move sideways.
 		return lift+Y*.165*smoothstep(.74,.82,t)
 	return lift
 
 
 static func _fork(id: String) -> bool:
-	return id.begins_with("Fork") or id.begins_with("Needles") or id.begins_with("Shoes") or id.begins_with("ShiftLinks")
+	return id.begins_with("Fork") or id.begins_with("Needles") or id in ["ShiftLug5R","ShiftLink5R","ShiftPins5R"]
 
 
 static func _clutch(id: String, d: Vector3, t: float) -> Vector3:
@@ -96,10 +97,11 @@ static func _clutch(id: String, d: Vector3, t: float) -> Vector3:
 		if id.ends_with("Pivot"): return -X*.10*smoothstep(.10,.12,t)
 		return -X*.19*smoothstep(.078,.11,t)
 	if id.begins_with("ClutchSlave") or id in ["ClutchHydraulicCoupling","ClutchHydraulicLine"]:
-		return X*.095*smoothstep(0,.04,t)
+		return X*.095*smoothstep(.02,.06,t)
+	# The stem draws out of the barrel before the slave line moves off to the side.
 	if id.begins_with("ClutchMaster") or id in ["ClutchHydraulicStem","ClutchHydraulicHose"]:
-		return Y*.115*smoothstep(.01,.07,t)
-	if id=="ClutchHydraulicClip": return Y*.05*smoothstep(0,.04,t)
+		return Cl.MOUTH*.115*smoothstep(0,.03,t)
+	if id=="ClutchHydraulicClip": return Cl.MOUTH*.05*smoothstep(0,.03,t)
 	return Vector3.ZERO
 
 

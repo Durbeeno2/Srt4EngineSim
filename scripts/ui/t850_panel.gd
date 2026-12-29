@@ -103,5 +103,5 @@ func key(event:InputEventKey) -> bool:
 
 func refresh(d:Drive) -> void:
 	for g in gear_buttons: gear_buttons[g].set_pressed_no_signal(g==d.gear)
-	header.text="T850   •   %s      CLUTCH  %d%%" % [Drive.label(d.gear),roundi(d.clutch*100)]
+	header.text=("%s  •  CLUTCH %d%%" if InputProfile.touch() else "T850   •   %s      CLUTCH  %d%%") % [Drive.label(d.gear),roundi(d.clutch*100)]
 	message.text=InputProfile.say(d.status())

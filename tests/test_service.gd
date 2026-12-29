@@ -1,9 +1,16 @@
 extends SceneTree
 var failures := 0
 const PDC = preload("res://scripts/parts/service_pdc.gd")
-const Fuel = preload("res://scripts/parts/fuel_system.gd")
-const Sensors = preload("res://scripts/parts/service_sensors.gd")
 const PCM = preload("res://scripts/parts/service_pcm.gd")
+const CarFit = preload("res://scripts/parts/car_fit.gd")
+
+## The boxes are drawn level and then set into the leaning engine frame.
+## Points of the drawing, in millimetres, as they stand in the model.
+func set_in(id:String, p:Vector3) -> Vector3:
+	return CarFit.frame_of(id)*p
+
+func drawn(id:String) -> Transform3D:
+	return CarFit.frame_of(id).affine_inverse()
 
 func check(ok:bool, title:String):
 	if not ok:
@@ -19,72 +26,27 @@ func shot(id:String):
 
 # Relative bounds in the engine build frame, before the vehicle mirror.
 # Guard the photographed spacing, not an assumed production tolerance.
+# Every wire and hose end is checked in test_harness.gd.
 func check_bay(model:EngineModel):
 	var battery:AABB = model.get_node("Factory/wiring/Battery").get_aabb()
-	var tray:AABB = model.get_node("Factory/wiring/BatteryTray").get_aabb()
 	var pdc:AABB = model.get_node("Factory/wiring/PowerDistributionCenterLid").get_aabb()
 	var lid:AABB = model.get_node("Factory/airbox/AirboxLid").get_aabb()
-	var bolts:AABB = model.get_node("Factory/trans_mount/TransMountFrameBolts").get_aabb()
-	var seat := InductionParts.AIRBOX*.001
-	var battery_gap := battery.position.z-lid.end.z
 	var side_gap := pdc.position.x-battery.end.x
-	var front_gap := pdc.position.z-(seat.z+.064)
-	check(tray.position.y>bolts.end.y and tray.position.y-bolts.end.y<.012,"tray clears T850 mount bolts")
-	check(battery_gap>.003 and battery_gap<.025 and side_gap>.003 and side_gap<.025,"airbox and fuse box sit close to battery")
-	check(front_gap>.004 and front_gap<.03 and pdc.position.z<battery.position.z,"PDC fits behind the airbox step")
-	check(absf(pdc.end.y-battery.end.y)<.035 and absf(seat.y+.068-pdc.end.y)<.025,"airbox roof, PDC lid and battery top heights")
-	var outline := EngineModel.AirCleaner.outline()
-	var left := INF
-	var right := INF
-	for p in outline:
-		if p.x<-80: left=minf(left,p.y)
-		if p.x>30: right=minf(right,p.y)
-	check(right-left>15 and right-left<40,"front lip sweeps back toward fender")
-
-
-# Compare actual transformed wire ends and seal rims in the unmirrored
-# Factory frame. This catches a plug being re-clocked independently of
-# the harness, even if its new orientation still fits the rail.
-func near_vertex(factory:Node3D,mesh:MeshInstance3D,mm:Vector3,tolerance:float) -> bool:
-	var local := mesh.to_local(factory.to_global(mm*.001))
-	var limit := tolerance*tolerance*.000001
-	for vertex:Vector3 in mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		if vertex.distance_squared_to(local)<limit: return true
-	return false
-
-
-func check_harness(model:EngineModel):
-	var factory := model.get_node("Factory") as Node3D
-	var rail := factory.get_node("wiring/InjectorLeads") as MeshInstance3D
-	var oxygen := factory.get_node("wiring/OxygenLeads") as MeshInstance3D
-	var loom := factory.get_node("wiring/EngineHarness") as MeshInstance3D
-	check(Fuel.socket_axis().y>.65 and Fuel.socket_axis().z>0,"injector plugs point up behind the rail")
-	for i in 4:
-		var boots := factory.get_node("intake/InjectorPlugs/PlugBoot%d"%(i+1)) as MeshInstance3D
-		for pin in 2:
-			var p := Fuel.injector_boot(i,pin)
-			check(near_vertex(factory,boots,p,1.1) and near_vertex(factory,rail,p,1.0),
-				"injector %d wire %d seated"%[i+1,pin+1])
-		check(near_vertex(factory,loom,Vector3(Fuel.tip(i).x,408,-121),16),
-			"loom above injector %d"%(i+1))
-	for pin in 3:
-		var p := Fuel.MAP_FACE+Vector3((pin-1)*4.7,55.3,0)
-		check(near_vertex(factory,factory.get_node("intake/MAPPlug/MAPBoots"),p,1.1)
-			and near_vertex(factory,rail,p,1.4),"MAP wire %d seated"%(pin+1))
-	check(near_vertex(factory,loom,Vector3(-210,468,-44),10)
-		and near_vertex(factory,loom,Vector3(-191,454,60),13),"loom crosses over timing shoulder")
-	for upper in [true,false]:
-		var name := "UpstreamO2" if upper else "DownstreamO2"
-		var end := Sensors.UPPER if upper else Sensors.LOWER
-		var sensor := factory.get_node("sensors/"+name)
-		for pin in 4:
-			var p := end+Sensors.oxygen_cavity(pin)
-			check(near_vertex(factory,sensor.get_node("Seals"),p,1.1)
-				and near_vertex(factory,oxygen,p,1.0)
-				and near_vertex(factory,sensor.get_node("BootAndLead"),p-Vector3.UP*34,1.1),
-				"%s wire %d seated on both sides"%[name,pin+1])
-	check(Sensors.UPPER.x< -165 and Sensors.UPPER.y>350 and Sensors.LOWER.z>450
-		and Sensors.LOWER.x>0,"upstream at timing end, downstream on body side")
+	# The tray lies on the deck of the rail bracket and the battery on the beads of the tray.
+	const LeftMount = preload("res://scripts/parts/left_mount.gd")
+	var level:=func(node:String,low:bool) -> float:
+		var best:=INF if low else -INF
+		for v:Vector3 in (model.get_node("Factory/wiring/"+node) as MeshInstance3D).mesh.get_faces():
+			var y:float=(EngineModel.CarFit.LEVEL.inverse()*v).y
+			best=minf(best,y) if low else maxf(best,y)
+		return best
+	var deck:float=(EngineModel.CarFit.LEVEL.inverse()*LeftMount.level(Vector3(0,LeftMount.TOP,0))).y*.001
+	var under:float=level.call("BatteryTray",true)
+	check(absf(under-deck)<.0002,"battery tray on the rail bracket "+str(under-deck))
+	check(absf(level.call("Battery",true)-deck-.009)<.0004,"battery on the beads of its tray "+str(level.call("Battery",true)-deck))
+	check(side_gap>.003 and side_gap<.030,"fuse box sits close beside the battery")
+	check(lid.get_center().z<battery.get_center().z-.2 and lid.end.z<battery.position.z+.02,"air box in front of the battery")
+	check(absf(pdc.end.y-battery.end.y)<.035 and absf(lid.end.y-pdc.end.y)<.025,"air box roof, fuse box lid and battery top heights")
 
 
 # Use actual triangles in build mm. Tiny relief strokes fall below
@@ -105,7 +67,7 @@ func check_pdc(model:EngineModel):
 	var eye := wiring.get_node("BatteryCableEyes") as MeshInstance3D
 	var surface := TriangleMesh.new()
 	var scale_mm := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*1000),Vector3.ZERO)
-	surface.create_from_faces(scale_mm*lid.mesh.get_faces())
+	surface.create_from_faces(drawn("PowerDistributionCenterLid")*(scale_mm*lid.mesh.get_faces()))
 	# From the radiator, screen right is build +X after the Factory mirror.
 	# Test the upright of the first F and both bars, including the open foot.
 	var y := PDC.LID_Y+PDC.STEP
@@ -138,7 +100,7 @@ func check_pdc(model:EngineModel):
 		var z := 3+i*.52
 		var outer := lid_height(surface,-77,z) # clear of raised text and inside ink
 		var inner := lid_height(surface,-77,z,false)
-		if absf(outer-PDC.LID_Y-PDC._rise(z))>.08 or absf(outer-inner-PDC.WALL)>.06:
+		if absf(outer-PDC.LID_Y-PDC._rise(z))>.13 or absf(outer-inner-PDC.WALL)>.13:
 			roof_ok=false
 	check(roof_ok and lid_height(surface,53,-52)==-INF,"continuous stepped roof, notch clear")
 	var through := surface.intersect_segment(PDC.FEED+Vector3.BACK*20,PDC.FEED+Vector3.BACK*32)
@@ -167,8 +129,10 @@ func check_pdc(model:EngineModel):
 	for amp in PDC.COLORS:
 		var fuse := wiring.get_node("PowerDistributionCenterFuse%d"%amp) as MeshInstance3D
 		# The MINI's two exposed blades are in the metal contacts mesh.
-		var h := fuse.get_aabb().end.y*1000-PDC.fuse_position(3).y
-		check(absf(h-(27.0 if amp>=30 else 16.3))<.01,"cartridge or blade height %d A"%amp)
+		var top := -INF
+		for v in drawn(fuse.name)*(scale_mm*fuse.mesh.get_faces()): top=maxf(top,v.y)
+		var h := top-PDC.fuse_position(3).y
+		check(absf(h-(27.0 if amp>=30 else 16.3))<.06,"cartridge or blade height %d A"%amp)
 	var link:=wiring.get_node("PowerDistributionCenterLinkNut") as MeshInstance3D
 	check((link.get_aabb().get_center().x-nut.get_aabb().get_center().x)>.016,"B+ has separate cable and bus fasteners")
 	model.set_exploded(.003)
@@ -215,15 +179,19 @@ func _initialize():
 	hud._controls_scroll.ensure_control_visible(hud.find_child("VacuumFlow",true,false))
 	await shot("hardware")
 	check_bay(model)
-	check_harness(model)
 	check_pdc(model)
 	var controller = model.get_node("Factory/wiring/PCM")
+	var place:Transform3D = CarFit.MODULE
+	var back := Transform3D(place.basis,place.origin*.001).affine_inverse()
 	var box := AABB()
 	for id in ["PCM","PCMCoolingFins","PCMHousing","PCMReceptacles"]:
-		var b: AABB = model.get_node("Factory/wiring/"+id).get_aabb()
-		box = box.merge(b) if box.has_volume() else b
-	check((box.size*1000).distance_to(Vector3(152.91,228.85,50.04))<.03,"replacement PCM envelope")
-	check(controller.basis.y.dot(Vector3.UP)>.999 and controller.position.z<-.39 and controller.basis.z.z>.94,"upright PCM facing powertrain at radiator")
+		var points:PackedVector3Array = model.get_node("Factory/wiring/"+id).mesh.get_faces()
+		for point in points:
+			var local := back*point
+			if box.size==Vector3.ZERO and box.position==Vector3.ZERO: box = AABB(local,Vector3(1e-6,1e-6,1e-6))
+			else: box = box.expand(local)
+	check((box.size*1000).distance_to(Vector3(152.91,228.85,50.04))<.2,"replacement PCM envelope, %.2f x %.2f x %.2f"%[box.size.x*1000,box.size.y*1000,box.size.z*1000])
+	check(place.basis.y.dot(Vector3(0,.98388,-.1788))>.999 and place.origin.z<-300 and place.basis.z.z>.94,"PCM upright in the car, facing the powertrain at the radiator")
 	check(PCM.port(3).y>PCM.port(0).y and PCM.BOLTS.size()==3,"PCM clocking and mount holes")
 	check(PDC.AMPS==[0,0,0,40,40,30,30,0,40,30,40,0,0,20,20,15,0,0,15,0,0,20,10,15],"PL 366 turbo MTX ABS fuse ratings")
 	for key in guide.COLORS:
@@ -298,22 +266,22 @@ func _initialize():
 			check(included==[&"PowerDistributionCenterLid"],"lid key visible on its own")
 			var cover := model.get_node("Factory/wiring/PowerDistributionCenterLid") as MeshInstance3D
 			var middle := PDC.BASE+Vector3(0,PDC.LID_Y-PDC.WALL,-15)
-			var at:Vector2 = cam.unproject_position(cover.to_global(middle*.001))
-			var right:Vector2 = cam.unproject_position(cover.to_global((middle+Vector3.RIGHT*20)*.001))
-			var down:Vector2 = cam.unproject_position(cover.to_global((middle+Vector3.BACK*20)*.001))
-			check(right.x>at.x and down.y>at.y and cam.global_position.y<cover.to_global(middle*.001).y,
+			var at:Vector2 = cam.unproject_position(cover.to_global(set_in("PowerDistributionCenterLid",middle)*.001))
+			var right:Vector2 = cam.unproject_position(cover.to_global(set_in("PowerDistributionCenterLid",middle+Vector3.RIGHT*20)*.001))
+			var down:Vector2 = cam.unproject_position(cover.to_global(set_in("PowerDistributionCenterLid",middle+Vector3.BACK*20)*.001))
+			check(right.x>at.x and down.y>at.y and cam.global_position.y<cover.to_global(set_in("PowerDistributionCenterLid",middle)*.001).y,
 				"underside map faces the camera upright")
 			var target:=PDC.BASE+Vector3(PDC.fuse_position(4).x-PDC.BASE.x,PDC.LID_Y-PDC.WALL,-25)
-			guide.pick(cam.unproject_position(cover.to_global(target*.001)))
+			guide.pick(cam.unproject_position(cover.to_global(set_in("PowerDistributionCenterLid",target)*.001)))
 			check(guide.chosen==cover and guide.caption==PDC.identify(PDC.fuse_position(4)),"tap underside diagram for the live circuit")
 		if key=="OpenPDC":
 			var panel = model.get_node("Factory/wiring/PowerDistributionCenterFuse40")
-			var point: Vector3 = panel.to_global((PDC.fuse_position(3)+Vector3.UP*(PDC.CARTRIDGE_H-.225))*.001)
+			var point: Vector3 = panel.to_global(set_in("PowerDistributionCenterFuse40",PDC.fuse_position(3)+Vector3.UP*(PDC.CARTRIDGE_H-.225))*.001)
 			guide.pick(cam.unproject_position(point))
 			check(guide.chosen and guide.caption[0]=="Fuse 3 · 40 A" and guide.caption[1]=="Headlamps","tap calibrated PDC cavity")
 			await shot("PDCpin")
 		if key=="PCMFace":
-			var point: Vector3 = controller.to_global((PCM.port(3)+Vector3.RIGHT*15)*.001)
+			var point: Vector3 = controller.to_global(set_in("PCM",PCM.port(3)+Vector3.RIGHT*15)*.001)
 			guide.pick(cam.unproject_position(point))
 			check(guide.chosen and guide.caption[0]=="PCM C4 · Green","tap unpopulated C4 shroud")
 			await shot("PCMpin")

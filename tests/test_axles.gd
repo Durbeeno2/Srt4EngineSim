@@ -5,6 +5,8 @@ const Main = preload("res://main.tscn")
 const Gear = preload("res://scripts/parts/t850_quaife.gd")
 const Support = preload("res://scripts/parts/intermediate_shaft.gd")
 const Axle = preload("res://scripts/parts/cv_axles.gd")
+## Views whose slider takes the bearing off the shaft and apart.
+const PRESSED := ["CarrierView","IntermediateDrive"]
 var failures := 0
 var count := 0
 
@@ -36,7 +38,7 @@ func support_mounts(ax:Node3D):
 	var sleeves := _tree_mm(ax.get_node("CarrierSleeves"))
 	var z := Vector3.BACK
 	var x := Vector3.RIGHT
-	for pad in [Vector3(-113,57,102.5),Vector3(-8.8,15.3,125.7)]:
+	for pad in Support.BLOCK_PADS:
 		var p:Vector3 = pad
 		var seat := p+z*11
 		_seat(upper,seat+z*7.1,z,"M10 head")
@@ -49,11 +51,13 @@ func support_mounts(ax:Node3D):
 			_seat(upper,seat+radial*8,-z,"M10 shoulder")
 			var at := seat+radial*4.9
 			check(not bracket.intersect_segment(at,at-z*12),"M10 clears carrier")
+			# Tap drill of the M10 x 1.5 thread in the scanned block.
+			at = seat+radial*4.2
 			check(not block.intersect_segment(at,at-z*25),"M10 clears drilled block")
 			var lip := seat+radial*10.6
 			check(not bracket.intersect_segment(lip+z*.2,lip+z*110),"M10 axial removal")
 	for side in [-1,1]:
-		var seat := Vector3(-131,-3,205+side*23)
+		var seat:Vector3 = Support.CENTER+Vector3(Support.STATION-5,Support.EARS[0].y,side*23)
 		_seat(lower,seat-x*6.1,-x,"M8 head")
 		_seat(lower,seat+x*20,x,"M8 reach")
 		for i in 8:
@@ -66,31 +70,49 @@ func support_mounts(ax:Node3D):
 			check(not sleeves.intersect_segment(at,at+x*9),"M8 clears slot")
 			check(not bracket.intersect_segment(at,at+x*20),"M8 clears foot")
 
-# Minimum radial distance to projected case edges over the swept CV path.
-# Includes the screw pads and flutes, which can miss the static joint yet
-# catch the large band as the left stub is withdrawn.
+# The left inner joint turns close to the gearbox, and its boot has to pass the joint face
+# of the case when the shaft is drawn out. Radii round the shaft in 2 mm slices: the joint
+# with the ears of its straps while it runs, without the ears (turned away) on the way out.
 func clearance(trans:Node3D):
-	var min_radius := INF
-	var axis := Vector2(Gear.C.y,Gear.C.z)
+	var axis := Vector2(Axle.AXIS.y,Axle.AXIS.z)
+	var factory := (trans.get_parent() as Node3D).global_transform.affine_inverse()
+	var wall := {}
 	for key in ["T850SplitFace","T850Case","T850EndHousing","T850CoverBolts"]:
 		var mi := trans.get_node(key) as MeshInstance3D
-		var faces := mi.mesh.get_faces()
+		var faces:PackedVector3Array = factory*mi.global_transform*mi.mesh.get_faces()
 		for j in range(0,faces.size(),3):
 			for k in 3:
 				var a := faces[j+k]*1000
 				var b := faces[j+(k+1)%3]*1000
-				if maxf(a.x,b.x)<418.0 or maxf(a.z,b.z)<145.0: continue
-				if a.x<418: a = a.lerp(b,(418-a.x)/(b.x-a.x))
-				if b.x<418: b = b.lerp(a,(418-b.x)/(a.x-b.x))
-				var p := Geometry2D.get_closest_point_to_segment(axis,Vector2(a.y,a.z),Vector2(b.y,b.z))
-				min_radius=minf(min_radius,p.distance_to(axis))
-	var swept := 0.0
-	for key in ["InnerCup","InnerBoot","InnerBands","OuterBell","OuterToneRing","OuterBoot","OuterBands"]:
+				if maxf(a.x,b.x)<404.0 or Vector2(a.y,a.z).distance_to(axis)>90.0: continue
+				for i in range(floori(minf(a.x,b.x)*.5),floori(maxf(a.x,b.x)*.5)+1):
+					var lo := clampf(inverse_lerp(a.x,b.x,i*2.0) if absf(a.x-b.x)>.01 else 0.0,0,1)
+					var hi := clampf(inverse_lerp(a.x,b.x,i*2.0+2.0) if absf(a.x-b.x)>.01 else 1.0,0,1)
+					var p := a.lerp(b,lo)
+					var q := a.lerp(b,hi)
+					var near := Geometry2D.get_closest_point_to_segment(axis,Vector2(p.y,p.z),Vector2(q.y,q.z))
+					wall[i]=minf(wall.get(i,INF),near.distance_to(axis))
+	var turning := {}
+	var strap := {}
+	for key in ["InnerCup","InnerBoot","InnerBands"]:
 		var piece := trans.get_parent().get_node("axles/LeftAxle"+key) as MeshInstance3D
-		for v in piece.mesh.get_faces():
-			swept=maxf(swept,Vector2(v.y,v.z).length()*1000)
-	print("T850 tail case radial envelope %.2f mm, left CV maximum %.2f mm" % [min_radius,swept])
-	check(is_finite(min_radius) and min_radius>swept,"T850 clears rotating CV and bands")
+		var place := factory*piece.global_transform
+		for v:Vector3 in place*piece.mesh.get_faces():
+			var i := floori(v.x*500)
+			var r := Vector2(v.y,v.z).distance_to(axis*.001)*1000
+			turning[i]=maxf(turning.get(i,0.0),r)
+			if r<45.5: strap[i]=maxf(strap.get(i,0.0),r)
+	var running := INF
+	var leaving := INF
+	var widest := 0.0
+	for i in range(202,320):
+		widest=maxf(widest,strap.get(i,0.0))
+		if not wall.has(i): continue
+		running=minf(running,wall[i]-turning.get(i,0.0))
+		leaving=minf(leaving,wall[i]-widest)
+	print("Left joint beside the T850: %.2f mm while turning, %.2f mm on the way out" % [running,leaving])
+	check(is_finite(running) and running>.2,"T850 clears rotating CV and bands")
+	check(leaving>.2,"boot strap passes the case joint")
 
 func bearing_spread(game,ax:Node3D):
 	var cam:OrbitCamera = game.get_node("Camera3D")
@@ -115,11 +137,26 @@ func bearing_spread(game,ax:Node3D):
 				for key in rates:
 					var mi := ax.get_node(key) as MeshInstance3D
 					check(mi.is_visible_in_tree() and (view=="" or mi in cam._anchors),key+" shown "+label)
-					check((mi.global_transform*station).distance_to(center)<1e-6,key+" concentric "+label)
-					var spin := Basis(Vector3.RIGHT,(phase-state.drive.split_angle)*rates[key])
+					var apart:Vector3 = mi.global_transform*station-center
+					# On the press the rings, cage and seals leave each other along the shaft.
+					if view in PRESSED: apart.x=0
+					check(apart.length()<1e-6,key+" concentric "+label)
+					var spin := Basis(Vector3.RIGHT,(phase-state.drive.split_angle)*rates[key]*EngineSpecs.TURN)
 					check(mi.basis.is_equal_approx(spin),key+" rotation "+label)
 				if t==0:
 					check(center.distance_to(home)<1e-6,"bearing reseats "+label)
+				elif view in PRESSED:
+					var at := {}
+					for key in ["CarrierHousing","CarrierSleeves","CarrierBearingInner","CarrierCage","CarrierBearingOuter","CarrierSeals","IntermediateShaft"]:
+						at[key]=(ax.get_node(key) as Node3D).position.x*1000
+					check(is_equal_approx(at.CarrierHousing,at.CarrierSleeves),"sleeves stay seated "+label)
+					if t<.3:
+						for key in ["CarrierBearingInner","CarrierCage","CarrierBearingOuter","CarrierSeals","IntermediateShaft"]:
+							check(is_equal_approx(at[key],at.CarrierHousing),key+" still together "+label)
+					if t==1.0:
+						var line := ["IntermediateShaft","CarrierHousing","CarrierBearingInner","CarrierCage","CarrierBearingOuter","CarrierSeals"]
+						for i in range(1,line.size()):
+							check(at[line[i-1]]-at[line[i]]>20.0,"%s off %s %s"%[line[i],line[i-1],label])
 				elif view!="":
 					var housing := ax.get_node("CarrierHousing") as MeshInstance3D
 					check(housing.position.is_equal_approx(ax.get_node("CarrierSleeves").position),"sleeves stay seated "+label)
@@ -154,8 +191,8 @@ func _run():
 			for child in ax.get_children():
 				if child.name.begins_with(side+"Axle") or (side=="Right" and (child.name.begins_with("Intermediate") or child.name=="CarrierBearingInner")):
 					check(gear.basis.is_equal_approx(child.basis),str(child.name)+" tracks its side gear")
-					check(Vector2(child.position.y,child.position.z).distance_to(Vector2(-.042,.205))<1e-6,str(child.name)+" concentric")
-		var cage := Basis(Vector3.RIGHT,(pair.x-pair.y)*Support.CAGE_RATE)
+					check(Vector2(child.position.y,child.position.z).distance_to(Vector2(Axle.AXIS.y,Axle.AXIS.z)*.001)<1e-6,str(child.name)+" concentric")
+		var cage := Basis(Vector3.RIGHT,(pair.x-pair.y)*Support.CAGE_RATE*EngineSpecs.TURN)
 		for key in ["CarrierCage","CarrierBalls"]:
 			check(cage.is_equal_approx(ax.get_node(key).basis),key+" follows bearing pitch")
 		for key in ["CarrierSupport","CarrierHousing","CarrierBearingOuter","CarrierBolts","CarrierSupportBolts"]:
@@ -173,7 +210,7 @@ func _run():
 	state.drive.carrier_angle=1.84
 	state.drive.split_angle=-.71
 	model.apply_state(state)
-	check(ax.get_node("RightAxleBar").basis.is_equal_approx(Basis(Vector3.RIGHT,2.55)),"axles turn with gearbox hidden")
+	check(ax.get_node("RightAxleBar").basis.is_equal_approx(Basis(Vector3.RIGHT,2.55*EngineSpecs.TURN)),"axles turn with gearbox hidden")
 	bearing_spread(game,ax)
 	model.set_group_visible(&"axles",false)
 	clearance(trans)

@@ -3,6 +3,7 @@
 ## Straight ahead at nominal ride height. Suspension travel is not simulated.
 extends RefCounted
 const Drive = preload("res://scripts/sim/t850_drive.gd")
+const S = preload("res://scripts/engine_specs.gd")
 
 var _left: Array[MeshInstance3D] = []
 var _right: Array[MeshInstance3D] = []
@@ -25,9 +26,9 @@ func pose(d:Drive) -> void:
 	# Same unwrapped phases as the Quaife side gears. Disengaging the
 	# clutch does not stop a coasting car's wheels. Keep translation intact
 	# so the same shaft turns about its own centre in the separated view.
-	var left := Basis(Vector3.RIGHT,fposmod(d.carrier_angle+d.split_angle,TAU))
-	var right := Basis(Vector3.RIGHT,fposmod(d.carrier_angle-d.split_angle,TAU))
-	var cage := Basis(Vector3.RIGHT,fposmod((d.carrier_angle-d.split_angle)*_cage_rate,TAU))
+	var left := Basis(Vector3.RIGHT,S.TURN*fposmod(d.carrier_angle+d.split_angle,TAU))
+	var right := Basis(Vector3.RIGHT,S.TURN*fposmod(d.carrier_angle-d.split_angle,TAU))
+	var cage := Basis(Vector3.RIGHT,S.TURN*fposmod((d.carrier_angle-d.split_angle)*_cage_rate,TAU))
 	for mi in _left: mi.basis=left
 	for mi in _right: mi.basis=right
 	for mi in _cage: mi.basis=cage

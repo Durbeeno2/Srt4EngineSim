@@ -7,6 +7,7 @@ var model: EngineModel
 var faults := {}
 var cases := 0
 var meshes := 0
+var hud: Node
 
 
 func _initialize() -> void:
@@ -22,16 +23,24 @@ func _check(ok: bool, what: String, part: String = "") -> void:
 
 
 func _project(mi: MeshInstance3D) -> Rect2:
-	var box := mi.get_aabb()
+	# Outline points. The corners of a slanted part's box lie far outside it.
+	var tips := OrbitCamera._tips(mi.mesh)
 	var rect := Rect2()
 	var size := root.get_visible_rect().size
-	for i in 8:
-		var p := mi.global_transform*box.get_endpoint(i)
+	for i in tips.size():
+		var p := mi.global_transform*tips[i]
 		var uv := cam.unproject_position(p)/size
 		_check(p.is_finite() and uv.is_finite() and cam.is_position_in_frustum(p),"clipping",mi.name)
 		if i==0: rect=Rect2(uv,Vector2.ZERO)
 		else: rect=rect.expand(uv)
 	return rect
+
+
+## The area that the open panels leave to the engine.
+func _free() -> Rect2:
+	var size := root.get_visible_rect().size
+	var area: Rect2 = hud._guide.frame
+	return Rect2(area.position/size,area.size/size).grow(.004)
 
 
 func _inspect_pose() -> void:
@@ -41,7 +50,7 @@ func _inspect_pose() -> void:
 		_check(mi.global_transform.is_finite(),"invalid transform",mi.name)
 		if cam.inspection in OrbitCamera.CLOSE_UP and model._exploded<.14: continue
 		var rect := _project(mi)
-		_check(Rect2(.16,.045,.68,.75).encloses(rect),"HUD overlap",mi.name)
+		_check(_free().encloses(rect),"HUD overlap",mi.name)
 
 
 func _travel(poses: Dictionary, id: String) -> Vector3:
@@ -118,6 +127,7 @@ func _run() -> void:
 	var keys := OrbitCamera.DETAILS+OrbitCamera.CONTEXT_VIEWS+["Shafts"]
 	var samples := [1,10,25,50,65,72,75,90,100]
 	if "--all-steps" in OS.get_cmdline_user_args(): samples=range(1,101)
+	hud=game.hud
 	var slider: HSlider=game.hud.find_child("ExplodedSlider",true,false)
 	var last:=0.
 	for i in range(1,1001):
@@ -183,12 +193,12 @@ func _run() -> void:
 	var installed:=cam.global_transform
 	for mi:MeshInstance3D in cam._full_meshes:
 		if mi.is_visible_in_tree() and mi.mesh:
-			_check(Rect2(.16,.045,.68,.75).encloses(_project(mi)),"installed HUD overlap",mi.name)
+			_check(_free().encloses(_project(mi)),"installed HUD overlap",mi.name)
 	slider.value=1.0
 	for mi: MeshInstance3D in cam._full_meshes:
 		if not mi.is_visible_in_tree() or not mi.mesh: continue
 		var rect := _project(mi)
-		_check(Rect2(.16,.045,.68,.75).encloses(rect),"assembly HUD overlap",mi.name)
+		_check(_free().encloses(rect),"assembly HUD overlap",mi.name)
 	slider.value=0.0
 	_check(cam.global_transform.is_equal_approx(installed),"return to installed A/C framing")
 	model.set_group_visible(&"ac_lines",false)

@@ -5,10 +5,15 @@
 extends RefCounted
 const F = preload("res://scripts/parts/fuel_system.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
-const CENTER := Vector3(469,300,210)
+const CarFit = preload("res://scripts/parts/car_fit.gd")
 const Z := Vector3.BACK
-const ENGINE := CENTER-Z*45
-const BODY := CENTER+Z*45
+const CENTER := Vector3.ZERO
+## Behind the battery, solved in two bay photos (about 10 mm). The pair stands level.
+const PLACE := Vector3(394.4,444.3,204.9)
+
+
+static func seat() -> Transform3D:
+	return Transform3D(CarFit.LEVEL,PLACE)
 
 
 static func _tail(parts:Array,side:float) -> void:
@@ -37,7 +42,7 @@ static func _tail(parts:Array,side:float) -> void:
 		[7.1,41.15],[7.1,44],[6.65,45],[0,45]],CENTER,frame,20))
 
 
-static func build() -> ArrayMesh:
+static func build() -> Array:
 	var parts := [
 		F.plate(35.3,17.7,3.5,17,CENTER-Z*9.5),
 		F.plate(36.7,19.2,4,2.6,CENTER-Z*1.3),
@@ -59,4 +64,4 @@ static func build() -> ArrayMesh:
 	parts.append(F.plate(9,1.5,.5,7,CENTER+Vector3(0,11.85,11)))
 	for j in 3:
 		parts.append(F.plate(7.8,.85,.4,.9,CENTER+Vector3(0,12.9,9+j*2)))
-	return K.merge(parts)
+	return F.piece(K.merge(parts),PLACE,CarFit.LEVEL)

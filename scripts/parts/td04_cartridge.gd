@@ -12,8 +12,15 @@ const BRONZE_KEYS := ["TurboHotBearing","TurboColdBearing","TurboThrustBearing"]
 # Melett TD04 pp. 6–8, standard journal shaft OD 7.490–7.493.
 # This is a family fit for the nominal 7.5 mm TD04LR shaft.
 const JOURNAL_SHAFT_R := 3.746
-const HOT_CLIP_X := -4.46
+# The two journals stand evenly either side of the oil inlet, 3.2 mm toward the turbine.
+const HOT_CLIP_X := -8.86
+const HOT_JOURNAL_X := -13.4
 const COLD_CLIP_X := 2.46
+
+
+## The housing stands upright in the car while the engine leans back 10.3 degrees, so the
+## oil holes of the parts inside turn with it.
+static var UPRIGHT := Basis(Vector3.RIGHT,-.179769)
 
 
 static func _turned(points: Array,seg:=48) -> ArrayMesh:
@@ -130,10 +137,10 @@ static func _thrust() -> ArrayMesh:
 ## 49377-00220 reverse-rotation shaft. Wheel and shaft stay welded.
 ## The M5 nose passes through the superback wheel. No separate tip cap.
 static func _shaft() -> ArrayMesh:
-	var shaft:=_turned([Vector2(0,-20),Vector2(7.66,-20),Vector2(7.76,-19.84),
-		Vector2(7.76,-18.04),Vector2(6.93,-18.04),Vector2(6.93,-16.36),
-		Vector2(7.76,-16.36),Vector2(7.76,-15.82),Vector2(7.45,-15.52),
-		Vector2(4.65,-15.52),Vector2(JOURNAL_SHAFT_R,-14.84),Vector2(JOURNAL_SHAFT_R,12),
+	var shaft:=_turned([Vector2(0,-35.6),Vector2(7.66,-35.6),Vector2(7.76,-35.44),
+		Vector2(7.76,-33.64),Vector2(6.93,-33.64),Vector2(6.93,-31.96),
+		Vector2(7.76,-31.96),Vector2(7.76,-31.42),Vector2(7.45,-31.12),
+		Vector2(5.2,-31.12),Vector2(4.65,-30.1),Vector2(JOURNAL_SHAFT_R,-23.1),Vector2(JOURNAL_SHAFT_R,12),
 		Vector2(2.5,12),Vector2(2.5,55.8),Vector2(2.068,56),Vector2(0,56)],48)
 	var tip:=_turned([Vector2(0,62),Vector2(2.068,62),Vector2(1.83,62.3),Vector2(0,62.3)],24)
 	return K.merge([[shaft],[FlangeBolt.thread(2.5,.8,56,62,24),Transform3D(X,Vector3.ZERO)],[tip]])
@@ -158,14 +165,16 @@ static func _journal_seat(x:float) -> ArrayMesh:
 ## Use a distinct bearing bore, grooved seal insert and external seal land.
 ## CHRA casting in tools/cast_cartridge.py opens directly into both profiles.
 static func registers() -> ArrayMesh:
-	var hot:=_turned([Vector2(7.96,-18.98),Vector2(9.18,-18.98),Vector2(9.6,-18.54),
-		Vector2(23,-18.54),Vector2(24.76,-20.47),Vector2(24.98,-22),
-		Vector2(42,-22),Vector2(42,-21),Vector2(38,-18),Vector2(30,-15),
-		Vector2(7.96,-15),Vector2(7.96,-18.98)],80)
+	# Flange under the V clamp, pilot in the turbine housing and the seal ring's bore. The
+	# lip, the pilot and the shoulder that holds the back plate are measured there.
+	var hot:=_turned([Vector2(7.96,-34.9),Vector2(9.2,-34.9),Vector2(9.6,-34.5),Vector2(22.6,-34.5),
+		Vector2(23,-34.1),Vector2(23,-32.6),Vector2(26.9,-32.6),Vector2(27.25,-32.2),Vector2(27.25,-21.55),
+		Vector2(35.1,-21.55),Vector2(35.1,-20.7),Vector2(34.3,-18.5),Vector2(30.8,-16.9),Vector2(24,-16.9),
+		Vector2(24,-30.9),Vector2(7.96,-30.9),Vector2(7.96,-34.9)],96)
 	var cold:=_turned([Vector2(20.48,16),Vector2(32,16),Vector2(37,19),
-		Vector2(41,21.7),Vector2(48.9,21.7),Vector2(49.1,22.1),Vector2(49.1,22.4),
-		Vector2(46.44,22.4),Vector2(46.44,25.19),Vector2(49.1,25.19),Vector2(49.1,25.6),
-		Vector2(48,26),Vector2(30,26),Vector2(29.6,25.6),Vector2(20.48,25.6),
+		Vector2(38.4,20.6),Vector2(42.5,21.7),Vector2(42.7,22.1),Vector2(42.7,22.4),
+		Vector2(40.04,22.4),Vector2(40.04,25.19),Vector2(42.7,25.19),Vector2(42.7,25.6),
+		Vector2(41.6,26),Vector2(30,26),Vector2(29.6,25.6),Vector2(20.48,25.6),
 		Vector2(20.48,25.2),Vector2(22.24,25.2),Vector2(22.24,23.49),
 		Vector2(20.48,23.49),Vector2(20.48,16)],80)
 	# Pierced seat behind the thrust bearing, aligned to the oil takeoff.
@@ -182,18 +191,20 @@ static func parts() -> Dictionary:
 	var tab:=K.extrude(K.rounded_rect(6,5,1),.4)
 	return {
 		"TurboShaft":_shaft(),
-		"TurboHeatShield":_turned([Vector2(9.26,-19.76),Vector2(23.72,-19.76),
-			Vector2(24.38,-21.18),Vector2(24.67,-21.18),Vector2(24.46,-20.45),
-			Vector2(23.35,-19.37),Vector2(23,-18.93),Vector2(9.43,-18.93),Vector2(9.26,-19.35),Vector2(9.26,-19.76)],64),
-		"TurboTurbineSeal":_split(-17.2,7.05,7.9,1.6,.039),
+		# Back plate behind the turbine wheel. Its rim is held against the shoulder of the
+		# housing, its face stands level with the edge of the throat.
+		"TurboHeatShield":_turned([Vector2(9.26,-36.7),Vector2(23.5,-36.7),Vector2(24.2,-36),
+			Vector2(24.2,-33.45),Vector2(27.2,-33.45),Vector2(27.2,-32.65),Vector2(23.9,-32.65),
+			Vector2(23.4,-33.15),Vector2(23.4,-35.9),Vector2(9.26,-35.9),Vector2(9.26,-36.7)],64),
+		"TurboTurbineSeal":_split(-32.8,7.05,7.9,1.6,.039),
 		"TurboHotClip":_split(HOT_CLIP_X,5.75,6.85,.9,.14),
-		"TurboHotBearing":K.merge([[journal,Transform3D(Basis.IDENTITY,Vector3.LEFT*.009)]]),
+		"TurboHotBearing":K.merge([[journal,Transform3D(Basis.IDENTITY,Vector3.RIGHT*HOT_JOURNAL_X*K.MM)]]),
 		"TurboColdBearing":K.merge([[journal,Transform3D(Basis.IDENTITY,Vector3.RIGHT*.007)]]),
 		"TurboColdClip":_split(COLD_CLIP_X,5.75,6.85,.9,.14),
 		"TurboThrustSpacer":_turned([Vector2(2.55,12),Vector2(5.77,12),Vector2(5.95,12.2),
 			Vector2(5.95,13.45),Vector2(4.05,13.45),Vector2(4.05,16.3),Vector2(2.55,16.3),Vector2(2.55,12)]),
-		"TurboThrustBearing":_thrust(),
-		"TurboOilDeflector":K.merge([[deflector],[tab,Transform3D(YZ,Vector3(16.51,-16,0)*K.MM)]]),
+		"TurboThrustBearing":K.merge([[_thrust(),Transform3D(UPRIGHT,Vector3.ZERO)]]),
+		"TurboOilDeflector":K.merge([[deflector],[tab,Transform3D(UPRIGHT*YZ,UPRIGHT*Vector3(16.51,-16,0)*K.MM)]]),
 		"TurboThrustCollar":_turned([Vector2(2.55,16.3),Vector2(7,16.3),Vector2(7,17.47),
 			Vector2(6.65,17.7),Vector2(5.75,17.7),Vector2(5.75,18.35),Vector2(7,18.55),
 			Vector2(7,19.3),Vector2(4.87,19.3),Vector2(4.87,21.56),Vector2(4.18,21.56),
@@ -206,6 +217,6 @@ static func parts() -> Dictionary:
 			Vector2(20.24,20.9),Vector2(20.24,23.49),Vector2(14,23.49),Vector2(10.25,25.51),
 			Vector2(5.42,25.51),Vector2(5.07,25.24),Vector2(5.07,19.58)],72),
 		"TurboPlateClip":_split(24.34,18.49,22.1,1.6,.13,true),
-		"TurboCoverOSeal":_oring(23.8,47.86,1.34),
+		"TurboCoverOSeal":_oring(23.8,41.46,1.34),
 		"TurboShaftNut":_nut()
 	}

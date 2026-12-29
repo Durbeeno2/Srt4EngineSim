@@ -1,8 +1,9 @@
 # EDV manifold supports, TD04LR and fluid connections
 
-This note distinguishes catalog dimensions from fits in the simulator. Figure
-references below use the PL/SRT-4 factory service manual. Coordinates are
-millimetres in the model's construction frame before the vehicle mirror.
+This note separates catalog and manual dimensions from fits in the simulator.
+Figure references use the PL/SRT-4 factory service manual. Coordinates are
+millimeters from the middle of the crankshaft: toward the gearbox, up, and
+toward the firewall, in the engine's own axes.
 
 ## Manifold stays
 
@@ -10,57 +11,58 @@ PL 9-155 Fig. 124 and 8F Figs. 25–26 place the intake support between
 the lower intake casting and the middle starter attachment. The
 [2004 EDV heat shield plate](https://www.moparpartsgiant.com/parts-list/2004-dodge-neon/engine/manifold_heat_shields.html)
 identifies support 5045004AA and screw 6500399 (M10 × 1.5 × 20 mm).
-The model has a pierced strap and tapped upper seat. The lower eye shares
-the 57 mm starter fastener. The 3 mm strap and its centres are fits. PL
-9-109 and 9-155 disagree on tightening information, so the upper connection
-has no torque label. The separate [throttle plate, item 9](https://www.moparpartsgiant.com/parts-list/2004-dodge-neon/fuel/throttle_body.html)
+Its lower eye shares the 57 mm starter screw. The lug of the later manifold
+casting sits 9 mm nearer to the gearbox than the starter ear, so the strap
+is set over by that much. That offset is an inference. PL 9-109 and 9-155
+disagree on the torque of the upper screw, so its label gives none. The
+separate [throttle plate, item 9](https://www.moparpartsgiant.com/parts-list/2004-dodge-neon/fuel/throttle_body.html)
 lists 6501690, M8 × 1.25 × 90 mm. Both long screws cross the spacer.
 
-PL 11-8 Fig. 11 and 11-13 Figs. 23–24 show two distinct stays on the hot
-side. The [2004 Neon manifolds plate](https://www.moparpartsgiant.com/parts-list/2004-dodge-neon/engine/manifolds.html)
-lists 4884272AB and 4884412AA. The [2005 EDV plate](https://www.moparpartsgiant.com/parts-list/2005-dodge-neon/engine/intake_exhaust_manifold.html)
-and [PT EDV plate 2.4LT-820](https://pt.cruiser.repair/downloads/2006.Chrysler.PT.Cruiser.Parts.Catalog.pdf#page=192)
-help distinguish the hardware. The latter is a cross-check for shared part
-numbers only.
+The hot side has two stays, 4884272AB and 4884412AA in the
+[2004 Neon manifolds plate](https://www.moparpartsgiant.com/parts-list/2004-dodge-neon/engine/manifolds.html).
+Both are traced in 8W-91 Fig. 16 and PL 11-8 Fig. 11 at the same time,
+within about 3 mm. The long one stands on the block and bolts to the inner
+face of the turbine lug. The short one hangs on a stud that points down out
+of the outlet elbow, crosses behind the long one and hooks round its outer
+wall. **Both feet share one stud and one nut on the drilled block rail.**
+Versions up to v0.80 showed a separate stud for each foot.
 
-| Joint | Model fastener | Evidence and limits |
+| Joint | Fastener | Evidence |
 |---|---|---|
-| Long stay at turbine feed | 6501596, M10 × 1.5 × 45 | Through eye, with conical washer under head. The registered bare casting places its axis near Y 253, Z 243. |
-| Long stay at block | 6507562AA, M10 × 1.5 × 36 | Fitted to the drilled split rail at (73, 14.8, 129). |
-| Short stay at oxygen sensor housing | 6506423AA, M8 × 1.25 × 49.9 | Separate drilled boss on the elbow wall. |
-| Short stay at block | 6506343AA, M10 × 1.5 | 57 overall and 25 for the fitted block end. The stud below the oil feed is assigned by position in Fig. 24. |
+| Long stay at the turbine lug | 6501596, M10 × 1.5 × 45, nut 6101510 | 54 N·m, PL 11-9 |
+| Short stay at the outlet elbow | Stud 6507562AA, M10 × 1.5, 52 mm overall, nut 6101510 | 54 N·m, PL 11-9 |
+| Both stays at the block | Stud 6506343AA, M10 × 1.5, 57 mm overall, nut 6101510 | 54 N·m, PL 11-9. Block end 25 mm, fitted. |
+| Oil cooler supply tube at the block | Stud 6506423AA, M8 × 1.25 × 49.9 | Assigned by its place below the turbo oil feed |
 
-The [later EDV catalog](https://www.moparpartsgiant.com/parts-list/2009-chrysler-pt_cruiser/engine/exhaust_manifold_turbocharger_assembly.html)
-also calls out these supports. Each stay has two removable nuts. The upper
-turbo nut is on the opposite face of the casting from the screw head. The
-other three retain the eyes on shouldered studs. The stud shoulders, socket depths, bends and
-4.5 mm sheet gauge are estimates. The two carrier feet use (-113, 57, 102.5)
-and (-8.8, 15.3, 125.7), per PL 3-8 Fig. 17 and 3-21 Fig. 2. This leaves the
-short stay at (-17, 57, 110.7) and the unassigned hole at (134.4, 15.3, 129)
-open. Exact hole-to-stay matching still needs confirmation on a complete
-engine. The [four elbow screws](https://blog.modernperformance.com/03-05-dodge-srt4-o2-housing-to-turbo-bolt-information-on-boltthread-pitchlength)
-are M8 × 1.25 × 20. These differ from the ten head attachments. The
-[Modern Performance head hardware set](https://www.modernperformance.com/products/mopar-oem-exhaust-manifold-bolts-03-05-neon-srt-4)
-and catalog quantities disagree on the screw/stud split.
+The gauge of 3 mm, the edge radii and the stud shoulders are estimates. The
+[PT EDV plate 2.4LT-820](https://pt.cruiser.repair/downloads/2006.Chrysler.PT.Cruiser.Parts.Catalog.pdf#page=192)
+served as a cross-check for shared part numbers only.
+
+## Heat shields
+
+Upper shield 4884273AC and lower shield 4884274AC. Seam, creases, beads,
+pockets and screws are traced in the same two factory views and agree within
+2 mm. The sheet between them, the skirt behind the head cover and the 0.9 mm
+gauge are estimates. The parts book draws a few more tabs than these views
+show. The lower tabs overlap the upper ones as PL 11-8 asks. The shields
+start hidden so the manifold stays in view. **Parts → Engine → Heat shields**
+turns them on.
 
 ## Exhaust fasteners and sensor seats
 
-PL 11-9 Fig. 13 shows ten attachment positions. The ten visible heads
-share an M8 × 1.25 envelope. Their modeled 30 mm reach leaves 19 mm in
-the head. Smooth Ø8.5 passages through the pads and slightly larger
-clearance cuts in the backing wall are display relief for moving the
-external thread. These dimensions describe neither a tap drill nor a
-thread root. The gallery footing previously blocked the upper row at
-about 10.7 mm depth and the lower wall blocked the lower row at 14.1 mm.
-Both rows now continue into the blind bosses.
+The manifold and turbine housing are one casting, 4884234. Its skin, machined
+faces, bores, threads and throat are measured on the part. The passages behind
+the openings and one strip of wall above the outlet flange are estimates.
 
-The registered manifold shows underside scallops about the two inner
-lower screws and a narrowing shoulder at the upper No. 4 screw. The
-available radius at the latter drops from about 9 mm to 5.5 mm as
-Z increases from 125 to 135. The exploded display withdraws the
-fasteners 20.2 mm from their seats, clearing the head while leaving the
-shanks guided by the manifold. A longer straight pull would cross the
-casting. The relief, remaining wall and display travel are fits.
+PL 11-9 Fig. 13 shows ten M8 × 1.25 attachments at the head. The catalog
+quantities and the [Modern Performance hardware set](https://www.modernperformance.com/products/mopar-oem-exhaust-manifold-bolts-03-05-neon-srt-4)
+disagree on how many are screws and how many are studs. The model draws ten
+equal heads. Exploded view pulls them back until they clear the head. A longer
+straight pull would run into the casting.
+
+Four M8 studs with flange nuts join the outlet elbow to the turbine housing,
+28 N·m per PL 11-9. An [aftermarket note](https://blog.modernperformance.com/03-05-dodge-srt4-o2-housing-to-turbo-bolt-information-on-boltthread-pitchlength)
+gives M8 × 1.25 × 20 screws as replacements for this joint.
 
 PL 9-101 Fig. 8 and 11-7 Fig. 9 show the lower converter joint with
 three nuts and one bolt retained by a flag nut. The [2004 Neon exhaust
@@ -70,49 +72,50 @@ The [same part numbers on the PT exhaust plate](https://www.moparpartsgiant.com/
 give M8 × 1.25 for the nuts and M8 × 1.25 × 40 for the through-bolt.
 [Mopar 6101513](https://store.mopar.com/oem-parts/mopar-hex-head-screw-and-washer-mounting-6101513)
 confirms the converter application, size and supersession of 6100307.
-Only the projecting stud threads are specified in the model. Blind-end
-retention, total stud length, flag angle and gasket thickness are fits.
-The three nuts, flag, bolt, gasket and studs separate along the lower
-flange axis. The four upper screws withdraw along the turbine face normal
-before spreading. Both oxygen probes withdraw through inclined open
-seats without removing the bungs or drilling through the opposite wall.
+Total stud length, flag angle and gasket thickness are fits. Both oxygen
+probes come out through their own threaded seats. The elbow between its
+joints, the converter behind the flex joint (about 10 mm) and the inside of
+both are estimates.
 
 ## Rear wall and lines
 
 PL 9-148/149 Figs. 103–104 and 11-12 to 11-14 Figs. 19–26 identify the
-connections. The registered bare block supplies the **model** coordinates.
-The manual does not dimension their centres.
+connections. The manual does not dimension their centres. The coordinates
+below were measured on a bare block.
 
-| Connection | Earlier location | Fitted location |
-|---|---|---|
-| Pressure switch | (-49, 73, 109) | (163, 92, 82) |
-| Turbo oil feed | (130, 94, 103) | (-24, 92.5, 81) |
-| Turbo coolant supply | (171, 178, 103) | (144, 180.5, 73) |
-| Oil cooler coolant supply | Missing | (-73.4, 112, 84) |
-| Turbo oil return | (40, 52, 113), horizontal | (114, 48, 113.3), sloped rearward about 41.5° from vertical |
+| Connection | Position |
+|---|---|
+| Oil pressure switch | (163, 92, 82) |
+| Turbo oil feed | (-24, 92.5, 81) |
+| Turbo coolant supply | (144, 180.5, 73) |
+| Oil cooler coolant supply | (-74, 112, 78) |
+| Turbo oil return | (114, 48, 113.3), sloped rearward about 41.5° from vertical |
 
-The model follows the revised threaded oil feed shown in the
+The center housing stands upright in the car although the engine leans back
+about 10°, so the oil return drops plumb before it bends to the block. The
+model follows the revised threaded oil feed shown in the
 [Modern Performance OE component guide](https://www.modernperformance.com/products/oem-turbo-system-components-03-05-neon-srt-4-pt-cruiser-gt),
-items 4–5. Original oil feeds can have a banjo here. The two coolant
-banjos each have a cross-drilled bolt and two individual sealing washers.
-PL 11-9 and 11-12 to 11-14 distinguish the coolant banjos, brass fittings,
-flare nuts and drain fasteners. The [AGP adapter reference](https://agpturbo.com/oil-water-lines-fittings/?page=1&sort=alphadesc)
+items 4–5. Original oil feeds can have a banjo at the block. The turbo end
+of the feed is a banjo, 37 N·m. The two coolant banjos each have a
+cross-drilled bolt and two sealing washers. The
+[AGP adapter reference](https://agpturbo.com/oil-water-lines-fittings/?page=1&sort=alphadesc)
 supports a 3/8 NPT oil tapping. The water adapter thread and exposed
-fitting reaches are approximate. The sloped return nipple is shown as
-a separate press-in piece. Its 40.5 mm projection is a scan fit.
+fitting reaches are approximate.
 [GryphonTek's application chart](https://www.gryphontek.com/pages/dodge-srt4-pt-cruiser-turbo-oil-water-line-guide)
 identifies M12 × 1.25 at the two TD04LR water ports. The M14 × 1.5 row
-applies to the TD05HR Stage 3 conversion. The upper return and lower
-supply follow PL 11-12 Fig. 19. Their internal bridge is a reconstruction.
+applies to the TD05HR Stage 3 conversion. The coolant return runs along the
+gearbox end of the head cover and is held by a nut on one of the cover studs,
+PL 11-13 Fig. 22.
 
-The [EDV oiling plate](https://store.mopar.com/v/2004/dodge/neon/engine-2-4l-four-cylinder--engine-oiling?assembly=1)
-identifies 4884303AC and 4884297AE. PL 9-153 Figs. 118–119 show how the two
-clamped elbows leave the oil cooler beside the filter. The hard lines lead
-to the block and heater return through the short jumper. The allocation of
-the upper nipple to supply and lower to return is inferred from Fig. 118.
-[PL 11-13, Fig. 24](https://zinref.ru/avtomobili/Dodge/150_Dodge_Neon_Neon_SRT-4_2005_manual_english/271.htm),
-items 4–6, gives 41 N·m for the cooler's brass block fitting and 31 N·m
-for its flare nut. Hose curves, band positions and fitting sizes are fits.
+The oil cooler lines are 4884303AC (supply) and 4884297AE (return) with supply
+hose 4884308AA, return hose 4884396AB and jumper 4884299AA. Hoses, clamps,
+tubes and brackets are traced in 8W-91 Fig. 16 and 11-8 Fig. 11 together,
+within about 3 mm. The supply takes the upper nipple of the cooler. The return
+takes the lower one, passes between the block and the long stay and joins the
+heater return tube. The top of the return tube is hidden in both views, about
+10 mm. [PL 11-13, Fig. 24](https://zinref.ru/avtomobili/Dodge/150_Dodge_Neon_Neon_SRT-4_2005_manual_english/271.htm),
+items 4–6, gives 41 N·m for the brass block fitting and 31 N·m for its flare
+nut.
 
 ## TD04LR centre cartridge
 
@@ -179,11 +182,9 @@ motions of the loose parts. The model does not calculate journal precession,
 bearing film thickness or balancing corrections. Intermediate display poses
 are unsuitable as a workshop disassembly procedure.
 
-## Reproduction
+## Checks
 
-Run `tests/test_manifolds.gd` for attachment, flow and stay clearances and
-`tests/test_cartridge.gd` for cartridge inventory, diameters, oil passages,
-the coolant jacket, rotor relationships and withdrawal order. For casting
-changes, run `tools/cast_cartridge.py` from the project directory and then
-Godot with `--headless --path . --script res://tools/pack_cast.gd -- cartridge`.
-The app loads the packed mesh. These build tools do not run on Android.
+`tests/test_manifolds.gd` covers attachment, flow and stay clearances.
+`tests/test_cartridge.gd` covers the cartridge inventory, diameters, oil
+passages, coolant jacket, rotor relationships and the order of removal.
+`tests/test_fasteners.gd` checks every label on this page against the model.

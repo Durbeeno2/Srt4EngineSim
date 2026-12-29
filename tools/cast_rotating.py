@@ -30,7 +30,7 @@ def skirt():
     barrel = r - (43.7225 - .00016*(y+13)**2)
     edge = 23.8-0.042*y
     panel = hi(hi(barrel,40.6-r),u-edge)
-    pin_radius = np.hypot(y,z+1)
+    pin_radius = np.hypot(y,z-1)
     # The flats continue down from the oil land to the side of the pin
     # bosses. The lower arch leaves the counterweights a swept pocket.
     flat = hi(hi(u-26.6,22.6-u),w-37.5)
@@ -47,19 +47,27 @@ def skirt():
     metal = hi(metal,lo(y-14.5,r-38.7))
     core = lo(pin_radius-11.01,hi(32.9-u,pin_radius-11.83))
     core = lo(core,hi(np.hypot(w-16.8,y-11.7)-1.08,18-u))
+    # Room for the oil jet at the bottom of the stroke, on the exhaust side of the bore: a
+    # relief in the skirt's foot over its tube and a flat pocket beside its nozzle. The jet's
+    # place is measured, the shape of the relief is not visible in any reference.
+    foot = hi(np.hypot(x-20.4,hi(y+23.8,0))-4.9,33-z)
+    beside = hi(hi(x-24.5,20-x),hi(18.5-z,z-34))
+    core = lo(core,lo(foot,beside))
     core = np.broadcast_to(core,metal.shape)
     write_mesh('export/skirt.raw',metal,core,hi(metal,-core),origin,pitch,.43,.945)
 
 
 def beam():
+    # The big end fills the measured 26.1 mm between the crank cheeks less a
+    # mid-range side clearance, PL/SRT-4 9-104.
     pitch = .36
-    origin,x,y,z = grid(14,-35,172,43,pitch)
+    origin,x,y,z = grid(16,-35,172,43,pitch)
     u,w = np.abs(x),np.abs(z)
     big,small = np.hypot(y,z), np.hypot(y-151,z)
-    metal = hi(big-(31.3+.65*np.clip(-y/28,0,1)),u-10.65)
+    metal = hi(big-(31.3+.65*np.clip(-y/28,0,1)),u-12.52)
     # Side columns narrow into the cap, bolt seats face the sump.
     pads = hi(hi(w-37.7+.06*np.abs(y),25.7-w),hi(-19-y,y-19))
-    metal = blend(metal,hi(pads,u-9.3),3.8)
+    metal = blend(metal,hi(pads,u-11.1),3.8)
     metal = blend(metal,hi(small-15.25,u-9.9),1.2)
     # Flaring I-section shank with recessed die pockets on both cheeks.
     radius = 7.45+.018*(136-y)+.009*hi(54-y,0)**2+.023*hi(y-126,0)**2
@@ -75,7 +83,7 @@ def beam():
     squirter = hi(np.hypot(x,.866*z-.5*y)-.88,13-y)
     core = lo(lo(big-26.5,small-11.0055),lo(oil,squirter))
     # Stepped seam only at the outer edge, not across the bearing bore.
-    seam = hi(np.abs(y)-.33,lo(9.6-u,36.6-w))
+    seam = hi(np.abs(y)-.33,lo(11.4-u,36.6-w))
     core = lo(core,seam)
     for side in [-1,1]:
         core = lo(core,hi(np.hypot(x,z-side*31.7)-4.05,hi(y-13,-y-20)))

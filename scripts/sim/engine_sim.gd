@@ -31,8 +31,12 @@ var burn := Combustion.new()
 var obd := Diagnostics.new()
 var recorder:=preload("res://scripts/sim/run_recorder.gd").new()
 var dyno:=preload("res://scripts/sim/brake_dyno.gd").new()
+var wiring:=preload("res://scripts/circuits/wiring.gd").new()
+var actuators:=preload("res://scripts/sim/actuators.gd").new()
 var time_rate:=1.0
 var faults:Dictionary={}
+var hoses:Dictionary={} # small hoses out of order, from the 3D model
+const HoseLines = preload("res://scripts/sim/hose_lines.gd")
 var throttle := 0.0
 var slowmo := 1.0  ## Scales animation, not flow or OBD clocks.
 var paused := false
@@ -64,6 +68,22 @@ func set_fault(id:String,enable:bool) -> bool:
 
 func repair_all() -> void:
 	faults.clear()
+	hoses.clear()
+	if not wiring.hands.case_on: wiring.repair()
+
+
+## Everything that is out of order: workshop cases, hoses and wiring.
+func fault_count() -> int:
+	return faults.size()+hoses.size()+wiring.faults.size()
+
+
+## Pull a small hose off, pinch it shut or put it right. See hose_lines.gd.
+func set_hose(id:String,how:String) -> void:
+	if how: hoses[id]=how
+	else:
+		hoses.erase(id)
+		for item in HoseLines.CASES:
+			if HoseLines.CASES[item][0]==id: faults.erase(item)
 
 
 func clear_codes() -> void:
@@ -149,6 +169,9 @@ func request_start(starter:=false) -> bool:
 	if pcm.battery_soc<=.02:
 		reason="Battery discharged"
 		return false
+	if not wiring.can_crank(self):
+		reason="Starter does not engage"
+		return false
 	state.drive.stalled=false
 	_no_work=0.
 	_crank_secs=0.
@@ -230,7 +253,11 @@ func _advance(h:float) -> void:
 	if not running and not cranking: state.rpm=0.
 	var rpm:=state.rpm
 	turbo.road_mps=air_speed_mph()*.44704
+	wiring.advance(h,self)
+	actuators.step(h,self)
 	pcm.command(h,rpm,throttle,running,free,unloaded,turbo,liquid,faults)
+	if wiring.stale(self): wiring.solve(self)
+	turbo.hoses=HoseLines.state(hoses,faults)
 	turbo.step(h,rpm,throttle,faults)
 	burn.step(h,rpm,pcm,turbo,liquid,faults)
 	liquid.heat(h,rpm,turbo.road_mps,burn.burn_fraction,pcm.fan_drive,faults,slowmo)
@@ -289,7 +316,7 @@ func _advance(h:float) -> void:
 func _idle_speed(excess:float) -> float:
 	# A commanded pintle position cannot restore speed if the passage
 	# is obstructed or jammed wide open. Use actual bypass area.
-	var error:=turbo.idle_actual_mm2-pcm.idle_area
+	var error:=turbo.idle_actual_mm2-pcm.idle_wanted
 	var offset:=clampf(error*10.5,-265.,610.)
 	return pcm.idle_target+offset+excess*117.-burn.missed_fraction*105.
 
@@ -350,12 +377,14 @@ func _sync() -> void:
 	s.oil_lpm=liquid.oil_pump_lpm-liquid.relief_lpm
 	s.fan_angle=liquid.fan_angle
 	s.fan_fraction=liquid.fan
+	s.thermostat=liquid.thermostat
 	s.fuel_fraction=liquid.tank_l/Liquid.FUEL_L
 	s.fuel_gs=liquid.fuel_gs
 	s.afr=burn.afr
 	s.ignition_advance_deg=pcm.advance_deg
 	s.burn_mask=burn.burn_mask if running or cranking else 0
 	s.spark_mask=burn.spark_mask if running or cranking else 0
+	for c in 4: s.sealing[c]=burn.compression[c]
 	s.fuel_mask=burn.fuel_mask if running or cranking else 0
 	s.crank_cycles=floori(_crank/720.)
 	s.crank_deg=fposmod(_crank,720.)

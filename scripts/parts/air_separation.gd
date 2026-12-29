@@ -3,19 +3,30 @@
 ## Keep bonded pieces, rotating pulley trains and hose ends together.
 extends RefCounted
 
+const AirCleaner = preload("res://scripts/parts/air_cleaner.gd")
+
 const PULL := {
 	&"CompressorCuff": Vector3.ZERO,
 	&"CompressorCuffClamp": Vector3.ZERO,
 	&"Couplers": Vector3.ZERO,
+	&"HotHoseCover": Vector3.ZERO,
 	&"HotElbowClamps": Vector3.ZERO,
 	&"InletHose": Vector3(-.095,0,0),
+	&"InletPipe": Vector3(-.095,0,0),
+	&"InletElbow": Vector3(-.095,0,0),
+	&"AirFilter": Vector3.ZERO,
+	&"AirFilterSeal": Vector3.ZERO,
+	&"AirFilterScreen": Vector3.ZERO,
+	&"AirboxElbow": Vector3.ZERO,
+	&"AirboxElbowScrews": Vector3.ZERO,
 	&"InletClamp": Vector3(-.095,0,0),
 	&"EngineMountLowerBracket": Vector3(0,-.038,0),
 	&"EngineMountLowerSideBolts": Vector3(0,-.030,0),
 	&"EngineMountUpperPadBolts": Vector3.ZERO,
 	&"EngineMountBolts": Vector3(-.108,0,0),
 	&"EngineMountUpperSleeves": Vector3(-.012,0,0),
-	&"EngineMountUpperBolts": Vector3(-.016,0,0),
+	&"EngineMountUpperBolts": Vector3(.012,0,0),
+	&"EngineMountUpperCoreBolt": Vector3(-.016,0,0),
 	&"EngineMountLowerSleeves": Vector3(-.012,0,0),
 	&"EngineMountLowerBolts": Vector3(-.016,0,0),
 	&"CoilPack": Vector3(0,.055,0),
@@ -25,13 +36,16 @@ const PULL := {
 	&"PlugWires": Vector3(0,.203,0),
 	&"CoverFasteners": Vector3(0,.067,0),
 	&"SolenoidPlugs": Vector3(-.052,0,0),
-	&"SolenoidLoom": Vector3(-.052,0,0),
 	&"SolenoidLocks": Vector3(-.052,.022,0),
 	&"SolenoidBracket": Vector3(.043,0,0),
 	&"SolenoidScrews": Vector3(.043,0,0),
-	&"AirFilterSeal": Vector3(0,.023,0),
 	&"ExhaustJointHardware": Vector3(0,0,.0202),
-	&"GeneratorBracket": Vector3(0,0,.185),
+	# The pivot bracket drops off its two bolts, the adjusting bracket and
+	# the shield lift away from the housing.
+	&"GeneratorBracket": Vector3(0,-.135,.012),
+	&"GeneratorAdjuster": Vector3(0,.085,.075),
+	&"GeneratorShield": Vector3(0,.045,.155),
+	&"GeneratorShieldScrews": Vector3(0,.105,.155),
 	&"GeneratorBolts": Vector3(0,0,.336),
 	# The line studs, switch terminals and pulley fasteners stay seated on the compressor.
 	&"PowerSteeringReservoir": Vector3(0,.078,0),
@@ -58,12 +72,6 @@ static func compressor(t:float) -> Vector3:
 	return Vector3.FORWARD*.022*smoothstep(.017,.039,t)*(1.-smoothstep(.28,.48,t))
 
 
-static func compressor_foot(id:StringName,t:float) -> Vector3:
-	var reach:=.010*smoothstep(.49,.68,t)+.014*smoothstep(.84,.98,t)
-	if id==&"CompressorSupportBolts":reach-=.044*smoothstep(0,.009,t)
-	return Vector3.BACK*reach
-
-
 ## Flex only the spans outside the timing covers. Leave both couplings
 ## in their service frames. Normals follow the inverse transpose.
 static func over_guard(mesh:ArrayMesh,cuff_start:=.239) -> ArrayMesh:
@@ -75,11 +83,11 @@ static func over_guard(mesh:ArrayMesh,cuff_start:=.239) -> ArrayMesh:
 	for i in verts.size():
 		var p:=verts[i]
 		var a:=clampf((-p.x-cuff_start)/reach,0.,1.)
-		var b:=clampf((p.z-.18)/.18,0.,1.)
+		var b:=clampf((p.z-.18)/.115,0.,1.)
 		var fa:=smoothstep(0,1,a)
 		var fb:=1-smoothstep(0,1,b)
 		var dx:=.067*(6*a*(1-a)/reach)*fb
-		var dz:=.067*(6*b*(1-b)/.18)*fa
+		var dz:=.067*(6*b*(1-b)/.115)*fa
 		verts[i].x-=.067*fa*fb
 		normals[i]=(normals[i]-Vector3(dx,0,dz)*normals[i].x/(1+dx)).normalized()
 	pose[Mesh.ARRAY_VERTEX]=verts
@@ -104,6 +112,9 @@ static func wiring_offset(id:StringName,t:float) -> Vector3:
 			# Clear the rolled rear edge of the injector cover on withdrawal.
 			var setback := .0015*smoothstep(.009,.026,t)*(1.0-smoothstep(.032,.060,t))
 			return Vector3(_uncouple(t)+.056*smoothstep(0,.065,t)*(1.0-smoothstep(.13,.22,t)),0,setback)
+		&"TransmissionHarness":
+			# Out past the arm of the left mount first, then below its cage.
+			return Vector3(.045*smoothstep(0,.05,t),-.18*t,0)
 		&"BatteryFeeds",&"BatteryGroundAndGenerator",&"BatteryCableEyes":
 			# Pull the disconnected leads outboard of the duct while the
 			# battery itself rises above the transmission mount.
@@ -146,7 +157,7 @@ static func adjust(child:Node3D,shift:Vector3,t:float) -> Vector3:
 			# by the manifold ears rather than drawing through the runner.
 			var track := .160*t*(1.-smoothstep(.005,.008,t))
 			return shift+Vector3.UP*track+offset*smoothstep(0,.005,t)
-		&"Couplers",&"HotElbowClamps":
+		&"Couplers",&"HotHoseCover",&"HotElbowClamps":
 			# Disconnect the elbow from the cooler neck before the two
 			# mounting tabs slide down. The opposite socket stays on the pipe.
 			var shift_end := smoothstep(0,.001,t)*(1-smoothstep(.022,.050,t))
@@ -160,13 +171,15 @@ static func adjust(child:Node3D,shift:Vector3,t:float) -> Vector3:
 			var scroll := group.get_node("../turbo") as Node3D
 			var delta := group.position+pipe.position-scroll.position
 			var along := delta.dot(TurboParts.COMPRESSOR_OUTLET_AXIS)
-			var disengage := smoothstep(InductionParts.CHARGE_CUFF_OVERLAP*.001,.026,along)
-			var flex := clampf(-delta.dot(InductionParts.CUFF_SIDE)*(1-disengage),0,InductionParts.CUFF_FLEX)
+			var disengage := smoothstep(InductionParts.Hoses.CUFF_OVERLAP*.001,.026,along)
+			var flex := clampf(-delta.dot(InductionParts.Hoses.CUFF_SIDE)*(1-disengage),0,InductionParts.Hoses.CUFF_FLEX)
 			if child.name==&"CompressorCuffClamp":
-				return pipe.position+InductionParts.CUFF_SIDE*flex
-			(child as MeshInstance3D).set_blend_shape_value(0,flex/InductionParts.CUFF_FLEX)
+				return pipe.position+InductionParts.Hoses.CUFF_SIDE*flex
+			(child as MeshInstance3D).set_blend_shape_value(0,flex/InductionParts.Hoses.CUFF_FLEX)
 			return pipe.position
-		&"InletHose",&"InletClamp":
+		&"AirFilter",&"AirFilterSeal",&"AirFilterScreen",&"AirboxElbow",&"AirboxElbowScrews":
+			return shift+AirCleaner.travel(child.name,t)
+		&"InletHose",&"InletPipe",&"InletElbow",&"InletClamp":
 			return shift+offset*smoothstep(.045,.18,t)+Vector3.UP*.21*t
 		&"EngineMountLowerBracket":
 			return shift+offset*smoothstep(.04,.19,t)*(1.0-smoothstep(.72,.91,t))
@@ -177,7 +190,7 @@ static func adjust(child:Node3D,shift:Vector3,t:float) -> Vector3:
 			return shift
 		&"EngineMountLowerSideBolts":
 			return shift+offset*smoothstep(.01,.08,t)*(1.0-smoothstep(.56,.74,t))
-		&"EngineMountBolts",&"EngineMountUpperBolts",&"EngineMountLowerBolts":
+		&"EngineMountBolts",&"EngineMountUpperBolts",&"EngineMountUpperCoreBolt",&"EngineMountLowerBolts":
 			return shift+offset*smoothstep(0,.38,t)
 		&"SolenoidBracket",&"SolenoidScrews":
 			return shift+offset*smoothstep(.24,.53,t)+Vector3.UP*.051*smoothstep(.01,.18,t)

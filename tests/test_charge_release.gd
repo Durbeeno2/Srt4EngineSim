@@ -4,10 +4,14 @@
 extends SceneTree
 
 const JOINTS := ["CompressorCuff","CompressorCuffClamp","Couplers","HotElbowClamps","TurbineClamp"]
-const NEIGHBORS := ["ChargePipes","HotPipeTabs","HotPipeNuts","Intercooler","IntercoolerStuds",
-	"ColdChargePipe","CompressorHousing","CHRA","TurbineRegister","ExhaustManifold",
-	"TurboSupport","TurboSupportUpper","TurboTopUnion","TurboWaterSupply","TurboWaterFlare",
+const NEIGHBORS := ["ChargePipes","HotPipeTabs","HotPipeNuts","Intercooler","IntercoolerTanks","IntercoolerStuds",
+	"ColdChargePipe","CompressorHousing","CHRA","ExhaustManifold",
+	"TurboSupport","TurboSupportUpper","TurboTopBanjo","TurboOilSupply","TurboWaterSupply","TurboWaterFlare",
 	"TurboDrainTube","TurboDrainSleeve","TurboDrainBoltA","ElbowSupport"]
+## Joints that grip their own part while they let go.
+const SEATED := {"Couplers":["ChargePipes","IntercoolerTanks"],"HotElbowClamps":["ChargePipes"],"CompressorCuff":["CompressorHousing"]}
+## Parts of one assembly, or a joint that stays made while the pipe comes away.
+const JOINED := ["Couplers / ChargePipes","HotElbowClamps / ChargePipes","CompressorCuff / ChargePipes"]
 const STOPS := [0,.0005,.001,.0015,.002,.0025,.003,.0035,.004,.005,.007,.01,.015,.02,
 	.025,.03,.04,.05,.08,.1,.15,.2,.25,.32,.38,.45,.5,.6,.7,.8,.9,1,.45,.025,.003,.001,0]
 var failed := false
@@ -77,7 +81,7 @@ func _initialize() -> void:
 		var elbow := pieces.Couplers.get_blend_shape_value(0)
 		var clamp := pieces.TurbineClamp.get_blend_shape_value(0)
 		var shift := pieces.CompressorCuffClamp.global_position-pipe
-		follow=follow and shift.is_equal_approx(InductionParts.CUFF_SIDE*InductionParts.CUFF_FLEX*cuff)
+		follow=follow and shift.is_equal_approx(InductionParts.Hoses.CUFF_SIDE*InductionParts.Hoses.CUFF_FLEX*cuff)
 		follow=follow and is_equal_approx(elbow,pieces.HotElbowClamps.get_blend_shape_value(0))
 		if t==.003: response=response and cuff>.5 and elbow>.95
 		if t==.025 or t==.45: response=response and clamp>.99
@@ -87,6 +91,9 @@ func _initialize() -> void:
 			var faces := posed_faces(subject)
 			for target in NEIGHBORS:
 				var pair:String=key+" / "+target
+				if pair in JOINED: continue
+				# Rubber stretches over its neck while the joint lets go.
+				if t<=.05 and key in SEATED and target in SEATED[key]: continue
 				if not collisions.has(pair) and crosses(subject,faces,pieces[target]):
 					collisions[pair]=t
 	check(follow,"clamps follow both hose ends and pipe seats throughout travel")

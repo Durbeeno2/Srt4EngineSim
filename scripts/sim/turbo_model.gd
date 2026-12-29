@@ -7,16 +7,17 @@ extends RefCounted
 
 const S = preload("res://scripts/engine_specs.gd")
 const F = preload("res://scripts/sim/fluid_network.gd")
+const Hoses = preload("res://scripts/sim/hose_lines.gd")
 const BORE_AREA := PI*S.THROTTLE_BODY_D*S.THROTTLE_BODY_D*.25
 const BOOST_TARGET_PSI := S.BOOST_TARGET_PSI_2004
-const IDLE_VACUUM_PSI := -9.3
+const IDLE_VACUUM_PSI := -10.05 # 32 kPa, two logs show 31 and 33
 const ROTOR_ENERGY_J := 3100.0  # fitted 1/2 J omega_max², about 1.6e-5 kg m²
 ## Isentropic head over tip speed squared, fitted. With the 56 mm wheel it
 ## reaches MHI's 2.9 pressure ratio near 170,000 rpm. The smaller TD04
 ## wheels need their full 190,000 rpm for that.
 const HEAD := .43
 const TIP_MS := PI*S.COMPRESSOR_WHEEL_EXDUCER*.001*S.TURBO_MAX_RPM/60.
-const IDLE_PORT_MM2 := 27.7
+const IDLE_PORT_MM2 := 19.7
 const PURGE_MM2 := 5.2 # estimated proportional purge orifice
 var purge_cmd:=0.
 var purge_air_gs:=0.
@@ -59,6 +60,11 @@ var vacuum_leak_gs := 0.0
 var pcv_gs:=0.   # cover to intake, negative if a stuck valve passes boost
 var breather_gs:=0. # fresh duct to cover
 var blowby_gs:=0.
+## Small hoses out of order: id -> "off" or "pinched", see hose_lines.gd.
+var hoses:Dictionary={}
+var gate_duty:=0. # wastegate solenoid on time, 0 leaves the actuator on compressor pressure
+var tip_vent:=false # TIP solenoid on, the sensor reads outside air
+var booster_kpa:=F.SEA
 var residual_g := 0.0
 var _bypass_latch := 0.0
 
@@ -104,6 +110,83 @@ func reset(ambient:=25.0,pressure:=F.SEA,warm:=true) -> void:
 	ejector_gs=0.
 	idle_actual_mm2=iac_mm2
 	residual_g=0.0
+	gate_duty=0.
+	tip_vent=false
+	booster_kpa=baro
+
+
+## Pressure over the wastegate diaphragm, gauge. The solenoid passes compressor
+## pressure at rest and vents the actuator while its coil is on.
+func actuator_kpa() -> float:
+	if hoses.has("WastegateSupply") or hoses.has("WastegateSignal"): return 0.
+	return maxf(0.,charge.kpa()-baro)*(1.-gate_duty)
+
+
+## Pressure at the TIP sensor. At rest its solenoid connects the cold pipe.
+func tip_port_kpa() -> float:
+	if hoses.has("TIPSupply") or hoses.has("TIPSignal") or tip_vent: return baro
+	return charge.kpa()
+
+
+## The surge valve is held shut by compressor pressure and opened by manifold
+## vacuum. Without a signal only its spring is left.
+func _surge_lift(energized:bool) -> float:
+	var signal_line:String=hoses.get("SurgeSignal","")
+	if signal_line=="pinched": return 0.
+	var fed:bool=not hoses.has("SurgeSupply") and not hoses.has("EjectorFeed")
+	var drawn:bool=not hoses.has("SurgeReference") and not hoses.has("PurgeReference")
+	if signal_line!="off":
+		if energized and drawn: return 1.
+		if not energized and fed: return 0.
+	return smoothstep(Hoses.SPRING.x,Hoses.SPRING.y,(charge.kpa()-baro)/F.KPA_PSI)
+
+
+## Open bores on the compressor side, mm². A solenoid at rest also connects
+## the hose to its valve.
+func _charge_loss() -> float:
+	var area:=0.
+	for id in hoses:
+		if hoses[id]!="off": continue
+		var line:Array=Hoses.LINES[id]
+		if line[4]==Hoses.CHARGE: area+=line[3]
+		elif id=="WastegateSignal" and not hoses.has("WastegateSupply"): area+=line[3]*(1.-gate_duty)
+		elif id=="TIPSignal" and not hoses.has("TIPSupply") and not tip_vent: area+=line[3]
+		elif id=="SurgeSignal" and not hoses.has("SurgeSupply") and _bypass_latch<=0.: area+=line[3]
+	return area
+
+
+func _manifold_loss() -> float:
+	var area:=0.
+	for id in hoses:
+		if hoses[id]!="off": continue
+		var line:Array=Hoses.LINES[id]
+		if line[4]==Hoses.MANIFOLD:
+			if id=="SurgeReference" and hoses.has("PurgeReference") or id=="BoosterB" and hoses.has("BoosterA"): continue
+			area+=line[3]
+		# Past the check valve air can only flow in.
+		elif id=="PurgeTrunk" and not hoses.has("PurgeReference") and manifold.kpa()<baro: area+=line[3]
+	return area
+
+
+## What a gauge shows at the end of a hose, kPa over the outside air.
+func gauge_kpa(id:String) -> float:
+	var off:bool=hoses.get(id,"")=="off"
+	if off: return 0.
+	match id:
+		"WastegateSignal": return actuator_kpa()
+		"TIPSignal": return tip_port_kpa()-baro
+		"SurgeSignal":
+			if _bypass_latch>0.: return manifold.kpa()-baro if not hoses.has("SurgeReference") and not hoses.has("PurgeReference") else 0.
+			return charge.kpa()-baro if not hoses.has("SurgeSupply") and not hoses.has("EjectorFeed") else 0.
+		"SurgeReference": return manifold.kpa()-baro if not hoses.has("PurgeReference") else 0.
+		"PurgeTrunk":
+			var jet:=-minf(25.,maxf(0.,charge.kpa()-baro)*.33) if not hoses.has("EjectorFeed") and not hoses.has("EjectorReturn") else 0.
+			return minf(manifold.kpa()-baro if not hoses.has("PurgeReference") else 0.,jet)
+		"EjectorReturn": return 0.
+		"BoosterB": return booster_kpa-baro
+		"Breather": return crankcase.kpa()-baro
+		"SurgeSupply": return charge.kpa()-baro if not hoses.has("EjectorFeed") else 0.
+	return (manifold.kpa() if Hoses.LINES[id][4]==Hoses.MANIFOLD else charge.kpa())-baro
 
 
 ## Euler's relation for a radial wheel. Head rises with tip speed squared,
@@ -125,15 +208,19 @@ func _exchange(dt:float,rpm:float,throttle:float,faults:Dictionary) -> void:
 	# The bypass discharges to the compressor inlet, not straight to manifold.
 	if throttle<.2 and boost_psi>1.0: _bypass_latch=.13
 	_bypass_latch=maxf(0.0,_bypass_latch-dt)
-	var bypass := _bypass_latch>0.0 and not faults.has("bypass")
-	bypass_open=move_toward(bypass_open,1.0 if bypass else 0.0,dt*(27.0 if bypass else 3.2))
+	var bypass := _surge_lift(_bypass_latch>0.0 and not faults.has("bypass"))
+	bypass_open=move_toward(bypass_open,bypass,dt*(27.0 if bypass>bypass_open else 3.2))
 	var vent_area := 615.0*bypass_open
 	if vent_area>0.0:
 		var request:=maxf(0.0,F.port(charge.kpa(),baro,charge.c,ambient_c,vent_area))
 		recirc_gs=charge.take(F.transfer(request*dt,charge.kpa()-baro,charge.compliance()))/dt
 	else: recirc_gs=0.0
-	charge_leak_gs=-_leak(charge,dt,385.0) if faults.has("boost_leak") else 0.0
-	vacuum_leak_gs=_leak(manifold,dt,53.0) if faults.has("vacuum") else 0.0
+	var burst:=(385. if faults.has("boost_leak") else 0.)+_charge_loss()
+	charge_leak_gs=-_leak(charge,dt,burst) if burst>0. else 0.
+	var drawn:=(53. if faults.has("vacuum") else 0.)+_manifold_loss()
+	vacuum_leak_gs=_leak(manifold,dt,drawn) if drawn>0. else 0.
+	booster_kpa+=(baro-booster_kpa)*(1.-exp(-dt*(4. if hoses.has("BoosterB") and hoses.BoosterB=="off" else .0004)))
+	if not hoses.has("BoosterA") and not hoses.has("BoosterB"): booster_kpa=minf(booster_kpa,manifold.kpa())
 	_purge(dt,faults)
 	# Finite flow area gives a drooping speed line. A stopped wheel can still
 	# pass induction air.
@@ -178,11 +265,13 @@ func _purge(dt:float,faults:Dictionary) -> void:
 	ejector_gs=charge.take(F.transfer(jet*dt,charge.kpa()-baro,charge.compliance()))/dt
 	purge_tee_gs=0.
 	purge_suction_gs=0.
+	if hoses.has("PurgeTrunk"): aperture=0.
 	if aperture>0.:
 		# The jet's vacuum and entrainment limit are estimates. Never
 		# force charge backwards through the manifold check.
 		var suction:=baro-minf(25.,maxf(0.,charge.kpa()-baro)*.33)
-		if manifold.kpa()<suction:
+		if hoses.has("EjectorFeed") or hoses.get("EjectorReturn","")=="pinched": suction=baro
+		if manifold.kpa()<suction and not hoses.has("PurgeReference"):
 			purge_tee_gs=_leak(manifold,dt,PURGE_MM2*aperture)
 		elif suction<baro:
 			purge_suction_gs=minf(.44*ejector_gs,F.port(baro,suction,ambient_c,ambient_c,PURGE_MM2*aperture))
@@ -198,11 +287,14 @@ func _ventilation(dt:float,rpm:float,inlet:float,faults:Dictionary) -> void:
 	crankcase.add(blowby_gs*dt,130.)
 	var dp:=crankcase.kpa()-manifold.kpa()
 	var area:=lerpf(3.8,1.45,smoothstep(18.,58.,dp))*smoothstep(0.,3.,dp)
-	if rpm<=0. or faults.has("pcv_blocked"): area=0.
+	var fallen:bool=hoses.get("PCVHose","")=="off"
+	if rpm<=0. or faults.has("pcv_blocked") or hoses.get("PCVHose","")=="pinched" or fallen: area=0.
 	elif faults.has("pcv_open"): area=12.6
 	var rate:=F.port(crankcase.kpa(),manifold.kpa(),crankcase.c,manifold.c,area)
 	pcv_gs=F.exchange(crankcase,manifold,rate*dt)/dt
-	breather_gs=_boundary(crankcase,dt,51.,inlet)
+	# A loose PCV hose leaves the valve open to the engine bay.
+	var vent:=51. if hoses.get("Breather","")!="pinched" else .4
+	breather_gs=_boundary(crankcase,dt,vent+(3.8 if fallen else 0.),baro if hoses.get("Breather","")=="off" else inlet)
 
 
 func _leak(cell:F.Volume,dt:float,area:float) -> float:
@@ -218,10 +310,9 @@ func _boundary(cell:F.Volume,dt:float,area:float,pressure:float) -> float:
 
 
 func _turbine(dt:float,rpm:float,faults:Dictionary) -> void:
-	var target:=gate_command
+	var target:=Hoses.gate_lift(actuator_kpa()/F.KPA_PSI)
 	if faults.has("wastegate"): target=0.0
 	elif faults.has("gate_open"): target=1.0
-	elif faults.has("wg_coil"): target=smoothstep(4.0,7.5,(charge.kpa()-baro)/F.KPA_PSI)
 	wastegate_open+=(target-wastegate_open)*(1.0-exp(-dt*25.0))
 	var load:=clampf((manifold.kpa()-35.)/165.,0.,1.)
 	var target_c:=ambient_c

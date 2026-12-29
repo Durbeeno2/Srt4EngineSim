@@ -1,11 +1,13 @@
-## PL 8-705, EDV/DDR bracket 05033079AE, three 6100048 nuts and
-## three 6102141AA M6x25 screws. 05029415AH donor (YPS 9145), 2004
-## diagnostics pp 368-370 and MotorTrend 15581969 / 15581966.
-## Face coordinates are mm. Local Y is the long edge, Z faces the
-## drivetrain. PL 8W-80-52 lists the 2.4L Turbo's C2 as gray. Orange is
-## the 2.0L connector. CARDONE 79-9415V lists 228.85 x 152.91 x 50.04 mm for the module
-## including the sockets. Bracket folds, yaw and individual feature positions
-## are fitted to photographs. The support seat is a local context section.
+## Engine controller 5029415AH on its bracket 5033079AE. PL 8E-12 Figs. 11 and 12
+## draw both in the left front corner of the car. Their place and the outline of
+## the bracket are solved from those figures and the holes of the crossmembers
+## (about 8 mm), and 8W-91 Fig. 4 of the turbo car has the plugs there. Three M6x25 screws 6102141AA with nuts
+## 6100048 hold the module. A nut on a stud of the body holds the ear and two screws the legs. Module face: donor photos (YPS 9145), 2004
+## diagnostics pp 368-370, and CARDONE 79-9415V with 228.85 x 152.91 x 50.04 mm
+## including the sockets. PL 8W-80-52 lists the 2.4L Turbo's C2 as gray. Orange
+## is the 2.0L connector. Coordinates of the module: X to the driver's side, Y
+## up, Z to the engine, origin in the middle of the connector face. The bracket's
+## gauge, lips and ribs are estimates.
 extends RefCounted
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
@@ -13,8 +15,8 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 const ENVELOPE := Vector3(152.91,228.85,50.04)
-const CENTER := Vector3(459,6,-443)
-static var frame := Basis(Y,-.215)
+const CENTER := Vector3.ZERO
+static var frame := Basis.IDENTITY
 const PULL := Vector3(.47,-.26,-.27)
 const BOLTS := [Vector2(0,108),Vector2(28.6,-108),Vector2(-29.1,-108)]
 const FACE := Color("#29292c")
@@ -46,11 +48,15 @@ static func _case(parent:Node3D) -> void:
 	for hole in BOLTS: bore.append(K.circle(3.55,hole))
 	var alloy := [_plate(151,228,5,16,-Z*14,bore)]
 	var base := [_plate(ENVELOPE.x,ENVELOPE.y,5,4,-Z*4,bore)]
-	# Drawn connector face with a shallow pocket across the outer side.
-	var pocket := K.rounded_rect(32,198,7)
-	for i in pocket.size(): pocket[i] += Vector2(48,0)
-	var face := [_plate(ENVELOPE.x,ENVELOPE.y,5,2,-Z,bore+[pocket]),_rim(35,202,8,1.5,2.4,X*48+Z*.1)]
+	# Groove along the outer side, and the window over the heat sink with its five ribs.
+	var groove := K.rounded_rect(16,204,6)
+	for i in groove.size(): groove[i] += Vector2(60.5,0)
+	var window := K.rounded_rect(45,129,6)
+	for i in window.size(): window[i] += Vector2(-37.5,30)
+	var face := [_plate(ENVELOPE.x,ENVELOPE.y,5,2,-Z,bore+[groove,window]),_rim(19,207,7,1.4,2.2,X*60.5+Z*.1)]
+	for y:float in [72.2,50.6,29.1,7.1,-14.5]: alloy.append(F.plate(44.6,2.6,.8,3.4,Vector3(-37.5,y,-1.9)))
 	var metal := []
+	var torx := []
 	var sockets := []
 	for i in 14:
 		var y := -97.5+15.0*i
@@ -62,8 +68,8 @@ static func _case(parent:Node3D) -> void:
 			alloy.append(F.plate(span[1]-span[0],2,.7,ENVELOPE.z-39,Vector3((span[1]+span[0])*.5,y,-27.52)))
 	for y in [46,-41]:
 		alloy.append(_stud(Vector3(15,y,-22),[[2.5,0],[5.4,0],[5.4,-10.8],[2.5,-10.8],[2.5,0]]))
-	for loc in [Vector2(50,-87),Vector2(40,-35),Vector2(59,15),Vector2(40,42),Vector2(50,77)]:
-		face.append(_stud(Vector3(loc.x,loc.y,-2),[[0,0],[3.6,0],[3.1,.65],[0,.65]]))
+	for y:float in [-86,-34,18,70]:
+		face.append(_stud(Vector3(60.5,y,-2),[[0,0],[3.6,0],[3.1,.65],[0,.65]]))
 	for hole in BOLTS:
 		var p := Vector3(hole.x,hole.y,0)
 		face.append(_stud(p,[[3.55,0],[6.25,0],[6,.85],[3.55,.85],[3.55,0]]))
@@ -72,7 +78,7 @@ static func _case(parent:Node3D) -> void:
 	for xy in [Vector2(72,-110),Vector2(72,-20.4),Vector2(72,110),Vector2(15,-109.5),Vector2(15,109.5),Vector2(-72,-110),Vector2(-72,110)]:
 		var p := Vector3(xy.x,xy.y,0)
 		face.append(_stud(p,[[0,-1],[4.3,-1],[4.3,.65],[0,.65]]))
-		metal.append(_stud(p,[[0,0],[3.8,0],[3.8,1.7],[3.15,2.2],[0,2.2]]))
+		torx.append(_stud(p,[[0,0],[3.8,0],[3.8,1.7],[3.15,2.2],[0,2.2]]))
 		var star := PackedVector2Array()
 		for j in 12:
 			star.append(Vector2.from_angle(j*TAU/12.0)*(1.85 if j%2==0 else 1.04))
@@ -81,64 +87,135 @@ static func _case(parent:Node3D) -> void:
 	_part(parent,"Housing",face,Color("#202126"))
 	_part(parent,"CoolingFins",alloy,Color("#a1a29f"),PULL,.65)
 	_part(parent,"TorxRecess",sockets,Color("#151419"),PULL+frame.z*.046)
-	_part(parent,"Fasteners",metal,STEEL,PULL+frame.z*.046,.7)
+	_part(parent,"CoverScrews",torx,STEEL,PULL+frame.z*.046,.7)
+	_part(parent,"Fasteners",metal,STEEL,PULL+frame.z*.06,.7)
 	# Identifying hardware family only. No fabricated VIN or serial number.
-	var paper := [F.plate(46,74,1.4,.23,Vector3(-36,1,.16))]
+	var paper := [F.plate(38,52,1.4,.23,Vector3(-52,-72,.16))]
 	var ink := []
 	var print_frame := Basis(Y,Z,X)
 	for i in 2:
-		ink.append(F.piece(K.arc_text(["DAIMLERCHRYSLER","P05034204AE"][i],55,[3.8,6][i],0),Vector3(-23-i*10,1,.31),print_frame))
+		ink.append(F.piece(K.arc_text(["DAIMLERCHRYSLER","P05034204AE"][i],42,[3.2,5][i],0),Vector3(-43-i*9,-72,.31),print_frame))
 	_part(parent,"Identification",paper,Color("#d8d6c9"))
 	_part(parent,"HardwareNumber",ink,Color("#363633"))
 
+## Plate against the connector face, from its upper outer corner round to the ear. PL 8E-12
+## draws the inner leg slanting across the place where the charge cooler's neck passes in the
+## turbo car. Here it drops straight to the same hole beside the neck. That leg is an estimate.
+const PLATE := [Vector2(60.5,117.5),Vector2(48.8,120.5),Vector2(19.6,120.6),Vector2(-7,119.2),Vector2(-20.9,115.5),Vector2(-29,107),Vector2(-31.6,96),
+	Vector2(-31.8,26),Vector2(-32,-52),Vector2(-37,-66),Vector2(-50,-75),Vector2(-80,-80),Vector2(-94,-88),Vector2(-99.2,-102),Vector2(-99.2,-221.8),
+	Vector2(-73,-223),Vector2(-73,-127),Vector2(-69,-118.5),Vector2(-61,-115.5),Vector2(-14,-115.5),Vector2(-2,-121),Vector2(20,-124),Vector2(34,-131),
+	Vector2(42,-143),Vector2(43.6,-164),
+	Vector2(39,-190),Vector2(38.4,-228.6),Vector2(72,-227.6),Vector2(72,-187),Vector2(78.6,-166.6),Vector2(77.6,-130),Vector2(69.8,-117.5),
+	Vector2(68,-104),Vector2(68,-28),Vector2(72,-19),Vector2(90,-15),Vector2(90,100.9)]
+const WINDOW := [Vector2(46.5,88),Vector2(40.6,95.6),Vector2(1,95.6),Vector2(-9.4,91.4),Vector2(-12,83.4),Vector2(-12.3,-87),Vector2(-6.5,-93.4),
+	Vector2(38,-93.4),Vector2(45.6,-89),Vector2(46.5,4)]
+## The ear turns back toward the engine at EAR. Its corners as distance behind the plate, height.
+const EAR := 89.0
+const TAB := [Vector2(0,100.8),Vector2(26.8,99.2),Vector2(40.4,71.4),Vector2(60.8,30.6),Vector2(60.9,8.7),Vector2(49.8,-3.2),Vector2(35.3,-12.6),Vector2(0,-14.1)]
+const STUD := Vector2(46.3,24.9)
+const LEGS := [Vector2(53.3,-217.5),Vector2(-85.8,-210.9)]
+const CLIP := Vector3(17,-124.5,15)
+const GAUGE := 2.0
+
+
 static func _bracket(parent:Node3D) -> void:
-	# Folded carrier against the side of the core support. Only the local
-	# mounting interface is represented, no invented complete front clip.
+	const Case = preload("res://scripts/parts/t850_case.gd")
 	var body := []
 	var steel := []
 	var screws := []
-	var axis := Basis(X,PI*.5)
-	for side in [-1,1]:
-		body.append(F.plate(15,214,3,2,Vector3(side*63,0,-34.2)))
-		body.append(F.plate(2,204,.8,13,Vector3(side*71,0,-40)))
-		body.append(F.plate(4,162,2,2,Vector3(side*63,0,-36)))
-	for y in [108,-108]:
-		var holes := []
-		for q in BOLTS:
-			if q.y!=y: continue
-			holes.append(K.circle(3.25,Vector2(q.x,0)))
-			var foot := Vector3(q.x,q.y,-33)
-			body.append(F.turn([[3.2,0],[6,0],[6,11],[3.2,11],[3.2,0]],foot,axis))
-			steel.append(F.turn([[0,-4],[5,-4],[5,-2],[3,-2],[3,42],[2.6,43],[0,43]],foot,axis))
-		body.append(_plate(142,16,4,2,Vector3(0,y,-34),holes))
-	# The inboard flange meets a short section of the vertical support.
-	var ears := [Vector2(-86,85),Vector2(-86,-84),Vector2(84,35)]
-	for q in ears:
-		var p := Vector3(q.x,q.y,-46)
-		body.append(_plate(32,25,6,2,p,[K.circle(3.45)]))
-		screws.append(_stud(p,[[0,-20],[3,-20],[3,1],[7,1],[7,2.5],[0,2.5]]))
-		screws.append(_stud(p,[[0,2.5],[5.77,2.5],[5.77,7.5],[0,7.5]],6))
-	var support := []
-	for side in [-1,1]:
-		var h := 212 if side<0 else 53
-		var c := Vector3(-86,0,-48) if side<0 else Vector3(84,35,-48)
-		var holes := [K.circle(3.45,Vector2(0,85)),K.circle(3.45,Vector2(0,-84))] if side<0 else [K.circle(3.45)]
-		support.append(_plate(28,h,4,2,c,holes))
-		support.append(F.plate(2,h-4,1,16,c+X*side*13-Z*8))
-	# Tie the side and outboard seat together with the formed backing rail.
-	support.append(F.plate(171,18,2,2,Vector3(-1,35,-50)))
-	support.append(F.plate(172,2,1,10,Vector3(-1,43,-55)))
-	var pull := PULL-frame.z*.102
-	_part(parent,"Mount",body,Color("#55585a"),pull,.53)
-	_part(parent,"MountStuds",steel,STEEL,pull,.67)
-	_part(parent,"SupportSeat",support,Color("#383b40"),pull-frame.z*.085,.4)
-	_part(parent,"SupportBolts",screws,STEEL,pull+frame.z*.04,.66)
+	var outline := Case._fillet(PLATE,4)
+	var window := Case._fillet(WINDOW,3)
+	var holes := [window]
+	for q in BOLTS: holes.append(K.circle(3.3,q))
+	for q in [Vector2(14.9,108),Vector2(14.6,-108.8)]: holes.append(K.circle(3.1,q))
+	for q in LEGS: holes.append(K.circle(3.4,q))
+	body.append(F.piece(BlockHead._drilled(Case._dense(outline,5),holes,GAUGE),Z*GAUGE*.5))
+	# Lips turned toward the engine stiffen both edges.
+	for edge in [[outline,1.0,4.5],[window,-1.0,3.5]]:
+		var ring:PackedVector2Array = Case._dense(edge[0],5)
+		var beside := PackedVector2Array()
+		var way := signf(_area(ring))*float(edge[1])*1.5
+		for i in ring.size():
+			var along := ring[posmod(i-1,ring.size())].direction_to(ring[(i+1)%ring.size()])
+			beside.append(ring[i]+Vector2(-along.y,along.x)*way)
+		var lip:float = edge[2]
+		body.append(F.piece(K.frame_plate(ring,beside,lip) if edge[1]>0 else K.frame_plate(beside,ring,lip),Z*(GAUGE+lip*.5-.2)))
+	var side := Basis(Vector3.BACK,Vector3.UP,Vector3.LEFT)
+	body.append(F.piece(BlockHead._drilled(Case._dense(Case._fillet(TAB,5),4),[K.circle(3.3,STUD)],GAUGE),X*EAR,side))
+	# Pressed gussets in the bend of the ear, ribs across it and down both legs.
+	for y:float in [92.2,53.6,13.8]:
+		body.append(F.piece(K.extrude(PackedVector2Array([Vector2(0,0),Vector2(-11,0),Vector2(0,11)]),8),Vector3(EAR-.8,y,GAUGE-.2),Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)))
+	for y:float in [77,4]: body.append(F.plate(20,4,1.8,1.4,Vector3(74,y,GAUGE+.6)))
+	for rib in [[Vector2(-86,-104),Vector2(-86,-196)],[Vector2(60,-128),Vector2(51,-199)]]:
+		var from:Vector2 = rib[0]
+		var to:Vector2 = rib[1]
+		body.append(F.plate(6,from.distance_to(to),2.8,1.6,Vector3((from.x+to.x)*.5,(from.y+to.y)*.5,GAUGE+.7),Basis(Z,from.angle_to_point(to)-PI*.5)))
+	# Tab between the legs for the harness clip.
+	var clip := PackedVector2Array([Vector2(-17,-15)])
+	clip.append_array(K.circle(17,Vector2(0,2),14,PI,0))
+	clip.append(Vector2(17,-15))
+	body.append(F.piece(BlockHead._drilled(clip,[K.circle(3.2)],GAUGE),CLIP,Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN)))
+	for q in BOLTS:
+		var p := Vector3(q.x,q.y,GAUGE+.02)
+		steel.append(_stud(p,[[0,-21],[2.9,-21],[2.9,0],[7.2,0],[7.2,1.3],[5.4,1.8],[0,1.8]]))
+		steel.append(_stud(p,[[0,1.7],[5.77,1.7],[5.77,5.4],[5.2,5.9],[0,5.9]],6))
+	for q in LEGS:
+		var p := Vector3(q.x,q.y,GAUGE+.02)
+		screws.append(_stud(p,[[0,-16],[1.4,-15],[2.9,-12],[2.9,0],[8,0],[8,1.3],[5.4,1.8],[0,1.8]]))
+		screws.append(_stud(p,[[0,1.7],[5.77,1.7],[5.77,5.4],[5.2,5.9],[0,5.9]],6))
+	# Stud of the body through the ear, with its nut on the engine side.
+	var nut := Basis(Vector3.BACK,PI*.5)
+	var at := Vector3(EAR-GAUGE*.5-.02,STUD.y,STUD.x)
+	screws.append(F.turn([[0,-9],[6,-9],[6,-GAUGE-.1],[2.9,-GAUGE-.1],[2.9,10],[2.4,11],[0,11]],at,nut,24))
+	var ear := [F.turn([[3,0],[7.2,0],[7.2,1.4],[5.6,1.9],[3,1.9],[3,0]],at,nut,24),
+		F.turn([[3,1.8],[5.77,1.8],[5.77,6.4],[5.2,6.9],[3,6.9]],at,nut,6)]
+	var pull := PULL+frame.z*.06
+	_part(parent,"Mount",body,Color("#2f3133"),pull,.53)
+	_part(parent,"MountScrews",steel,STEEL,pull+frame.z*.05,.67)
+	_part(parent,"SupportBolts",screws,STEEL,pull+frame.z*.05,.66)
+	_part(parent,"SupportNut",ear,STEEL,pull+frame.z*.05+frame*nut.y*.03,.66)
+
+
+static func _area(ring:PackedVector2Array) -> float:
+	var sum := 0.0
+	for i in ring.size(): sum+=ring[i].cross(ring[(i+1)%ring.size()])
+	return sum
+
 
 static func port(i:int) -> Vector3:
 	return Vector3(15,-62.4+43.8*i,0)
 
+## Connector C1 to C4 (0-3) nearest to a point in the frame of this file.
+static func bank_at(p:Vector3) -> int:
+	return clampi(roundi((frame.inverse()*(p-CENTER)).y/43.8+62.4/43.8),0,3)
+
+
+## Loom side of the 38-way plugs, measured on PL 8E-12 Fig. 11 and checked on 8W-91
+## Fig. 4. The cover ends in an S, beside it a channel leads the wires out toward the
+## middle of the car. X and Y from the middle of the connector, front at Z 38.
+const COVER := [Vector2(10.3,-15.7),Vector2(10.3,15.7),Vector2(9.3,17.9),Vector2(7.2,18.8),Vector2(-5.4,18.8),Vector2(-8.6,17.6),
+	Vector2(-10.4,14.9),Vector2(-11.1,12),Vector2(-11.4,7.7),Vector2(-20,7.7),Vector2(-20,-8.3),Vector2(-9.5,-8.3),
+	Vector2(-9.4,-17.2),Vector2(-7,-18.8),Vector2(7.2,-18.8),Vector2(9.3,-17.9)]
+const FRONT := 38.0
+const MOUTH := Vector3(-32.9,-.3,27.5)
+
+
+static func _loom_plug(p:Vector3) -> Array:
+	var along := Basis(Z,Y,-X)
+	var out := [F.piece(K.extrude(PackedVector2Array(COVER),FRONT-18.6),p+Z*(FRONT+16.6)*.5)]
+	# Rounded front edge.
+	var small := PackedVector2Array()
+	for q:Vector2 in COVER: small.append(Vector2(q.x-signf(q.x-.4)*.9 if q.x>-12 else q.x,q.y-signf(q.y)*.9))
+	out.append(F.piece(K.extrude(small,2.2),p+Z*(FRONT-1.1)))
+	var ring := func(w:float,h:float,t:float,length:float,x:float) -> void:
+		out.append(F.piece(K.frame_plate(K.rounded_rect(w,h,2.5),K.rounded_rect(w-2*t,h-2*t,1.2),length),Vector3(p.x+x,p.y+MOUTH.y,p.z+MOUTH.z),along))
+	ring.call(21,16,1.8,12.4,-25.2)
+	ring.call(22.4,17.6,2.6,2.4,-31.7)
+	return out
+
+
 static func cable(i:int) -> Vector3:
-	return CENTER+frame*(port(i)+Vector3(-21,0,46))
+	return CENTER+frame*(port(i)+MOUTH+X*1.5)
 
 static func _connectors(parent:Node3D) -> void:
 	var plugs := []
@@ -163,16 +240,12 @@ static func _connectors(parent:Node3D) -> void:
 			for j in n:
 				pins.append(F.plate(.84,.65,.18,10,p+Vector3(row*5.5-8.25,(j-(n-1)*.5)*3.35,5)))
 		plugs.append(F.plate(26,35,3,6,p+Z*13.6))
-		seals.append(F.plate(31.5,40,4,2,p+Z*18))
-		plugs.append(F.plate(31,40,4,15,p+Z*26.5))
-		plugs.append(F.plate(32,41,4,2.5,p+Z*32))
-		plugs.append(F.plate(27,35,5,21,p+Z*44))
-		plugs.append(F.plate(8,23,3,17,p-X*14+Z*46))
+		seals.append(F.plate(31.5,40,4,1.4,p+Z*17.8))
+		plugs.append_array(_loom_plug(p))
 		for j in [-1,1]:
-			plugs.append(F.plate(5,3,1,22,p+Vector3(15,j*6,28)))
-		locks.append(F.plate(4,10,1,15,p+Vector3(16,0,30)))
-		locks.append(F.plate(3,16,1,4,p+Vector3(17,0,35)))
-		for k in 3: plugs.append(F.plate(2,24,1,18,p-X*(16+k*2)+Z*46))
+			plugs.append(F.plate(5,3,1,18,p+Vector3(12,j*6,28)))
+		locks.append(F.plate(4,10,1,14,p+Vector3(12,0,29)))
+		locks.append(F.plate(3,14,1,4,p+Vector3(13,0,34)))
 	_part(parent,"Receptacles",shrouds,Color("#191b1e"))
 	_part(parent,"Contacts",pins,Color("#b59b63"),PULL,.72)
 	var pull := PULL+frame.z*.112

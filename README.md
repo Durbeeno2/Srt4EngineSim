@@ -38,25 +38,41 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 - **Mac and Linux** — The button opens the download page. Replace the app or folder with the new one.
 - **Coming from v0.1** — Download the latest release manually once. Extract the Windows ZIP into a fresh folder or install the signed APK over the previous release.
 
-## New in v0.80
+## New in v0.85
 
-Start the engine and open **Engine Lab** beside **Specs**. Trace air, exhaust, coolant, oil and fuel through the running engine. Apply one of 60 faults and compare the live data with 43 trouble codes, or choose **Mystery case** and find the cause yourself. **Scope** records 86 channels and saves a CSV. **Power sweep** compares a fault with your saved baseline.
+Open **Engine Lab → Wiring** and put the meter leads on any pin. Measure volts, ohms, amps, frequency and duty cycle on the 2004 engine harness, connect the PCM breakout box, follow a voltage drop from the battery to ground, then repair one wire at a time. The castings, brackets, lines and fasteners were measured again against the factory manual, the parts book and photos of real cars.
 
-On a phone the clutch, brake and gas are pedals and the gears sit in a shift gate, so you can work two pedals at once. On a computer the panels keep their size and a larger window shows more of the engine. Press **F1** for the shortcuts.
-
-| Engine Lab | Phone layout |
+| Wiring | Phone layout |
 | --- | --- |
-| ![Air and exhaust flow at 3,500 rpm and full throttle](docs/images/lab-flow.png) | ![Third gear with the gas pedal down](docs/images/touch.png) |
-| **TD04LR center section** | **Fuse box** |
-| ![Compressor wheel, seals, bearings and shaft separated along the center line](docs/images/turbo-core.png) | ![Open tray with cartridge fuses, blade fuses and relays](docs/images/fuse-open.png) |
+| ![Meter leads on the throttle position sensor in the Wiring page](docs/images/wiring.png) | ![Phone layout with the engine across the whole screen](docs/images/touch.png) |
+| **T850 output gearset** | **Body outline** |
+| ![Output shaft gears, synchronizers and bearings laid out along the shaft](docs/images/t850-output.png) | ![Outline of the strut towers, rails, core support and firewall around the engine](docs/images/body-outline.png) |
+
+- Turn on **Tools → Meter & faults** and tap a wire, connector, relay or vacuum hose on the engine. Read it, break it and mend it. This also works during a **Mystery case**.
+- Work through 55 guided tests in 18 circuits, or let **Practice** hide a wiring fault. **Live data → Actuators** runs 12 scan tool tests on the fans, solenoids, injectors and idle motor.
+- Choose from 64 faults and compare them with 56 trouble codes. Vacuum hoses can be pulled off or pinched one by one.
+- Listen to an exhaust note made from pressure waves in the stock pipes. Watch the waves under **Flow → Pressure waves**.
+- Tap any part for its name and Mopar number. The fastener guide grew from 364 to 489 places. Parts without a confirmed number say so.
+- Separate the T850 input and output gearsets, the intermediate shaft bearing, the radiator and condenser stack and the twin fans.
+- Turn on **Parts → Vehicle → Body outline** to see how much room each part has in the car. **Parts → Engine → Heat shields** covers the turbo as the factory did.
+- On a phone the engine fills the screen. The eye button puts every control away.
+
+[What was wrong before and is corrected now](docs/MODEL.md#corrected-in-v085) · [Engine Lab guide](docs/POWERTRAIN_LAB.md) · [Part names and numbers](docs/PART_NUMBERS.md) · [Release notes](docs/releases/v0.85.md) · [Download v0.85](https://github.com/Durbeeno2/Srt4EngineSim/releases/tag/v0.85)
+
+## Previous update v0.80
+
+Start the engine and open **Engine Lab** beside **Specs**. Trace air, exhaust, coolant, oil and fuel through the running engine. Apply a fault and compare the live data with the trouble codes, or choose **Mystery case** and find the cause yourself. **Scope** records 86 channels and saves a CSV. **Power sweep** compares a fault with your saved baseline.
+
+| Engine Lab | TD04LR center section |
+| --- | --- |
+| ![Air and exhaust flow at 3,500 rpm and full throttle](docs/images/lab-flow.png) | ![Compressor wheel, seals, bearings and shaft separated along the center line](docs/images/turbo-core.png) |
 
 - Open **Inspect → Boost & vacuum → Cartridge** and drag **Exploded view** to withdraw the TD04LR center section along its shaft.
 - Choose **PDC open** or **PDC lid map** under **Electrical** and pick a fuse or relay to see its circuit.
-- Pick any of 364 bolt locations for size, part number and torque where verified. The bedplate, cam caps, manifold supports and engine mounts are new.
 - Turn on **Tools → Tap for part names** and touch anything. Turbo wheels, gears, valves and pump rotors no longer let a tap pass through to the part behind them.
-- The thermostat, fans, cranking advance, oxygen sensor timing, catalyst test and code clearing now follow the factory manual.
+- On a phone the clutch, brake and gas are pedals and the gears sit in a shift gate, so you can work two pedals at once. On a computer a larger window shows more of the engine. Press **F1** for the shortcuts.
 
-[Engine Lab guide](docs/POWERTRAIN_LAB.md) · [TD04LR and manifold supports](docs/MANIFOLD_SUPPORTS.md) · [Fuse box](docs/PDC_AUDIT.md) · [Release notes](docs/releases/v0.80.md) · [Download v0.80](https://github.com/Durbeeno2/Srt4EngineSim/releases/tag/v0.80)
+[TD04LR and manifold supports](docs/MANIFOLD_SUPPORTS.md) · [Fuse box](docs/PDC_AUDIT.md) · [Release notes](docs/releases/v0.80.md)
 
 ## Previous update v0.75
 
@@ -68,7 +84,7 @@ On a phone the clutch, brake and gas are pedals and the gears sit in a shift gat
 
 - Tap a part in the **interactive service guide** to learn what it does. Follow the color-coded arrows to trace oil, coolant, vacuum and boost paths.
 - Inspect the PCM, fuse box, battery and sensors. Follow the injector wiring and the separate leads for the upstream and downstream oxygen sensors.
-- Explore both front axles, CV joints and the intermediate shaft. The carrier bearing stays assembled in exploded view.
+- Explore both front axles, CV joints and the intermediate shaft.
 - Check out the revised airbox and battery layout above the T850, with more clearance around connectors during disassembly.
 
 ## Previous update v0.60
@@ -80,8 +96,6 @@ On a phone the clutch, brake and gas are pedals and the gears sit in a shift gat
 - The **Check for updates** button now sits farther from the bottom and right edges.
 
 Use **Check for updates** on the ignition screen to upgrade in place from v0.52 or v0.53.
-
-The new plumbing and stationary radiator fans show the physical layout. Hose bends and casting contours are estimates.
 
 ## Previous update v0.53
 
@@ -117,21 +131,21 @@ Open **Controls → Inspect** and choose **Oil pump** or **Water pump**. Drag **
 
 ## Manifolds and throttle body
 
-Under **Controls → Inspect**, choose **Intake manifold** or **Exh. manifold** and drag **Exploded view**. The gasket separates from both machined faces. Rotate the intake to see the mounting ears and the ribs on each runner. With the throttle body selected, hold the throttle open and watch the cable cam turn with the blade.
+Under **Controls → Inspect**, choose **Intake manifold** or **Exh. manifold** and drag **Exploded view**. The gasket separates from both machined faces. Rotate the intake to see the mounting ears and the two feet for the fuel rail. With the throttle body selected, hold the throttle open and watch the cable cam turn with the blade.
 
-| Intake casting and rail mounts | Stock throttle body and cable cam |
+| Intake casting and throttle flange | Stock throttle body and cable cam |
 | --- | --- |
-| ![Four ribbed runners and the two drilled fuel rail mounts](docs/images/intake.png) | ![Throttle bore, blade, return spring and cable cam](docs/images/throttle.png) |
+| ![Four runners, plenum and throttle flange of the intake manifold](docs/images/intake.png) | ![Throttle bore, blade, return spring and cable cam](docs/images/throttle.png) |
 
 [View both manifold gaskets and sensor details](docs/MODEL.md#manifold-gaskets-and-sensors) · [Release notes](docs/releases/v0.4.md)
 
 ## Inside the TD04LR
 
-Move **Exploded view** to the end of its travel and orbit to the transmission side. The compressor cover slides away from the wheel. The split ring sits between the cover and the cartridge, with the oil and coolant lines still attached to the center housing.
+Move **Exploded view** to the end of its travel and orbit to the transmission side. The compressor cover slides away from the wheel. The split ring sits between the cover and the center housing. The oil and coolant lines come off with their banjo bolts and washers.
 
-| Assembled compressor and wastegate actuator | Cover, snap ring and center assembly |
+| Assembled compressor and wastegate actuator | Cover, wheels, center housing and lines |
 | --- | --- |
-| ![Cold side with brass fittings and the actuator beside the inlet](docs/images/compressor.png) | ![Separated compressor cover, circlip, wheel and connected lines](docs/images/cartridge.png) |
+| ![Cold side with brass fittings and the actuator beside the inlet](docs/images/compressor.png) | ![Compressor cover, wheel, center housing, turbine shaft and lines separated](docs/images/cartridge.png) |
 
 [See the v0.3 geometry changes and fit checks](docs/MODEL.md#checking-the-manifold-and-turbo)
 
@@ -152,14 +166,15 @@ Move **Exploded view** to the end of its travel and orbit to the transmission si
 | Action | Mouse and keyboard | Touch |
 | --- | --- | --- |
 | Orbit | Left drag | One finger |
-| Pan | Right drag | Two fingers or enable one-finger pan |
+| Pan | Right drag | Two fingers, or one finger with **PAN** on |
 | Zoom | Wheel | Pinch |
 | Reset camera | Double-click or **0** | Double-tap |
 | Rev | Hold **Space**, or **Up** and **Down** | Gas pedal |
 | Clutch and brake | **C** and **B** | Pedals. A quick tap holds the clutch in. |
 | Shift | **1–5**, **N**, **R** | Shift gate |
-| Engine Lab | **L** | **Engine Lab** button |
-| Hide the controls, full screen | **H**, **F11** | |
+| Engine Lab | **L** | **LAB** button |
+| Meter & faults on the engine | **M** | **Tools → Meter & faults** |
+| Hide the controls, full screen | **H**, **F11** | Eye button |
 
 Press **F1** or the **?** button on a computer for the full list. **Tools → Window** changes the text size. For a steady throttle on a phone, use the slider under **Tools**. The rendering controls adjust shadows and resolution on slower devices.
 
@@ -175,9 +190,9 @@ Wallpaper mode is experimental. The preview and a temporary Windows desktop host
 
 Godot drives the 3D model, sound and instruments from one shared engine state. The geometry combines procedural parts with precomputed meshes for complex castings. [Model notes](docs/MODEL.md) describe the inputs, approximations and source layout.
 
-Boost comes from air and exhaust moving through the throttle, turbo and wastegate. Pressures, temperatures and oil and coolant flow are calculated as the engine runs. Dimensions, torque ratings, sensor ranges, trouble codes and controller settings were checked against the factory service and diagnostic manuals. The [Engine Lab guide](docs/POWERTRAIN_LAB.md) lists each source and what remains fitted.
+Boost comes from air and exhaust moving through the throttle, turbo and wastegate. Pressures, temperatures and oil and coolant flow are calculated as the engine runs. The sound comes from calculated pressure waves, not from recordings. Dimensions, torque ratings, sensor ranges, trouble codes, wiring and controller settings were checked against the factory service and diagnostic manuals. Part numbers come from the Mopar parts catalog. The [Engine Lab guide](docs/POWERTRAIN_LAB.md) lists each source and what remains fitted.
 
-**Accuracy matters.** This is an independent educational reconstruction. Several dimensions are estimated from photographs. Turbo efficiency, heat transfer and combustion effects are estimates, and full-throttle torque is limited to the published curve. Use measured data for engineering decisions.
+**Accuracy matters.** This is an independent educational reconstruction. Several dimensions are estimated from photographs, and the [model notes](docs/MODEL.md#still-estimated) say which. Turbo efficiency, heat transfer and combustion effects are estimates, and full-throttle torque is limited to the published curve. Use measured data for engineering decisions.
 
 ## Contributing
 
@@ -185,7 +200,7 @@ For a geometry correction, include the model year, component, viewing angle and 
 
 ## License and attribution
 
-Original project code and model assets are available under the [GNU General Public License v3.0](LICENSE). Godot is [MIT licensed](https://godotengine.org/license/). The [Chakra Petch](assets/fonts/ChakraPetch-OFL.txt) and [Michroma](assets/fonts/Michroma-OFL.txt) fonts retain their SIL Open Font Licenses. [Studio Small 09](https://polyhaven.com/a/studio_small_09) by Sergej Majboroda is a CC0 lighting environment from Poly Haven.
+Original project code and model assets are available under the [GNU General Public License v3.0](LICENSE). Godot is [MIT licensed](https://godotengine.org/license/). The [Chakra Petch](assets/fonts/ChakraPetch-OFL.txt) fonts retain their SIL Open Font License. The valve cover lettering was drawn for this project. [Studio Small 09](https://polyhaven.com/a/studio_small_09) by Sergej Majboroda is a CC0 lighting environment from Poly Haven.
 
 The mobile FSR shaders adapt [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR) under the [MIT license](scripts/graphics/fsr_license.gdshaderinc).
 

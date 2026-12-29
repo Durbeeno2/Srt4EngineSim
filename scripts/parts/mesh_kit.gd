@@ -472,9 +472,20 @@ static func merge(parts: Array) -> ArrayMesh:
 	if not loading_draw.is_null(): loading_draw.call()
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Next to an indexed mesh, one without indices would be left out of the result.
+	var kinds := {}
 	for p in parts:
-		var m: Mesh = p[0]
+		var part: ArrayMesh = p[0]
+		for s in part.get_surface_count(): kinds[bool(part.surface_get_format(s) & Mesh.ARRAY_FORMAT_INDEX)] = true
+	for p in parts:
+		var m: ArrayMesh = p[0]
 		var xf: Transform3D = p[1] if p.size() > 1 else Transform3D.IDENTITY
 		for s in m.get_surface_count():
-			st.append_from(m, s, xf)
+			if kinds.size() > 1 and not (m.surface_get_format(s) & Mesh.ARRAY_FORMAT_INDEX):
+				var tidy := SurfaceTool.new()
+				tidy.create_from(m, s)
+				tidy.index()
+				st.append_from(tidy.commit(), 0, xf)
+			else:
+				st.append_from(m, s, xf)
 	return st.commit()

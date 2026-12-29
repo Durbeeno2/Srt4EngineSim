@@ -1,7 +1,8 @@
 ## 2004 VIN S, PL 14 Figs. 16 and 30, EDV rail plate items 8–9.
-## Mopar 5278963AC (three product views), 4762643 and installed
-## refs/00-engine-bay/01,05,08. The S curve passes outside the timing
-## guard. Shapes and tube sizes are photo estimates in engine mm.
+## Mopar 5278963AC (three product views), 4762643. The route follows the
+## stock engine bay photo within 1 mm: up the front corner of the head
+## cover, across the vent hose, round the oil cap and back to the cowl. The
+## lower end at the firewall is hidden in it, so its height is an estimate.
 extends RefCounted
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
@@ -9,10 +10,13 @@ const F = preload("res://scripts/parts/fuel_system.gd")
 const Y := Vector3.UP
 const STEM := F.FEED_STEM
 const AX := F.FEED_AXIS
-# 00/05 shows the black quick connector up by the cowl on the
-# strut-tower side of the yellow filler. Estimated from the installed view.
-const FIREWALL := Vector3(-258,442,406)
-const EXIT := Vector3(-.9,.348711915,-.261533936)
+const ELBOW := 23.7                        # from the stem's bead to the corner of the quick connector
+const FIREWALL := Vector3(-257.4,343.2,318)
+static var BACK := Vector3(.10,.62,-.78).normalized()
+static var EXIT := Vector3(-.434,.884,-.167).normalized()
+const ROUTE := [Vector3(-181.9,419.2,-123),Vector3(-187.4,431.9,-123),Vector3(-199.4,447.1,-123.1),Vector3(-213.8,462.9,-118.2),
+	Vector3(-226.6,476.1,-102),Vector3(-236.6,483.7,-75),Vector3(-244.3,485.9,-38.7),Vector3(-250,483.8,4.6),Vector3(-252,476.2,53),
+	Vector3(-251,462.3,104.5),Vector3(-248.9,442.7,157.6),Vector3(-247.9,417.7,210.6),Vector3(-250.6,386.2,260.8)]
 const TRAVEL := Vector3(-.41,.255,-.046)
 
 
@@ -51,19 +55,12 @@ static func _ferrule(dst:Array,p:Vector3,axis:Vector3) -> void:
 ## The service guide follows exactly the same path as the physical line.
 ## Geometry is authored from rail to firewall, opposite the fuel flow.
 static func supply() -> PackedVector3Array:
-	var back:=Vector3(.14,.17,-.97).normalized()
-	var rear:=FIREWALL+back*6.3
-	var p:=STEM+AX*13+EXIT*6.7+EXIT*5.62
-	var q:=rear+back*5.62
-	var path:=PackedVector3Array([p,p+EXIT*3])
-	# Pass behind the filler neck. The smaller recovery line crosses
-	# on the timing side, below the protected fuel supply.
-	K.append_bend(path,path[-1]+EXIT*11,Vector3(-216,400,-146),Vector3(-283,398,-150))
-	K.append_bend(path,Vector3(-329,397,-151),Vector3(-343,377,-91),Vector3(-343,376,-10))
-	K.append_bend(path,Vector3(-343,426,107),Vector3(-256,465,172),Vector3(-250,462,247))
-	K.append_bend(path,Vector3(-247,460.5,284.5),q+back*55,q+back*3)
-	path.append(q)
-	return path
+	var p:=STEM+AX*ELBOW+EXIT*12.32
+	var q:=FIREWALL+BACK*11.92
+	var points:=PackedVector3Array([p])
+	points.append_array(PackedVector3Array(ROUTE))
+	points.append(q)
+	return K.spline(points,5)
 
 
 static func build() -> Dictionary:
@@ -74,12 +71,15 @@ static func build() -> Dictionary:
 	_socket(elbow,locks,STEM,F.aim(AX))
 	# Socket on the body end faces the chassis line on the passenger
 	# side of the firewall. The chassis and fuel tank are off-model.
-	var back:=Vector3(.14,.17,-.97).normalized()
+	var back:=BACK
 	_socket(straight,rear_locks,FIREWALL,Basis(Quaternion(Y,back)))
-	var center:=STEM+AX*13
-	var knee:=PackedVector3Array([STEM+AX*6.3])
-	K.append_bend(knee,knee[0]+AX*3.7,center+EXIT*3,center+EXIT*6.7)
+	var center:=STEM+AX*ELBOW
+	var knee:=PackedVector3Array([STEM+AX*6.3,STEM+AX*(ELBOW-7)])
+	K.append_bend(knee,knee[1]+AX*4,center+EXIT*3,center+EXIT*6.7)
 	elbow.append(F.piece(K.tube(knee,6.2,24,false)))
+	# Ribbed barrel between the latch and the elbow.
+	elbow.append(F.turn([[3.3,5.6],[7.4,5.6],[7.8,6.2],[7.8,8.6],[7.2,9.2],[7.2,11.4],[7.8,12],[7.8,14.2],[7.2,14.8],[7.0,ELBOW-6.5],
+		[6.0,ELBOW-5.4],[3.3,ELBOW-5.4],[3.3,5.6]],STEM,F.aim(AX)))
 	elbow.append(F.piece(K.tube(knee,3.3,24,false)))
 	_ferrule(elbow,knee[-1],EXIT)
 	var rear:=FIREWALL+back*6.3

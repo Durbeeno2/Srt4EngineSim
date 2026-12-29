@@ -10,22 +10,26 @@ const WIDTH := 10.8
 const ROLLER := 10.95
 const PITCH := 41.9
 const CLEARANCE := .085
-const CENTER := Vector2(0,-OFFSET)
-const ROTOR_X := -222.98
-const DRIVE_R := 20.15
-const FLAT := 17.15
+## Suction and pressure fields on the front of the body (photo) meet 17
+## degrees above the right hand side. The crank turns clockwise, so the
+## rotors mesh there and the ring lies on the opposite side.
+const ECCENTRIC := deg_to_rad(197)
+const CENTER := Vector2(-.956305*OFFSET,-.292372*OFFSET)
+const ROTOR_X := -226.0            # drive flats on the crank -231.6 to -220.3
+const DRIVE_R := 17.95
+const FLAT := 16.4
 
 
 ## In the inner frame the centre of a generating circle follows a
 ## trochoid. Offset along its inward normal to form the contact envelope.
-## 9θ is the relative crank angle, with the eccentric below the shaft.
+## 9θ is the relative crank angle.
 static func inner_outline() -> PackedVector2Array:
 	var edge := PackedVector2Array()
 	for i in INNER*96:
 		var theta := TAU*i/(INNER*96)
 		var a := Vector2.from_angle(theta)*PITCH
 		var b := Vector2.from_angle(RING*theta+PI/2)*OFFSET
-		edge.append(a-b-(a-RING*b).normalized()*(ROLLER+CLEARANCE))
+		edge.append((a-b-(a-RING*b).normalized()*(ROLLER+CLEARANCE)).rotated(ECCENTRIC+PI/2))
 	return edge
 
 
@@ -36,7 +40,7 @@ static func outer_outline() -> PackedVector2Array:
 	var half := acos((PITCH*PITCH+root*root-ROLLER*ROLLER)/(2*PITCH*root))
 	var arc := asin(root*sin(half)/ROLLER)
 	for i in RING:
-		var a := TAU*i/RING
+		var a := TAU*i/RING+ECCENTRIC+PI/2
 		for j in 72:
 			var t := lerpf(-arc,arc,j/72.0)
 			edge.append(Vector2(PITCH-ROLLER*cos(t),ROLLER*sin(t)).rotated(a))

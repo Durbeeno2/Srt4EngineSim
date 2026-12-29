@@ -17,21 +17,25 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 ## PL owner's manual pp. 133,160 and installed refs/00-engine-bay/05,09.
-## The inboard lid corner sits ahead of the battery face over the step in
-## the air cleaner. Keep the feed, socket bank and lower outlet together.
-const BASE := Vector3(755,289,-129)
-const FEED := BASE + Vector3(-61,71,41)
-const OUTLET := BASE + Vector3(0,14,-71)
+## Ten lid corners are solved in three bay photos, within 3 mm. The lid is a
+## shallow cap: its lip sits 22 mm below the top, the case carries the wall.
+## The battery cable reaches the rear left corner just under that lip.
+const BASE := Vector3(754,283.5,-114.5)
+const FEED := BASE + Vector3(-61,84,41)
+## The tray is deepest at the front, where the harness leaves (P05084501AC). In the car the
+## air box stands right in front of it, so the collar points down. That turn is an estimate.
+const OUTLET := BASE + Vector3(-4,2.0,-48)
 const PULL := Vector3(.81,.29,.04)
 const LIFT := PULL + Vector3.UP*.116
 const FEED_TRAVEL := Vector3(-.18,.87,.16)
 const AMPS := [0,0,0,40,40,30,30,0,40,30,40,0,0,20,20,15,0,0,15,0,0,20,10,15]
 const COLORS := {10:"#c3352d",15:"#52a6d4",20:"#ebbf32",30:"#e6869b",40:"#278453"}
 const LID_Y := 108.25
+const LIP := 86.25
 const STEP := 3.85
 const WALL := 2.5
 const RELEASE_X := -1.75
-const FRONT_HOOK_X := 50.0
+const FRONT_HOOK_X := 54.5
 const MOUNT_Y := 41.
 const MOUNT_Z := [-22.,46.]
 const TITLE := "FUSE & RELAY CENTER"
@@ -99,6 +103,18 @@ static func _outline(inset:float) -> PackedVector2Array:
 static func _rim(start:float,end:float,low:float,high:float) -> Array:
 	return F.piece(K.frame_plate(_outline(start),_outline(end),high-low),BASE+Y*(high+low)*.5,F.FLAT)
 
+# The case wall is open behind the feed stud, so the battery eye lifts out.
+static func _wall(start:float,end:float,low:float,high:float) -> Array:
+	var ring := PackedVector2Array()
+	for side in 2:
+		var line := _outline(end if side else start)
+		var run := PackedVector2Array([Vector2(FEED.x-BASE.x-8,line[5].y)])
+		for i in line.size(): run.append(line[(i+6)%line.size()])
+		run.append(Vector2(FEED.x-BASE.x+8,line[5].y))
+		if side: run.reverse()
+		ring.append_array(run)
+	return F.piece(K.extrude(ring,high-low),BASE+Y*(high+low)*.5,F.FLAT)
+
 static func _sheet(inset:float,y:float,h:float) -> Array:
 	return F.piece(K.extrude(_outline(inset),h),BASE+Y*y,F.FLAT)
 
@@ -128,17 +144,16 @@ static func _tray() -> Array:
 	var floor_ids:=Geometry2D.triangulate_polygon(inner)
 	floor_ids.reverse()
 	for i in floor_ids: st.add_vertex(c[i]*K.MM)
-	var shell:=F.port_shell(K._finish(st),[[Vector3(0,14,-63),Z,8.5,-5,5]])
+	var shell:=F.port_shell(K._finish(st),[[Vector3(-4,3,-48),Y,8.5,-5,5]])
 	return F.piece(shell,BASE)
 
 
 static func _body(parent:Node3D) -> void:
 	var lower := [_tray(),_rim(.5,3,35,38)]
-	var body := [_rim(1,3.5,38,62),_sheet(1,62.6,1.3),_rim(1.75,3.5,63.25,68.5)]
-	body[2][0]=F.port_shell(body[2][0],[[Vector3(-61,66,-5.125),Y,8,-5,5]])
+	var body := [_rim(1,3.5,38,75),_sheet(3,62.6,1.3),_wall(1,3.5,75,LIP-.5),_wall(1.75,3.5,LIP-.5,LIP+4)]
 	var metal := []
-	# Entry of the integral headlamp/dash harness, turned towards the air cleaner.
-	lower.append(F.turn([[8.6,.05],[11,.05],[11,2],[10,3],[10,10],[8.6,10],[8.6,.05]],OUTLET,Basis(X,PI*.5)))
+	# Entry of the integral headlamp/dash harness.
+	lower.append(F.turn([[8.6,.05],[11,.05],[11,2],[10,3],[10,10],[8.6,10],[8.6,.05]],OUTLET,Basis(X,PI)))
 	for x in [-73,-46,-20,14,36,65]:
 		for side in [-1,1]:
 			var z:float = side*(39 if x>20 and side<0 else 66)
@@ -153,9 +168,11 @@ static func _body(parent:Node3D) -> void:
 			body.append(F.plate(8,6,1,13,p+Y*44.6,F.FLAT))
 	# Front keeper in the notch and the rear release post are on the
 	# socket carrier. They stay with the electrical connections on lift.
-	var front := BASE+Vector3(FRONT_HOOK_X,53,-38)
+	var front := BASE+Vector3(FRONT_HOOK_X,75,-38)
 	body.append(F.plate(11,11,1,9,front-Z*4,F.FLAT))
 	body.append(F.plate(10,3,.8,14,front-Z*5+Y*2.8,F.FLAT))
+	# Flat rib below the front catch, plain to see in all three bay photos.
+	body.append(F.plate(12.5,3,.8,34,front+Vector3(-4,-22,-3),F.FLAT))
 	var back := BASE+Vector3(RELEASE_X,54,64)
 	body.append(F.plate(11,9,1,10,back+Z*4,F.FLAT))
 	body.append(F.plate(10,2.8,.75,22,back+Z*7+Y*9,F.FLAT))
@@ -171,7 +188,7 @@ static func _body(parent:Node3D) -> void:
 		screws.append(F.turn([[0,4.6],[5.5,4.6],[5.5,9],[0,9]],seat,Basis(),6))
 	lower.append(F.turn([[0,-17],[2,-17],[4,-13],[4,3],[0,3]],BASE+Vector3(73,_floor(25),25)))
 	# B+ seats at the exact coupling plane shared with the battery eyelet.
-	body.append(F.plate(37,25,2,6.25,FEED-Y*4.7+X*7.4,F.FLAT))
+	body.append(F.plate(37,25,2,19.4,FEED-Y*11.3+X*7.4,F.FLAT))
 	metal.append(F.plate(36,21,1.7,1.6,FEED-Y*.8+X*7.4,F.FLAT))
 	metal.append(F.turn([[0,-2],[3.95,-2],[3.95,12],[3.4,12.6],[0,12.6]],FEED))
 	var clamp_parts := [F.turn([[4.25,2],[9,2],[9,3.6],[4.25,3.6],[4.25,2]],FEED),
@@ -366,10 +383,10 @@ static func _colored(parts:Array,tint:Color) -> Array:
 	return F.piece(mesh)
 
 static func _lid(parent:Node3D) -> void:
-	var top := [_rim(-1,1.5,65,101),_rim(-2.2,-.5,65,68),_roof()]
+	var top := [_rim(-1,1.5,LIP,101),_rim(-2.2,-.5,LIP,LIP+3),_roof()]
 	# Relieve the rear lip for the attached battery conductor.
 	for i in 2:
-		var center_y := 83.0 if i==0 else 66.5
+		var center_y := (LIP+101)*.5 if i==0 else LIP+1.5
 		top[i][0]=F.port_shell(top[i][0],[[Vector3(-61,66,BASE.y+center_y-FEED.y),Y,8,-5,5]])
 	# Moulded arch over the feed. Leave the lower end open for lifting
 	# the cover off a connected cable rather than closing a full circle.
@@ -386,10 +403,10 @@ static func _lid(parent:Node3D) -> void:
 	top.append(F.plate(20,11,1.3,3,release+Y*20+Z*8,F.FLAT))
 	for i in 3:
 		top.append(F.plate(16,.9,.34,.9,release+Y*21.9+Z*(5+i*3),F.FLAT))
-	var latch := BASE+Vector3(FRONT_HOOK_X,65,-40)
+	var latch := BASE+Vector3(FRONT_HOOK_X,71,-40)
 	for side in [-1,1]:
-		top.append(F.plate(2.5,8,.9,29,latch+X*side*8+Y*13-Z*3,F.FLAT))
-	top.append(F.plate(18.5,8,1.3,6,latch+Y*26-Z*3,F.FLAT))
+		top.append(F.plate(2.5,8,.9,34,latch+X*side*8+Y*17-Z*3,F.FLAT))
+	top.append(F.plate(18.5,8,1.3,6,latch+Y*33-Z*3,F.FLAT))
 	top.append(F.plate(16,5,1,4,latch-Z*5,F.FLAT))
 	var lid := [_colored(top,Color("#252930")),_colored(_embossing(),Color("#121417")),
 		_colored(_cover_map(),Color("#e2e1d9"))]
@@ -430,21 +447,35 @@ static func identify_lid(point:Vector3) -> Array:
 	return ["PDC lid map","Tap a numbered fuse or a relay on the circuit map."]
 
 
-# Identify a socket from the original mesh coordinates even when the PDC
-# has been translated into an inspection slot.
-static func identify(point:Vector3) -> Array:
+static func fuse_at(point:Vector3) -> int:
 	for n in range(2,24):
 		var d := point-fuse_position(n)
 		# Include the cavity number just outside its bank.
 		var along := d.z if n%2==0 else -d.z
-		if absf(d.x) <= (4.0 if n>=12 else 6.2) and along<=12.7 and along>=(-7.1 if n>=12 else -8.6):
-			var state := "%d A" % AMPS[n] if AMPS[n] else "Unpopulated"
-			return ["Fuse %d · %s" % [n,state],CIRCUITS[n]]
+		if absf(d.x) <= (4.0 if n>=12 else 6.2) and along<=12.7 and along>=(-7.1 if n>=12 else -8.6): return n
+	return -1
+
+
+static func relay_position(i:int) -> Vector3:
+	return BASE+Vector3(RELAYS[i][0],62,RELAYS[i][1])
+
+
+static func relay_at(point:Vector3) -> int:
+	var p := point-BASE
 	for i in RELAYS.size():
-		var r:Array = RELAYS[i]
-		var p := point-BASE
-		if absf(p.x-r[0]) <= r[2]*.5 and absf(p.z-r[1]) <= 12:
-			return [RELAY_NAMES[i]+(" relay" if r[3] else " socket"),"Installed" if r[3] else "Unpopulated on this configuration"]
+		if absf(p.x-RELAYS[i][0]) <= RELAYS[i][2]*.5 and absf(p.z-RELAYS[i][1]) <= 12: return i
+	return -1
+
+
+# Identify a socket from the original mesh coordinates even when the PDC
+# has been translated into an inspection slot.
+static func identify(point:Vector3) -> Array:
+	var n := fuse_at(point)
+	if n>0:
+		var state := "%d A" % AMPS[n] if AMPS[n] else "Unpopulated"
+		return ["Fuse %d · %s" % [n,state],CIRCUITS[n]]
+	var i := relay_at(point)
+	if i>=0: return [RELAY_NAMES[i]+(" relay" if RELAYS[i][3] else " socket"),"Installed" if RELAYS[i][3] else "Unpopulated on this configuration"]
 	return ["Fuse and relay carrier","2004 turbo · manual transmission · ABS"]
 
 ## PL 8W-97-2 distinguishes ten cartridge and twelve MINI positions.

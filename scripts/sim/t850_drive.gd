@@ -16,7 +16,7 @@ const WHEEL_J := 1.18
 const AXLE_J := 2*WHEEL_J+.24
 const BIAS := 2.5
 const MAX_CLUTCH := 425.0
-const STROKE := .0065
+const STROKE := .008
 const GATES := [0, -1, -1, 0, 0, 1]
 enum Stage { READY, UNLOAD, CROSS, MATCH, ENGAGE }
 var gear := 0

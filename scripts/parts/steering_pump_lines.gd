@@ -1,50 +1,87 @@
-## PL 2004 VIN S Steering, 2.4L Turbo Figs. 20 and 22. EDV 5290977AE.
-## The rigid pressure line crosses behind the rubber return, then ends
-## in a swaged transition above the two-line clip. The first bracket has
-## one bolt on the front crankcase. Positions, bend radii, line diameters
-## and clip detail are fitted to the illustrations and this engine in mm.
+## PL 2004 VIN S Steering, 2.4L Turbo Figs. 20 and 22, assembly 5290977AF.
+## The cameras of both drawings are solved from the bosses of the block and
+## bedplate to about 1 mm. refs/30-charge-pipes/00 shows the lower ends from
+## below, its camera is solved from the pan's rib grid and the crossmember.
+## The top of the return hose follows 00-engine-bay/05.
+## Figure and photo agree within 2 mm on the return hose. The front end of the pressure hose follows
+## the photo, the drawing has it 20 to 30 mm further inboard and steeper.
 extends RefCounted
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 const A = preload("res://scripts/parts/accessories.gd")
-const PRESSURE_END := Vector3(-50,-120,-207)
-const RETURN_END := Vector3(-76,-120,-220)
-const PRESSURE_DIR := Vector3.DOWN
-const RETURN_DIR := Vector3.DOWN
+const Brace = preload("res://scripts/parts/bending_brace.gd")
+const Bolt = preload("res://scripts/parts/flange_bolt.gd")
+const Case = preload("res://scripts/parts/t850_case.gd")
+const PAD := BlockHead.BRACE_PADS[0]
+const SHEET := 3.0
 const HOSE_R := 8.0
 const TUBE_R := 5.0
-const CRIMP := Vector3(-50,19,-207)
-const BOLT := Vector3(-23,-36,-130)
+const CRIMP_LENGTH := 40.0
+## Screw seat of the hose bracket. PL 19-46 Fig. 22 puts it on the first
+## boss of the bending brace, through brace and bracket into the bedplate.
+const BOLT := Vector3(PAD.x,PAD.y,PAD.z-Brace.LAND-SHEET)
+## Steel tube from the pump down to the clip of the bracket and the upper crimp.
+const TUBE := [Vector3(-269,107,-297),Vector3(-257,85,-300),Vector3(-235,75,-292),Vector3(-207,70,-272),
+	Vector3(-181,68,-252),Vector3(-163,76,-240),Vector3(-147,89,-229),Vector3(-131,97,-220),Vector3(-113,98,-213),
+	Vector3(-82,93,-202),Vector3(-55,87,-193),Vector3(-37,73,-186),Vector3(-28,53,-181),Vector3(-23,34,-178)]
+const CLIP := [Vector3(-21,30,-178),Vector3(-9.5,12,-176.5)]
+const CRIMP := [Vector3(15,-22,-172),Vector3(41.5,-52,-171)]
+## Rubber from the upper crimp to the lower one, which lies in front of the hot pipe's elbow.
+const PRESSURE_HOSE := [Vector3(65,-75,-170),Vector3(90,-99,-169),Vector3(111,-120,-166.5),Vector3(127,-140,-163.5),Vector3(141,-156.5,-160)]
+const FRONT := Vector3(157.5,-165.9,-155.7)
+const FRONT_END := Vector3(197.2,-170.0,-156.9)
+## Return hose from the reservoir, in front of the pressure hose, down to the crimp at the front clamp.
+const RETURN_HOSE := [Vector3(-200,184,-278.3),Vector3(-199,167,-276.4),Vector3(-194,149.5,-276),Vector3(-184.5,131.5,-275),
+	Vector3(-174.5,118,-271),Vector3(-165,106,-261),Vector3(-154,98,-250),Vector3(-139,92,-240.5),Vector3(-120,88,-227),
+	Vector3(-100,80.5,-216),Vector3(-77,70.5,-208),Vector3(-57.5,58,-203),Vector3(-41,43,-200),Vector3(-28,26,-197),
+	Vector3(-16.5,6,-194.5),Vector3(-1,-17,-191),Vector3(18,-40,-188.5),Vector3(42,-63,-187.5),Vector3(63,-87,-187),
+	Vector3(81,-111,-187),Vector3(105,-138.5,-185),Vector3(127.7,-160,-184),Vector3(152.4,-173,-187),Vector3(173.3,-179.2,-191.5),
+	Vector3(196,-185,-192.8),Vector3(217.8,-189,-188),Vector3(238.5,-188.4,-174.5),Vector3(252.3,-184.4,-153),Vector3(258.3,-181.5,-132.5)]
 
+
+static func frame(axis:Vector3) -> Basis:
+	return Basis(Quaternion(Vector3.UP,axis.normalized()))
+
+
+## Crimped joint of rubber and steel, 40 mm long. The ringed half grips the hose, the
+## smooth half carries the tube. The axis points from the hose to the tube.
+static func crimp(at:Vector3,axis:Vector3) -> Array:
+	var profile := [[8.05,0],[9.4,0]]
+	for y:float in [0.0,4.6,9.2,13.8]:
+		profile.append_array([[9.4,y+.3],[10.3,y+1.0],[10.3,y+3.4],[9.4,y+4.1]])
+	profile.append_array([[9.6,18.6],[11.2,19.6],[11.2,34.5],[10.2,36.4],[6.6,37.6],[6.6,CRIMP_LENGTH],[TUBE_R+.06,CRIMP_LENGTH],[TUBE_R+.06,20],[8.05,20],[8.05,0]])
+	return F.turn(profile,at,frame(axis),28)
 
 
 static func pressure_path() -> PackedVector3Array:
 	var seat := A.pressure_seat()
 	var axis := A.PRESSURE_AXIS
-	var path := PackedVector3Array([seat-axis*16,seat+axis*18,seat+axis*23])
-	# Leave the pump along the tube nut axis. Hook down under the
-	# support, then roll back towards the front face of the engine.
-	K.append_bend(path,path[-1]+axis*18,Vector3(-272,103,-292),Vector3(-260,95,-279))
-	K.append_bend(path,Vector3(-236,79,-253),Vector3(-193,78,-214),Vector3(-146,72,-208))
-	K.append_bend(path,Vector3(-99,66,-202),Vector3(-50,61,-207),CRIMP)
-	path.append(CRIMP+PRESSURE_DIR*6)
-	path.append(CRIMP+PRESSURE_DIR*10)
+	var path := PackedVector3Array([seat-axis*16,seat+axis*14])
+	var points := PackedVector3Array([seat+axis*18,seat+axis*26])
+	for p:Vector3 in TUBE: points.append(p)
+	for p:Vector3 in CLIP: points.append(p)
+	points.append(CRIMP[0])
+	path.append_array(K.spline(points,6))
+	path.append(CRIMP[0]+CRIMP[0].direction_to(CRIMP[1])*18)
 	return path
 
 
 static func pressure_hose_path() -> PackedVector3Array:
-	return PackedVector3Array([CRIMP+PRESSURE_DIR*10.1,PRESSURE_END])
+	var down:Vector3 = CRIMP[0].direction_to(CRIMP[1])
+	var out := FRONT.direction_to(FRONT_END)
+	var points := PackedVector3Array([CRIMP[1]-down*18,CRIMP[1]])
+	for p:Vector3 in PRESSURE_HOSE: points.append(p)
+	points.append_array([FRONT,FRONT+out*18])
+	return K.spline(points,6)
 
 
 static func return_path() -> PackedVector3Array:
 	var port := A.return_root()
-	var path := PackedVector3Array([port+A.RETURN_AXIS*23,port+A.RETURN_AXIS*45])
-	K.append_bend(path,path[-1]+A.RETURN_AXIS*23,Vector3(-224,117,-280),Vector3(-204,92,-273))
-	K.append_bend(path,Vector3(-184,67,-266),Vector3(-170,62,-242),Vector3(-132,53,-230))
-	K.append_bend(path,Vector3(-94,44,-218),Vector3(-76,43,-220),Vector3(-76,4,-220))
-	path.append(RETURN_END)
-	return path
+	var points := PackedVector3Array([port+A.RETURN_AXIS*23,port+A.RETURN_AXIS*36])
+	for p:Vector3 in RETURN_HOSE: points.append(p)
+	points.append(RETURN_HOSE[-1]+Vector3(.5,1,19))
+	return K.spline(points,5)
 
 
 static func _fittings() -> ArrayMesh:
@@ -56,12 +93,7 @@ static func _fittings() -> ArrayMesh:
 		[7.3,-8.5],[7.3,.05],[10,.05],[10,1.9],[5.15,1.9],[5.15,-15]],seat,nut))
 	parts.append(F.turn([[5.95,1.9],[10,1.9],[11.1,2.7],[11.1,12],[10,13],[5.95,13],[5.95,1.9]],seat,nut,6))
 	parts.append(F.turn([[5.15,13],[7.6,13],[7.6,14.5],[6.9,15],[5.15,15],[5.15,13]],seat,nut))
-	# Swaged steel sleeve on the pressure hose only.
-	var sleeve := [[5.2,0],[7,0],[7.5,1],[7.5,4],[10,7],[10,10]]
-	for y in [10,15,20,25]:
-		sleeve.append_array([[9.45,y+.7],[9.45,y+3.9],[10,y+4.5],[10,y+5]])
-	sleeve.append_array([[9.5,31],[8.15,31],[8.15,9],[5.2,6],[5.2,0]])
-	parts.append(F.turn(sleeve,CRIMP,Basis(Vector3.RIGHT,PI),32))
+	parts.append(crimp(CRIMP[1],CRIMP[1].direction_to(CRIMP[0])))
 	# Reservoir spring clamp seats above the molded bead on the barb.
 	var clip := A.return_root()+A.RETURN_AXIS*29
 	var band := Basis(Quaternion(Vector3.DOWN,A.RETURN_AXIS))
@@ -72,53 +104,56 @@ static func _fittings() -> ArrayMesh:
 	return K.merge(parts)
 
 
-## The circular foot follows the draft of the iron wall under the bolt.
-## Keep the shank and the two hose passages open through the pressing.
+## Pressed bracket of Fig. 22: a flange on the first boss of the brace, folded forward along
+## its inboard side into an arm that rises beside the crimp to a saddle round the tube.
 static func _retainer() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var previous := PackedVector3Array()
-	for station in [[5.6,0],[13.5,0],[11.5,-126],[10.8,-127],[5.6,-127],[5.6,0]]:
-		var row := PackedVector3Array()
-		for i in 32:
-			var pt: Vector2 = Vector2(BOLT.x,BOLT.y)+Vector2.from_angle(TAU*i/32.0)*station[0]
-			var z := float(station[1])
-			if z==0: z=-BlockHead.bedplate_outer(pt.x,pt.y)-.25
-			row.append(Vector3(pt.x,pt.y,z))
-		if not previous.is_empty(): BlockHead._strip(st,previous,row)
-		previous=row
-	var parts := [[K._finish(st)]]
-	var eye := BlockHead._drilled(K.rounded_rect(32,24,6),[K.circle(5.6)],3)
-	parts.append(F.piece(eye,BOLT+Vector3.BACK*1.5))
-	var hp := Vector3(PRESSURE_END.x,BOLT.y,PRESSURE_END.z)
-	var lp := Vector3(RETURN_END.x,BOLT.y,RETURN_END.z)
-	for c in [hp,lp]:
-		parts.append(F.turn([[8.2,-9],[9.8,-9],[9.8,9],[8.2,9],[8.2,-9]],c))
-	# Bent sheet from the engine to the near ring, then a short joining web.
-	var reach := PackedVector3Array([BOLT+Vector3(-14,0,1),BOLT+Vector3(-14,0,-14),
-		Vector3(-32,BOLT.y,-165),Vector3(-32,BOLT.y,-196),hp+Vector3(9.48,0,0)])
-	parts.append(F.piece(K.sweep(reach,1.4,8,6.0,12)))
-	var direction := hp.direction_to(lp)
-	parts.append(F.piece(K.sweep(PackedVector3Array([hp+direction*8.8,lp-direction*8.8]),1.4,8,6.0,12)))
+	var a:Vector3 = CLIP[0]
+	var b:Vector3 = CLIP[1]
+	var mid := (a+b)*.5
+	var along := Vector3(a.x-b.x,a.y-b.y,0).normalized()
+	var side := along.cross(Vector3.FORWARD)
+	var edge := PackedVector2Array([Vector2(-24,13.5),Vector2(-20,16.5),Vector2(13,19),Vector2(16.5,16),Vector2(16.5,-13),
+		Vector2(2,-21),Vector2(-4,-18),Vector2(-8.5,-11.5)])
+	var flange := BlockHead._drilled(Case._dense(Case._fillet(edge,3),4.0),[K.circle(5.6)],SHEET)
+	var parts := [F.piece(flange,BOLT+Vector3.BACK*SHEET*.5)]
+	# Outline of the arm: along the tube, and forward from the flange.
+	var arm := Case._fillet([Vector2(9,31),Vector2(-13,31),Vector2(-72,4),Vector2(-72,0),Vector2(-43,0),Vector2(-24,1.5),Vector2(-11,13),Vector2(9,17)],3)
+	parts.append(F.piece(K.extrude(arm,SHEET),Vector3(mid.x,mid.y,BOLT.z+SHEET)-side*(8.4+SHEET*.5),Basis(along,Vector3.FORWARD,side)))
+	parts.append(F.turn([[6.9,-10],[8.4,-10],[8.4,10],[6.9,10],[6.9,-10]],mid,frame(b.direction_to(a)),24))
+	return K.merge(parts)
+
+
+## Rubber sleeve in the bracket's clip and the two bands that hold the return hose to the
+## pressure hose, Fig. 22: one below the bracket, one above the lower crimp.
+static func _ties() -> ArrayMesh:
+	var a:Vector3 = CLIP[0]
+	var b:Vector3 = CLIP[1]
+	var parts := [F.turn([[TUBE_R+.05,-13],[8.6,-13],[9.4,-12],[9.4,-10.6],[6.85,-10.1],[6.85,10.1],[9.4,10.6],[9.4,12],[8.6,13],
+		[TUBE_R+.05,13],[TUBE_R+.05,-13]],(a+b)*.5,frame(b.direction_to(a)),24)]
+	for pair in [[17,Vector3(47,-58,-170.6)],[21,Vector3(140,-146,-161.6)]]:
+		var at:Vector3 = RETURN_HOSE[pair[0]]
+		var aim:Vector3 = RETURN_HOSE[pair[0]-1].direction_to(RETURN_HOSE[pair[0]+1])
+		parts.append(F.turn([[HOSE_R+.05,-2.6],[HOSE_R+1.1,-2.6],[HOSE_R+1.1,2.6],[HOSE_R+.05,2.6],[HOSE_R+.05,-2.6]],at,frame(aim),24))
+		var to:Vector3 = pair[1]-at
+		to -= aim*to.dot(aim)
+		var gap := to.length()-2*HOSE_R
+		if gap>.4: parts.append(F.plate(4.2,gap+1.2,.8,5.2,at+to.normalized()*(HOSE_R+gap*.5),Basis(aim.cross(to.normalized()),to.normalized(),-aim)))
 	return K.merge(parts)
 
 
 static func build() -> Dictionary:
 	var pressure := K.tube(pressure_path(),TUBE_R,20,false)
-	# Start at the rear face of the swage on the vertical datum
-	# so the 24 vertices meet the continuation at the same clock angles.
 	var path := return_path()
-	path.reverse()
 	var hose := K.tube(path,HOSE_R,24,false)
 	var cuff := F.turn([[5.7,0],[HOSE_R,0],[HOSE_R,.8],[5.7,.8],[5.7,0]],
 		A.return_root()+A.RETURN_AXIS*23,Basis(Quaternion(Vector3.UP,A.RETURN_AXIS)),24)
 	var rubber := K.merge([[hose],cuff])
-	var bolt := []
-	BlockHead._water_bolt(bolt,BOLT,Vector3.FORWARD,5,16)
+	var bolt := [Bolt.place(Bolt.make(10,1.5,30,9.0,10.5),BOLT,Vector3.FORWARD)]
 	return {
 		"PSPressureTube":[pressure,Color("#99978e"),.73],
 		"PSLineFittings":[_fittings(),Color("#b1ad9e"),.75],
 		"PSReturnHose":[rubber,Color("#25272a"),.08],
 		"PSPressureHose":[K.tube(pressure_hose_path(),HOSE_R,24,false),Color("#25272a"),.08],
 		"PSLineRetainer":[_retainer(),Color("#807f79"),.69],
+		"PSHoseTies":[_ties(),Color("#1d1f22"),.1],
 		"PSRetainerBolt":[K.merge(bolt),Color("#a4a5a0"),.78]}

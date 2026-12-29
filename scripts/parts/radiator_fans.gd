@@ -21,6 +21,8 @@ const MOTOR_BOLT := 64.
 const JUNCTION := Vector3(-25,-24,FACE+47)
 const CLIPS := [Vector3(-329,85,-396),Vector3(-205,-43,-395),Vector3(-125,-34,-401)]
 const STILL := Vector3.ZERO
+## Where the wires of the front lamp harness enter the plug under the shroud.
+const PLUG_END := Vector3(24.5,0,0)
 
 
 static func build() -> Dictionary:

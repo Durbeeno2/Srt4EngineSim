@@ -21,41 +21,87 @@ func _init() -> void:
 	for p in BlockHead.blade_path():
 		route.add_point(p)
 	# Clear the manifold and rail before they lift across the guide axis.
-	travel = route.get_baked_length()+263
+	travel = route.get_baked_length()+294
 	_range_mesh = _range().surface_get_arrays(0)
 
 
-## Rounded shoulders, return webs, relieved end and a ribbed push-in plug.
+## T handle: an open channel 56 mm long whose two side walls run down into the
+## neck, with a web between them and a collar that sits on the guide. Sizes
+## come from seven photographs (1 mm). The plug inside the tube is an estimate.
+const GRIP_TOP := 35.0
+const GRIP_HALF := 28.1
+const GRIP_NECK := 6.7
+const GRIP_COLLAR := 8.4
+const GRIP_WALL := 1.9
+
+
+## Half width of the bar in plan: 9.6 mm at its ends, 12.6 mm in the middle.
+static func _barrel(x: float) -> float:
+	return 6.3-1.5*(x/GRIP_HALF)**2
+
+
+static func _bar(inset: float, sides := 1.0) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for side in [-1.,1.]:
+		for i in 15:
+			var x: float = lerpf(-GRIP_HALF,GRIP_HALF,i/14.)*-side
+			out.append(Vector2(x*(GRIP_HALF-inset)/GRIP_HALF,side*(_barrel(x)-inset)*sides))
+	return out
+
+
+## Lower edge of a side wall: level under the bar, then a fillet into the neck.
+static func _hem(x: float) -> float:
+	var a := absf(x)
+	if a<=GRIP_NECK: return 2.6
+	var low := GRIP_TOP-8.0-.8*(1.0-a/GRIP_HALF)
+	var r := 4.6
+	if a>=GRIP_NECK+r: return low
+	return low-r+sqrt(maxf(0,r*r-(GRIP_NECK+r-a)**2))
+
+
 static func grip() -> Dictionary:
-	var bar := MeshKit.rounded_rect(51,14.2,3.1)
-	var lip := MeshKit.rounded_rect(49.8,13,2.6)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prev := PackedVector3Array()
-	for step in [[lip,22.6],[bar,23.3],[bar,28.4],[lip,29.15]]:
+	for step in [[1.0,GRIP_TOP-2.2],[0.0,GRIP_TOP-2.0],[0.0,GRIP_TOP-.7],[.7,GRIP_TOP]]:
 		var row := PackedVector3Array()
-		for p in step[0]:
-			row.append(Vector3(p.x,step[1],p.y))
+		for p in _bar(step[0]): row.append(Vector3(p.x,step[1],p.y))
 		if not prev.is_empty(): BlockHead._strip(st,prev,row)
 		prev = row
 	var yellow := [[MeshKit._finish(st)]]
-	for y in [22.6,29.15]:
-		yellow.append(MeshKit.plate(lip,.12,Transform3D(BlockHead.FLAT,Vector3.UP*y)))
-	# Tapered vertical wall under each end of the T, with a thin return.
-	var web := PackedVector2Array([Vector2(-21,22.7),Vector2(-16,21.2),Vector2(-8,19.8),
-		Vector2(-5.4,16),Vector2(-5.3,5),Vector2(5.3,5),Vector2(5.4,16),
-		Vector2(8,19.8),Vector2(16,21.2),Vector2(21,22.7)])
-	yellow.append([MeshKit.extrude(web,2.15)])
-	yellow.append([MeshKit.box(Vector3(2.3,17.5,11.6),Vector3(0,14.1,0))])
+	for q in [[1.0,GRIP_TOP-2.2],[.7,GRIP_TOP]]:
+		yellow.append(MeshKit.plate(_bar(q[0]),.06,Transform3D(BlockHead.FLAT,Vector3.UP*(q[1]-.03))))
+	var columns := PackedFloat32Array()
+	for x in [GRIP_HALF-.4,26,22,17,12.5,11.3,10.2,9,8,7.3,6.95,GRIP_NECK+.02,GRIP_NECK,4.5,2.2]: columns.append(-x)
+	for i in range(columns.size()-1,-1,-1): columns.append(-columns[i])
+	for side in [-1.,1.]:
+		var wall := SurfaceTool.new()
+		wall.begin(Mesh.PRIMITIVE_TRIANGLES)
+		wall.set_smooth_group(-1)
+		prev = PackedVector3Array()
+		for x in columns:
+			var z := _barrel(x)
+			# The ends of the walls slope inwards towards the hem.
+			var tuck: float = .8*maxf(0,(absf(x)-22)/6.0)*signf(x)
+			var hem := _hem(x)
+			var ring := PackedVector3Array([Vector3(x,GRIP_TOP-1.0,side*z),Vector3(x-tuck,hem,side*z),
+				Vector3(x-tuck,hem,side*(z-GRIP_WALL)),Vector3(x,GRIP_TOP-1.0,side*(z-GRIP_WALL))])
+			if side>0: ring.reverse()
+			if not prev.is_empty(): BlockHead._strip(wall,prev,ring)
+			if prev.is_empty() or x==columns[-1]:
+				var order := [0,1,2,0,2,3] if prev.is_empty() else [0,2,1,0,3,2]
+				for id in order: wall.add_vertex(ring[id]*MM)
+			prev = ring
+		yellow.append([MeshKit._finish(wall)])
+	yellow.append([MeshKit.box(Vector3(2.4,GRIP_TOP-4.4,9.6),Vector3(0,(GRIP_TOP+.4)*.5,0))])
 	var plug := PackedVector2Array([Vector2(0,-PLUG),Vector2(2.9,-PLUG),Vector2(3.32,-15),
 		Vector2(3.32,-12.3),Vector2(3.64,-11.75),Vector2(3.64,-10.4),Vector2(3.2,-10.4),
 		Vector2(3.2,-7.2),Vector2(3.64,-6.8),Vector2(3.64,-5.3),Vector2(3.22,-5.3),
-		Vector2(3.22,0),Vector2(7.2,0),Vector2(7.7,.5),Vector2(7.7,2),
-		Vector2(7.15,2.55),Vector2(7.15,4.5),Vector2(6.7,5.2),Vector2(5.1,5.4),
-		Vector2(4.5,6.3),Vector2(4.5,22.6),Vector2(0,22.6)])
+		Vector2(3.22,0),Vector2(GRIP_COLLAR-.5,0),Vector2(GRIP_COLLAR,.5),Vector2(GRIP_COLLAR,2.4),
+		Vector2(GRIP_COLLAR-.6,3.0),Vector2(3.0,3.0),Vector2(3.0,GRIP_TOP-2.2),Vector2(0,GRIP_TOP-2.2)])
 	yellow.append([MeshKit.lathe(plug,36)])
-	var print_mesh := MeshKit.arc_text("ENGINE OIL",31.8,4.55,0,0,29.28)
-	var pose := Transform3D(FRAME*Basis(Vector3.UP,.115),TOP*MM)
+	var print_mesh := MeshKit.arc_text("ENGINE OIL",35,4.55,0,0,GRIP_TOP+.12)
+	var pose := Transform3D(FRAME*Basis(Vector3.UP,.105),TOP*MM)
 	return {"body":MeshKit.merge(yellow),"print":print_mesh,"pose":pose}
 
 

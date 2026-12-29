@@ -1,7 +1,7 @@
 extends SceneTree
 const Check = preload("res://scripts/ui/update_check.gd")
 func _initialize():
-	for test in [["v0.80","0.75",true],["v0.80","0.80",false],["v0.75","0.80",false],["v0.80","0.8",true],
+	for test in [["v0.85","0.80",true],["v0.85","0.85",false],["v0.80","0.85",false],["v0.80","0.75",true],["v0.80","0.80",false],["v0.75","0.80",false],["v0.80","0.8",true],
 			["v0.75","0.70",true],["v0.75","0.75",false],["v0.70","0.75",false],
 			["v0.70","0.60",true],["v0.70","0.70",false],["v0.60","0.70",false],["v0.60","0.60",false],["v0.60.1","0.60",true],["v0.6","0.53",false],["v0.60","0.53",true],["v0.60","0.52",true],["v0.53","0.60",false],["v0.1","0.1",false],["v0.1.0","0.1",false],["v0.1.1","0.1",true],
 			["v0.10","0.9",true],["v1.0","0.99.9",true],["v0.9","0.10",false],

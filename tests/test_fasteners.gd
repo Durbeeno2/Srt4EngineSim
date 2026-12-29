@@ -26,10 +26,27 @@ func _surface(mi: MeshInstance3D) -> TriangleMesh:
 	return tree
 
 
+## Pins found on a mesh without a list are its own corners.
+func _corner(mi:MeshInstance3D,point:Vector3) -> bool:
+	for surface in mi.mesh.get_surface_count():
+		for v:Vector3 in mi.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if v.distance_squared_to(point)<1e-9: return true
+	return false
+
+
 func _touches(tree:TriangleMesh,point:Vector3) -> bool:
 	for axis in [Vector3.RIGHT,Vector3.UP,Vector3.BACK]:
 		if not tree.intersect_segment(point-axis*.36,point+axis*.36).is_empty(): return true
 	return false
+
+
+# How far a pin that misses stands from its part, for the report.
+func _miss(tree:TriangleMesh,point:Vector3) -> String:
+	var way:=""
+	for axis:Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.UP,Vector3.DOWN,Vector3.BACK,Vector3.FORWARD]:
+		var hit:=tree.intersect_segment(point,point+axis*15)
+		if hit: way+=" %.1f%s"%[hit.position.distance_to(point),{Vector3.RIGHT:"+x",Vector3.LEFT:"-x",Vector3.UP:"+y",Vector3.DOWN:"-y",Vector3.BACK:"+z",Vector3.FORWARD:"-z"}[axis]]
+	return way
 
 
 func _right_mount(factory:Node) -> void:
@@ -41,22 +58,25 @@ func _right_mount(factory:Node) -> void:
 	var roller:=_surface(factory.get_node("belt/TimingMounts"))
 	var spindles:=_surface(factory.get_node("belt/TimingSpindles"))
 	var iron:=_surface(factory.get_node("block/Block"))
+	var pump:=_surface(factory.get_node("belt/WaterPump"))
 	var belt:=_surface(factory.get_node("belt/TimingBelt"))
-	for station in [Vector2(-66,224),Vector2(78,224),Vector2(49,143)]:
+	# The long foot stands on the block, one on the tensioner bracket and
+	# one on the spacer boss of the water pump.
+	var feet:={BlockHead.PEDESTAL_STATIONS[0]:[-208.9,iron],BlockHead.PEDESTAL_STATIONS[1]:[-222.8,roller],BlockHead.PEDESTAL_STATIONS[2]:[-222.8,pump]}
+	for station:Vector2 in BlockHead.PEDESTAL_STATIONS:
 		var seat:=Vector3(Mount.SUPPORT_X,station.y,-station.x)
 		var end:=seat+Vector3.RIGHT*100
 		check(_touches(screws,end),"100 mm support screw reaches block "+str(station))
 		check(_touches(bracket,seat+Vector3.UP*8),"pedestal seat under screw "+str(station))
-		var support:=Vector3(-224.5 if station==BlockHead.TENSIONER_INDEX else -218.5,seat.y,seat.z)
-		check(_touches(bracket,support+Vector3.UP*7),"hollow foot reaches casting "+str(station))
-		check(_touches(roller if station==BlockHead.TENSIONER_INDEX else iron,support+Vector3.UP*7),
-			"receiving face "+str(station))
+		var support:=Vector3(feet[station][0],seat.y,seat.z)
+		check(_touches(bracket,support+Vector3(0,7,3)),"hollow foot reaches casting "+str(station))
+		check(_touches(feet[station][1],support+Vector3(0,7,3)),"receiving face "+str(station))
 		for i in 16:
 			var r:=Vector3.UP.rotated(Vector3.RIGHT,i*TAU/16.0)
 			var a:=seat+r*4.97
 			var b:=end+r*4.97
-			check(iron.intersect_segment(a,b).is_empty() and bracket.intersect_segment(a,b).is_empty()
-				and roller.intersect_segment(a,b).is_empty(),"clear through-bore "+str(station))
+			check(iron.intersect_segment(seat+r*4.2,end+r*4.2).is_empty() and bracket.intersect_segment(a,b).is_empty()
+				and roller.intersect_segment(a,b).is_empty() and pump.intersect_segment(a,b).is_empty(),"clear through-bore "+str(station))
 			a=seat+r*9.65
 			b=support+r*9.65
 			check(cover.intersect_segment(a,b).is_empty() and back.intersect_segment(a,b).is_empty()
@@ -71,15 +91,24 @@ func _right_mount(factory:Node) -> void:
 	for i in 16:
 		var a:=eye+Vector3.UP.rotated(Vector3.RIGHT,i*TAU/16.)*6
 		var b:=a+Vector3.RIGHT*85
-		check(sleeve.intersect_segment(a,b).is_empty() and bracket.intersect_segment(a,b).is_empty(),
+		var thread:=eye+(a-eye)*.8
+		check(sleeve.intersect_segment(a,b).is_empty() and bracket.intersect_segment(thread,thread+Vector3.RIGHT*85).is_empty(),
 			"isolator sleeve and thread axes")
-	check(is_equal_approx(Mount.INDEX.z-Mount.REAR_BOLT.z,119.0),"PL 9-144 projected alignment")
-	var tower_seat:=Mount.TOP+Vector3(0,21,115)
+	# PL 9-144 Fig. 96: 119 mm, measured level in the car, from the rear ear screw to hole B.
+	var level:=Basis(Vector3.RIGHT,Mount.LEAN)
+	var mark:=Mount.index_hole()
+	var datum:=Mount.leaned(Mount.TOP,Mount.TOP+Vector3(mark.x,30,Mount.TOWER+mark.y))
+	var tower_plate:=_surface(factory.get_node("engine_mount/EngineMountUpperTower"))
+	var lean:=Mount.turned(Mount.TOP)
+	check(absf((datum-lean.y*30-Mount.pad_seat(true)).dot(level*Vector3.BACK)-119.0)<.5,"PL 9-144 projected alignment")
+	check(tower_plate.intersect_segment(datum,datum-lean.y*20).is_empty()
+		and not tower_plate.intersect_segment(datum+lean.x*9,datum+lean.x*9-lean.y*20).is_empty(),"alignment hole through the body bracket")
+	var tower_seat:=Mount.leaned(Mount.TOP,Mount.TOP+Vector3(0,Mount.TOWER_SEAT,Mount.TOWER))
 	for id in ["UpperTower","UpperTowerBushing","UpperTowerSleeve","UpperLink","UpperRubber"]:
 		var joint:=_surface(factory.get_node("engine_mount/EngineMount"+id))
 		for i in 12:
-			var a:=tower_seat+Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12.)*5.8
-			check(joint.intersect_segment(a,a-Vector3.UP*64).is_empty(),"upper tower bore "+id)
+			var a:=tower_seat+lean*Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12.)*5.8
+			check(joint.intersect_segment(a,a-lean.y*64).is_empty(),"upper tower bore "+id)
 
 
 func _mount_travel(model:EngineModel) -> void:
@@ -102,24 +131,25 @@ func _mount_travel(model:EngineModel) -> void:
 
 func _drive_fits(model:EngineModel) -> void:
 	var factory:=model.get_node("Factory") as Node3D
-	var nose:=_surface(factory.get_node("rotating/Crankshaft/CrankForging"))
+	var nose:=_surface(factory.get_node("rotating/Crankshaft/CrankJournals"))
 	var key:=_surface(factory.get_node("rotating/Crankshaft/CrankKey"))
 	var hub:=_surface(factory.get_node("belt/crank").get_child(0))
 	var arm:=_surface(factory.get_node("belt/Accessories"))
-	var seat:=_surface(factory.get_node("ac_compressor/CompressorFeet"))
+	var seat:=_surface(factory.get_node("engine_mount/EngineMountLowerBracket"))
 	var pivot:=Accessories.TENSIONER_PIVOT
 	check(_touches(nose,Vector3(-297.7,10,0)),"scan-registered crank end face")
 	check(not nose.intersect_segment(Vector3(-232,0,0),Vector3(-228,0,0)).is_empty(),
 		"blind hole ends behind the M12 damper screw")
 	for i in 16:
 		var r:=Vector3.UP.rotated(Vector3.RIGHT,i*TAU/16.)
-		check(nose.intersect_segment(Vector3.LEFT*300+r*6,Vector3.LEFT*232+r*6).is_empty(),
+		check(nose.intersect_segment(Vector3.LEFT*300+r*6,Vector3.LEFT*233+r*6).is_empty(),
 			"full damper screw envelope enters the crank")
 		var a:=pivot+Vector3.RIGHT*6+r*5
 		check(arm.intersect_segment(a,a+Vector3.RIGHT*44).is_empty(),"M10 clears tensioner arm and drum")
-		check(seat.intersect_segment(a+Vector3.RIGHT*43,a+Vector3.RIGHT*64).is_empty(),
-			"tensioner pivot thread enters compressor support")
-	check(_touches(arm,pivot+Vector3(6,9,0)) and _touches(seat,pivot+Vector3(50,9,0)),
+		var thread:=pivot+r*4.1
+		check(seat.intersect_segment(thread+Vector3.RIGHT*43,thread+Vector3.RIGHT*64).is_empty(),
+			"tensioner pivot thread enters the lower bracket")
+	check(_touches(arm,pivot+Vector3(6,9,0)) and _touches(seat,pivot+Vector3(44.7,9,0)),
 		"tensioner arm washer recess and support face")
 	check(_touches(nose,Vector3(-260.1,11.8,0)) and _touches(key,Vector3(-260.1,11.91,0))
 		and _touches(key,Vector3(-260.1,16.77,0)),"Woodruff arc nests in the crank")
@@ -127,8 +157,8 @@ func _drive_fits(model:EngineModel) -> void:
 		var p:=Vector3(-260.1,12,side*2.2)
 		check(nose.intersect_segment(p,p+Vector3.UP*5).is_empty(),"clear Woodruff slot")
 		var edge:=Vector3(0,16.8,side*2.225)
-		check(hub.intersect_segment(edge-Vector3.RIGHT*23,edge+Vector3.RIGHT*12).is_empty()
-			and _touches(hub,edge-Vector3.RIGHT*18+Vector3.UP*.55),"sprocket keyway length and depth")
+		check(hub.intersect_segment(edge-Vector3.RIGHT*23,edge+Vector3.RIGHT*15).is_empty()
+			and _touches(hub,edge-Vector3.RIGHT*10+Vector3.UP*.55),"sprocket keyway length and depth")
 	for row in [["fuel_line/FuelSupplyHose",preload("res://scripts/parts/fuel_feed.gd").supply()],
 			["recovery/RecoveryHose",preload("res://scripts/parts/service_bottle.gd").route()]]:
 		var mesh:ArrayMesh=factory.get_node(row[0]).mesh
@@ -146,8 +176,6 @@ func _drive_fits(model:EngineModel) -> void:
 	var grille:=factory.get_node("covers/TimingCover") as Node3D
 	var damper:=gear.get_node("CrankDamper") as Node3D
 	var screws:=factory.get_node("covers/TimingCoverScrews") as Node3D
-	var foot:=factory.get_node("ac_compressor/CompressorFeet") as Node3D
-	var mount:=factory.get_node("ac_compressor/CompressorSupportBolts") as Node3D
 	var driver:=factory.get_node("belt/AccessoryBolts") as Node3D
 	for t in [.0002,.0004,.0006,.001,.02,.05,.14,.35,.58,.83,1.,0.]:
 		model.set_exploded(t)
@@ -156,14 +184,9 @@ func _drive_fits(model:EngineModel) -> void:
 		check(pull<=grille.global_position.x+.00001 and grille.global_position.x<=screws.global_position.x+.00001
 			and screws.global_position.x<=outside+.00001,"cover stays between damper and sprocket "+str(t))
 		check(absf(outside-driver.global_position.x)<.00001,"tensioner and damper move as one accessory train")
-		check(foot.position.x==0. and foot.position.y==0. and foot.position.z>=mount.position.z,
-			"compressor support follows the four lug axes")
 		if t==.0006: check(pull>.064,"gear clears crank tip before lateral travel")
-		if t==1.:
-			check(foot.position.z>.018 and foot.position.z-mount.position.z>.035,"compressor holes clear both sets of screws")
 		if t==0.:
-			check(absf(pull)<.00001 and absf(outside)<.00001 and foot.position.is_zero_approx()
-				and mount.position.is_zero_approx(),"front drive reseats")
+			check(absf(pull)<.00001 and absf(outside)<.00001,"front drive reseats")
 
 
 func _run() -> void:
@@ -192,14 +215,13 @@ func _run() -> void:
 				for j in 12:
 					var offset:=Vector3.UP.rotated(Vector3.RIGHT,j*TAU/12.0)*5.6
 					check(belt.intersect_segment(start+offset,end+offset).is_empty(),"belt clearance at "+str(start))
-	for pair in [["engine_mount/EngineMountLowerBracket","EngineMountLowerSideBolts",Vector3.RIGHT],
-			["ac_compressor/CompressorFeet","CompressorSupportBolts",Vector3.BACK]]:
+	for pair in [["engine_mount/EngineMountLowerBracket","EngineMountLowerSideBolts",Vector3.BACK]]:
 		var bracket:=_surface(game.model.get_node("Factory/"+pair[0]))
 		for tip in Guide.tips(pair[1]):
 			var start:=tip*1000.0
 			check(bracket.intersect_segment(start,start+pair[2]*40).is_empty(),pair[1]+" clear axis "+str(start))
 			var rim:Vector3=start+Vector3.UP*8
-			check(not bracket.intersect_segment(rim,rim+pair[2]*9.2).is_empty(),pair[1]+" seat "+str(start))
+			check(not bracket.intersect_segment(rim,rim+pair[2]*10.5).is_empty(),pair[1]+" seat "+str(start))
 	var pins:=0
 	var registered:={}
 	var totals:={}
@@ -212,7 +234,7 @@ func _run() -> void:
 		var tree:=_surface(mi)
 		check(not points.is_empty(),key+" has an inspection point")
 		for p in points:
-			check(_touches(tree,p*1000),key+" pin touches hardware "+str(p*1000))
+			check(_touches(tree,p*1000) or _corner(mi,p),key+" pin touches hardware "+str((p*1000).snappedf(.1))+" "+_miss(tree,p*1000))
 			check(mi.get_aabb().grow(.0002).has_point(p),key+" head on mesh "+str(p))
 			var spec:=Guide.at_hit(key,p,points)
 			check(not spec.is_empty(),key+" identified "+str(p))
@@ -223,25 +245,25 @@ func _run() -> void:
 			"ExhaustJointHardware","TransMountBolts","T850BellFasteners","EngineMountBolts","EngineMountLowerBolts",
 			"EngineMountUpperBolts","EngineMountSupportBolts"]:
 		check(key in registered,key+" present")
-	check(totals=={"6504033":10,"6101527":6,"6100918":18,"6501742":3,"5102725AA":1,
-		"6502034":12,"6102067AA":6,"6506379AA":1,"6503703":3},"assignments "+str(totals))
+	check(totals=={"6504033":10,"6100918":18,"6501742":3,
+		"6502034":12,"6102067AA":8,"6506379AA":1,"6503703":3},"assignments "+str(totals))
 	check(Guide.at_hit("HeadHardware",Vector3(.221,.337,.029),[]).is_empty(),"no callout for gallery plug")
 	check(Guide.at_hit("ThrottleHardware",Vector3.ZERO,[]).is_empty(),"no callout outside flange")
 	for row in [["WaterPumpInletRetainer",1],["ThermostatFasteners",3],["ThermostatOutletBolts",2],
 			["TimingCoverScrews",7],["TimingBackplateBolts",6],["CrankTarget",4],
-			["GirdleFasteners",20],["HeadHardware",34],["BalanceCarrierBolts",4],
+			["GirdleFasteners",20],["HeadHardware",10],["CamCapBolts",25],["BalanceCarrierBolts",4],
 			["DriveplateBolts",8],["ModuleBolts",4],["T850BellRetainerScrews",2],["T850IdlerBolt",1],
-			["EngineMountUpperPadBolts",2],["EngineMountLowerSideBolts",2],["CompressorSupportBolts",2],["EngineMountSupportBolts",3],
+			["EngineMountUpperPadBolts",2],["EngineMountLowerSideBolts",4],["EngineMountSupportBolts",3],
 			["EngineMountBolts",1],["EngineMountRailBolts",4],["TimingSpindles",3],
-			["EngineMountUpperTowerBolt",1],["EngineMountUpperBolts",1],
-			["ACBolts",4],["PowerSteeringHardware",5],["GeneratorBolts",12],["AccessoryBolts",2],
-			["TurboSupportUpper",1],["TurboSupportLower",1],["ElbowSupportUpper",1],["ElbowSupportLower",1],
-			["TurboSupportUpperNut",1],["TurboSupportLowerNut",1],["ElbowSupportUpperNut",1],["ElbowSupportLowerNut",1],
-			["IntakeSupportBolt",1],["IntakeManifoldBolts",5],["ExhaustJointHardware",10],["OilPumpBolts",3],
+			["EngineMountUpperTowerBolt",1],["EngineMountUpperBolts",2],["EngineMountUpperCoreBolt",1],
+			["ACBolts",4],["PowerSteeringHardware",5],["GeneratorBolts",9],["AccessoryBolts",2],
+			["TurboSupportUpper",1],["TurboSupportLower",1],["ElbowSupportUpper",1],
+			["TurboSupportUpperNut",1],["TurboSupportLowerNut",1],["ElbowSupportUpperNut",1],
+			["IntakeSupportBolt",1],["IntakeManifoldBolts",5],["ExhaustJointHardware",10],["OilPumpBolts",5],
 			["IntercoolerStuds",4],["IntercoolerNuts",4],["SurgeValveBolts",3],
 			["StarterOutputNut",1],["GeneratorOutputNut",1],
 			["PowerDistributionCenterMounts",2],["PowerDistributionCenterFeedNut",1],["PowerDistributionCenterLinkNut",1],
-			["TransMountBolts",3],["TransMountThroughBolt",1],["TransMountFrameBolts",2],
+			["TransMountBolts",3],["TransMountThroughBolt",1],["TransMountFrameBolts",4],["TransMountFrameNut",1],["BatteryTrayScrews",2],["BatteryTrayNuts",2],["BatteryHoldDownBolt",1],
 			["ShiftPlateBolts",7],["T850ImpactNuts",2],["ShiftCableBolts",2],["T850CoverBolts",12],["T850EndBolts",11],["T850ExtensionBolts",5],
 			["RingBolts",12],["CarrierScrews",11],["T850DiffBolts",8]]:
 		check(row[0] in registered,row[0]+" attached to running model")

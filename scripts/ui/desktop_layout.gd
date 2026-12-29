@@ -11,7 +11,7 @@ const TOP := EDGE+BAR+8.0
 const KEYS := {
 	"DRIVE":[["Space","Hold to rev"],["↑   ↓","Throttle"],["C","Clutch"],["B","Brake"],["1 – 5   N   R","Gears"],["I","Start or stop"]],
 	"TIME":[["P","Pause"],[",   .","Turn the crank 1° while paused"],["−   =","Slower or faster playback"]],
-	"VIEW":[["Drag","Orbit"],["Right drag","Pan"],["Wheel","Zoom"],["Double-click","Whole engine"],["0","Reset the view"],["[   ]","Exploded view"],["X","X-ray"],["V","Cutaway"],["K","Strokes"],["T","Part names"]],
+	"VIEW":[["Drag","Orbit"],["Right drag","Pan"],["Wheel","Zoom"],["Double-click","Whole engine"],["0","Reset the view"],["[   ]","Exploded view"],["X","X-ray"],["V","Cutaway"],["K","Strokes"],["T","Part names"],["M","Meter and faults"]],
 	"WINDOW":[["L","Engine Lab"],["H","Hide or show the controls"],["F   F11","Full screen"],["F1   ?","This list"],["Esc","Back"]]}
 
 var hud
@@ -79,6 +79,10 @@ func build(parent) -> void:
 	_label_size()
 
 
+func lab_text(warning:String) -> String:
+	return "ENGINE LAB" if warning.is_empty() else "LAB  ·  "+warning
+
+
 func _hints() -> void:
 	var notes:={
 		hud._left_tab:"Show or hide engine specs and live readings",hud._right_tab:"Show or hide the controls",
@@ -108,6 +112,9 @@ func _label_size() -> void:
 
 
 func specs() -> void:
+	if hud.meter_open():
+		hud._left_collapsed=true
+		hud.show_meter(false)
 	hud._left_collapsed=not hud._left_collapsed
 	hud._update_layout()
 
@@ -126,7 +133,8 @@ func arrange() -> void:
 	help.size=Vector2(BAR,BAR)
 	help.position=Vector2(hud._right_tab.position.x-8-BAR,EDGE)
 	for b in [hud._left_tab,hud._right_tab,hud._lab_button,help]: b.visible=shown
-	hud._left_panel.visible=shown and not hud._left_collapsed
+	var metering:bool=hud.meter_open()
+	hud._left_panel.visible=shown and not hud._left_collapsed and not metering
 	hud._right_panel.visible=shown and not hud._right_collapsed
 
 	# The dials keep to the middle. Side panels may run beside them.
@@ -147,7 +155,14 @@ func arrange() -> void:
 	hud._gauge_row.visible=shown
 	hud._cluster_back.visible=shown
 
-	var left:=EDGE+(LEFT_W+EDGE if hud._left_panel.visible else 0.)
+	if hud._meter: hud._meter.visible=metering and shown
+	var card_w:=0.
+	if metering:
+		var fit:=minf(room/(hud._meter.EXTENT.y+26.),.72)
+		hud._meter.scale=Vector2.ONE*fit
+		hud._meter.position=Vector2(EDGE+16.*fit,TOP+12.*fit)
+		card_w=(hud._meter.EXTENT.x+32.)*fit+EDGE if shown else 0.
+	var left:=EDGE+(LEFT_W+EDGE if hud._left_panel.visible else card_w)
 	var right:=vp.x-EDGE-(RIGHT_W+EDGE if hud._right_panel.visible else 0.)
 	hud._guide.frame=Rect2(left,TOP,right-left,vp.y-dial_h-TOP-20.)
 	hud._guide.unit=.84
@@ -204,6 +219,7 @@ func _press(event:InputEventKey) -> bool:
 		KEY_V: hud._cut_btn.button_pressed=not hud._cut_btn.button_pressed
 		KEY_K: hud._stroke_btn.button_pressed=not hud._stroke_btn.button_pressed
 		KEY_T: hud._labels_btn.button_pressed=not hud._labels_btn.button_pressed
+		KEY_M: hud.show_meter(not hud.meter_open())
 		KEY_0,KEY_HOME: _overview()
 		KEY_L: hud._open_lab()
 		KEY_H: hide_controls(not _clean)
@@ -251,6 +267,7 @@ func _back() -> bool:
 	var cam=hud.get_node_or_null("../Camera3D")
 	if sheet and sheet.visible: toggle_sheet()
 	elif _clean: hide_controls(false)
+	elif hud.meter_open(): hud.show_meter(false)
 	elif cam and not cam.inspection.is_empty(): hud._inspect("")
 	elif hud.get_window().mode==Window.MODE_FULLSCREEN: InputProfile.toggle_fullscreen(hud.get_window())
 	else: return false

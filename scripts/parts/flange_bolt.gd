@@ -25,8 +25,9 @@ static func thread(radius: float, pitch: float, start: float, end: float, count:
 	return K._finish(st)
 
 
-static func place(mesh: ArrayMesh, seat: Vector3, outward: Vector3) -> Array:
-	return [mesh,Transform3D(Basis(Quaternion(Vector3.UP,-outward)),seat*K.MM)]
+## SIZE corrects a screw that is scaled again with the part around it.
+static func place(mesh: ArrayMesh, seat: Vector3, outward: Vector3, size := 1.0) -> Array:
+	return [mesh,Transform3D(Basis(Quaternion(Vector3.UP,-outward)).scaled(Vector3.ONE*size),seat*K.MM)]
 
 
 static func make(diameter:float,pitch:float,length:float,head:float,flange:float,coned:=false) -> ArrayMesh:

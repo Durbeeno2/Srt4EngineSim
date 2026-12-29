@@ -28,7 +28,11 @@ const CAT_TESTS := 3
 const O2_LOW := "Signal below 2.402 V for 9 s while running."
 const O2_HIGH := "Signal above 3.9902 V after 119 s with heater above 350 °C and supply above 10.99 V."
 const DATA := {
+	"P0031":["Front O₂ heater low","Heater on with no current, ASD powered and supply above 10.6 V.",1,36],
+	"P0037":["Rear O₂ heater low","Heater on with no current, ASD powered and supply above 10.6 V.",1,36],
 	"P0033":["Surge valve circuit","Driver feedback mismatch above 10 V.",1,40],
+	"P0072":["Ambient sensor low","Key on, ambient temperature signal below 0.04 V.",1,52],
+	"P0073":["Ambient sensor high","Key on, ambient temperature signal above 4.9 V.",1,54],
 	"P0107":["MAP signal low","Below 0.782 V for 1.7 s with TPS below 1.2 V and supply above 10 V.",1,55],
 	"P0108":["MAP signal high","Above 4.92 V for 1.7 s with TPS below 1.2 V and supply above 10 V.",1,58],
 	"P0112":["IAT signal low","Key on, intake temperature signal below 0.1 V.",1,64],
@@ -58,9 +62,18 @@ const DATA := {
 	"P0481":["Fan 2 control","Turbo high-speed relay circuit mismatch above 10 V.",1,181],
 	"P0506":["Idle below target","Idle over 150 rpm low*. Two 3 s checks* without recovery.",2,190],
 	"P0507":["Idle above target","Idle over 180 rpm high*. Two 3 s checks* without recovery.",2,190],
+	"P0508":["Idle solenoid low","Sensed current below 175 mA with the engine running above 10 V.",1,193],
+	"P0509":["Idle solenoid high","Sensed current above 980 mA with the engine running above 10 V.",1,196],
+	"P0516":["Battery sensor low","Key on, battery temperature signal below 0.1 V.",1,200],
+	"P0517":["Battery sensor high","Key on, battery temperature signal above 4.9 V.",1,202],
 	"P0522":["Oil signal low","Sender circuit below 0.1 V for 0.5 s with supply above 10.4 V.",1,203],
+	"P0562":["System voltage low","Below 11.5 V for 10 s above 380 rpm.",1,208],
 	"P0622":["Generator field","No generator field response while charging is requested.",1,226],
 	"P0627":["Pump relay circuit","Pump relay open or shorted with supply above 10.4 V.",1,228],
+	"P0685":["ASD relay circuit","Relay control circuit open or shorted with supply above 10 V.",1,239],
+	"P0688":["ASD output missing","Relay energized with no voltage back at the PCM.",1,241],
+	"P1105":["TIP solenoid circuit","TIP solenoid driver mismatch above 10.4 V.",1,247],
+	"P1188":["TIP sensor performance","TIP and MAP over 20 kPa* apart in boost, or TIP over 15 kPa* above the outside air without boost.",1,115],
 	"P1189":["TIP signal low","Below 0.0782 V for 1.7 s with TPS below 1.2 V and supply above 10 V.",1,253],
 	"P1190":["TIP signal high","Above 4.92 V for 1.7 s with TPS below 1.2 V and supply above 10 V.",1,256],
 	"P2302":["Coil 1 secondary","Loss of secondary burn feedback on cylinders 1 and 4.",1,279],
@@ -433,13 +446,28 @@ func sample(dt:float,rpm:float,mph:float,running:bool,pcm:PCM,air:Air,l:Liquid,b
 	_observe("P0443",v>10,not pcm.purge_feedback)
 	_observe("P0480",v>10,not pcm.fan_low_feedback)
 	_observe("P0481",v>10,not pcm.fan_high_feedback)
-	_observe("P0622",live,not pcm.field_feedback,.5)
+	_observe("P0622",live and pcm.asd_output,not pcm.field_feedback,.5)
+	_observe("P0685",v>10,not pcm.asd_circuit)
+	_observe("P0688",v>10 and pcm.asd and pcm.asd_circuit,not pcm.asd_output)
+	var heating:=v>10.6 and pcm.asd and pcm.asd_output and live
+	_observe("P0031",heating,not pcm.front_heater)
+	_observe("P0037",heating,not pcm.rear_heater)
+	_observe("P0508",live and v>10 and pcm.asd_output,pcm.idle_a<.175)
+	_observe("P0509",live and v>10,pcm.idle_a>.98)
+	_observe("P0072",true,pcm.air_v<.04)
+	_observe("P0073",true,pcm.air_v>4.9)
+	_observe("P0516",true,pcm.cell_v<.1)
+	_observe("P0517",true,pcm.cell_v>4.9)
+	_observe("P0562",live,v<11.5,10.)
 	_observe("P0627",v>10.4,not pcm.pump_feedback)
 	_observe("P0522",v>10.4,pcm.oil_v<.1,.5)
+	_observe("P1105",v>10.4,not pcm.tip_coil)
+	var plausible:=live and pcm.tip_v>.0782 and pcm.tip_v<4.92 and pcm.map_v>.782 and pcm.map_v<4.92
+	_observe("P1188",plausible,pcm.map_kpa-pcm.tip_kpa>20. or (pcm.map_kpa<air.baro*.5 and pcm.tip_kpa-air.baro>15.),3.)
 	_observe("P0234",live and pcm.tip_v<4.92 and pcm.tip_v>.0782,(pcm.tip_kpa-air.baro)/F.KPA_PSI>18.)
 	var firing:=live and not pcm.fuel_cut
 	for i in 4:
-		_observe(INJECTORS[i],firing and v>10 and rpm<3000 and pcm.asd and pcm.pulse_ms>0,(pcm.injector_feedback&(1<<i))==0)
+		_observe(INJECTORS[i],firing and v>10 and rpm<3000 and pcm.asd and pcm.asd_output and pcm.pulse_ms>0,(pcm.injector_feedback&(1<<i))==0)
 	_observe("P2302",firing,(pcm.coil_feedback&1)==0)
 	_observe("P2305",firing,(pcm.coil_feedback&2)==0)
 	var idle:=live and pcm.tps<.02 and mph<1. and pcm.run_s>2. and pcm.sensors_valid

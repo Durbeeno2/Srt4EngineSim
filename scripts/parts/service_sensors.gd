@@ -9,9 +9,13 @@ const F = preload("res://scripts/parts/fuel_system.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
 ## Harness ends at the upper rear timing-cover corner and the left body
 ## branch at the tunnel. PL/SRT-4 8W-91 Figs 4,16,18 and 14-43 Fig 49.
-const UPPER := Vector3(-198,379,146)
+## Connector of the upstream sensor beside the head's rear corner. It and the lead are solved from
+## 8W - 91 Fig. 16 and 14 - 43 Fig. 49 together (about 5 mm).
+const UPPER := Vector3(-183.5,351.4,150)
+const UPPER_LEAD := [Vector3(-97.8,201,193.6),Vector3(-105,214.6,190),Vector3(-113,229,186.5),Vector3(-125,245,184),Vector3(-140,259.5,181.5),
+	Vector3(-155,267.8,177),Vector3(-168,276.4,168.5),Vector3(-178,287,159.8),Vector3(-182.6,300,153),Vector3(-183.3,310,150.8)]
 const LOWER := Vector3(188,47,535)
-## Bore centres follow tools/cast_jackets.py, not measured OEM coordinates.
+## Bore centres are read from the figures below, not measured OEM coordinates.
 ## PL 9-148/149 Figs 103–104 and the registered rear casting. The
 ## one-way green socket is called out on PL 8W-91-3, Fig 15. 4608303AB,
 ## 3/8–18 NPTF by replacement cross-reference, projection is a visual fit.
@@ -19,7 +23,10 @@ const SWITCH_PORT := Vector3(163,92,82)
 const SWITCH := SWITCH_PORT+Vector3.BACK*62.
 const SWITCH_OD := 17.145
 const SWITCH_PITCH := 25.4/18.
-const KNOCK := Vector3(-60,96,-124)
+## Threaded boss on the front of the measured block. The plug points to the timing
+## side, as it shows between runners 2 and 3 in the engine bay photo.
+const KNOCK_SEAT := Vector3(-.3,219.1,-91.3)
+const KNOCK := KNOCK_SEAT+Vector3(-60,-3,-18)
 const Y := Vector3.UP
 
 
@@ -138,7 +145,7 @@ static func _oxygen(parent: Node3D, upper: bool, m: Dictionary) -> void:
 	var c := TurboParts.oxygen_seat(upper)
 	var b := TurboParts._duct_basis(a)
 	var part := _assembly(parent,"UpstreamO2" if upper else "DownstreamO2",
-		Vector3(-160,100,330) if upper else Vector3(-95,214,240))
+		Vector3(-240,190,330) if upper else Vector3(-95,-130,240))
 	var thread := [[0,-26],[5,-26],[6,-24],[6,-14],[8.2,-14]]
 	for i in 8:
 		var t := -14.0+i*1.5
@@ -157,11 +164,16 @@ static func _oxygen(parent: Node3D, upper: bool, m: Dictionary) -> void:
 	var end := UPPER if upper else LOWER
 	var lead := PackedVector3Array([c+a*47,c+a*59])
 	if upper:
-		K.append_bend(lead,c+a*105,Vector3(-107,229,332),Vector3(-138,247,285))
-		K.append_bend(lead,Vector3(-168,265,238),end-Vector3.UP*96,end-Vector3.UP*34)
+		# Over the top of the generator's heat shield, 14 - 43 step 2.
+		lead.append_array(PackedVector3Array(UPPER_LEAD))
+		lead.append(end-Vector3.UP*34)
+		lead=K.spline(lead,4)
 	else:
-		K.append_bend(lead,c+a*146,Vector3(40,12,680),Vector3(99,4,635))
-		K.append_bend(lead,Vector3(158,-4,590),end-Vector3.UP*84,end-Vector3.UP*34)
+		# Slack loop on the driver's side of the converter, drawn free of it. An estimate.
+		lead.append_array(PackedVector3Array([Vector3(211,58,570),Vector3(228,48,564),Vector3(237,28,557),Vector3(235,2,549),Vector3(222,-20,542),
+			Vector3(204,-27,537),Vector3(191,-14,535)]))
+		lead.append(end-Vector3.UP*34)
+		lead=K.spline(lead,4)
 	_mesh(part,"Probe",[_colored(steel,Color("#a09a91")),_colored(slots,Color("#25262a"))],
 		EngineMaterial.make(Color.WHITE,.78,.34))
 	_pigtail(part,lead,upper,jacket)
@@ -176,8 +188,8 @@ static func _oxygen(parent: Node3D, upper: bool, m: Dictionary) -> void:
 		var bracket := [F.piece(foot,boss+Vector3(0,3,.8)),
 			F.turn([[0,-7],[3.3,-7],[3.3,1.6],[7,1.6],[7,2.8],[0,2.8]],boss,frame,16),
 			F.turn([[0,2.8],[5.6,2.8],[5.6,7],[0,7]],boss,frame,6),
-			F.plate(13,20,1.3,1.6,Vector3(-195,348,120.5),F.FLAT),
-			F.plate(7,21,1.2,1.6,end+Vector3(0,-21,-15.8)),
+			F.plate(15,25,1.3,1.6,Vector3(-188.5,346.5,122.8),F.FLAT),
+			F.plate(7,26,1.2,1.6,end+Vector3(0,-18,-15.8)),
 			F.plate(6,1.65,.4,4.2,end+Vector3(0,-11.2,-13.9))]
 		_mesh(part,"OxygenRetainer",bracket,m.steel)
 
@@ -206,11 +218,11 @@ static func build(parent: Node3D) -> void:
 		F.plate(16,15,4,12,c+Vector3.BACK*38)],m.nylon)
 	_plug(switch,SWITCH,Vector3.BACK,1,m)
 	var knock := _assembly(parent,"KnockSensor",Vector3(-78,-20,-123))
-	c = Vector3(0,96,-106)
+	c = KNOCK_SEAT
 	b = TurboParts._duct_basis(Vector3.FORWARD)
 	_mesh(knock,"PiezoRing",[
 		F.turn([[7,0],[14,0],[16,3],[16,15],[14,18],[7,18],[7,0]],c,b),
-		F.plate(16,13,3,31,KNOCK+Vector3.RIGHT*34.5,InductionParts._basis_along(Vector3.LEFT))],m.nylon)
+		F.plate(16,13,3,31,KNOCK+Vector3(34.5,1.5,6.5),InductionParts._basis_along(Vector3.LEFT))],m.nylon)
 	_mesh(knock,"SleeveAndBolt",[
 		F.turn([[0,-11],[4,-11],[4,-1],[13,-1],[13,0],[7,0],[7,18],[10,18],[10,20],[0,20]],c,b),
 		F.turn([[0,20],[7.5,20],[7.5,25],[0,25]],c,b,6)],m.steel)

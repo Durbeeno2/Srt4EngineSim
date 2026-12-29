@@ -5,7 +5,7 @@ extends "res://scripts/ui/lab/surface.gd"
 const PER_PAGE:=8
 const EXERCISES:=["injector1","injector2","injector3","injector4","clog","compression",
 	"weak_pump","vacuum","coil14","coil23","oil_wire","ect_hi","map_lo","front_low",
-	"fan_low","generator","knock","pickup","iat_hi","tip_hi","tps_lo","water_pump"]
+	"fan_low","generator","knock","pickup","iat_hi","tip_hi","tps_lo","water_pump","hose_gate","hose_surge","hose_tip","hose_booster"]
 var category:=0
 var chosen:=0
 var mystery:=""
@@ -89,7 +89,7 @@ func _exercise() -> void:
 	if mystery!="":
 		_reveal()
 		return
-	if not sim.faults.is_empty():
+	if sim.fault_count()>0:
 		message.emit("Repair existing faults before starting a mystery case.")
 		return
 	if not sim.obd.records.is_empty():
@@ -111,7 +111,7 @@ func _exercise() -> void:
 	sim.time_rate=1.
 	attempts=0
 	_visited.clear()
-	_feedback="One fault is hidden. Check the data, choose a cause on this page and test your diagnosis."
+	_feedback="One fault is hidden. Check the data, measure the wiring on the Wiring page or on the 3D engine, then choose a cause on this page."
 	message.emit("A warm engine has one hidden fault. Use the test rig to reproduce the symptom.")
 	refresh()
 	navigate.emit(0)
@@ -145,7 +145,7 @@ func refresh() -> void:
 	controls.Toggle.text="Check answer" if blind else ("Repair fault" if active else "Apply fault")
 	mark("Toggle",true,BLUE if blind else (GREEN if active else ORANGE))
 	controls.Exercise.text="Reveal cause" if blind else "Mystery case"
-	controls.Repair.disabled=blind or sim.faults.is_empty()
+	controls.Repair.disabled=blind or sim.fault_count()==0
 	queue_redraw()
 
 
@@ -165,5 +165,5 @@ func _draw() -> void:
 	heading("Try this",544,344,750,ORANGE)
 	paragraph(item[3],544,389,767,24)
 	rule(544,576,773)
-	heading("Diagnosis   /   %d tried"%attempts if blind else "Training   /   %d applied"%sim.faults.size(),544,609,741)
+	heading("Diagnosis   /   %d tried"%attempts if blind else "Training   /   %d applied"%sim.fault_count(),544,609,741)
 	paragraph(_feedback if _feedback!="" else "Start a warm engine with one hidden fault, then use the scope and codes to identify the cause.",544,648,766,22)

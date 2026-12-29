@@ -17,14 +17,14 @@ func _initialize():
 	var st=EngineState.new()
 	st.crank_deg=38
 	for a in [
-		["Open",22,155,0,.58,.42,1,1410,"block covers intercooler intake exhaust turbo",0],
-		["Core",-11,160,0,.48,.25,1,1190,"block covers intercooler intake exhaust turbo belt",0],
+		["Open",22,155,0,.58,.42,1,1410,"block covers intercooler intake exhaust turbo airbox solenoids wiring sensors ac_lines ac_cores engine_mount",0],
+		["Core",-11,160,0,.48,.25,1,1190,"block covers intercooler intake exhaust turbo belt airbox solenoids wiring sensors ac_lines ac_cores engine_mount",0],
 		["Exploded",-27,56,-135,.85,.45,-1,2950,"covers",.8],
 		["Top",0,315,-55,.23,1,-.62,1170,"intercooler",0],
 		["Valve",0,328,0,.57,1,-.64,920,"covers intake turbo exhaust intercooler",0],
 		["Full",-53,117,0,.52,.49,1,3150,"",.70],
 	]:
-		for g in m.GROUPS:m.set_group_visible(g,not str(g) in a[8].split(" "))
+		for g in m.GROUPS:m.set_group_visible(g,not str(g) in a[8].split(" ") and not str(g) in ["body","shields","heater","recovery"])
 		m.set_exploded(a[9])
 		m.apply_state(st)
 		var target=Vector3(a[1],a[2],a[3])*.001

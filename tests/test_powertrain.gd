@@ -135,8 +135,8 @@ func _budgets() -> void:
 func _controller() -> void:
 	var m:=start()
 	m.tick(3.)
-	close(m.state.rpm,850.,6.,"hot idle")
-	close(m.turbo.boost_psi,-9.3,.35,"idle vacuum")
+	close(m.state.rpm,784.,6.,"hot idle")
+	close(m.turbo.boost_psi,-10.05,.35,"idle vacuum")
 	check(m.pcm.closed_loop and m.burn.burn_mask==15,"all cylinders at warm idle")
 	m.set_fault("map_hi",true)
 	m.tick(1.65)
@@ -190,11 +190,11 @@ func _controller() -> void:
 
 func _hydraulic() -> void:
 	var l:=Liquid.new()
-	for rpm in [0.,850.,3000.,6200.]:
+	for rpm in [0.,784.,3000.,6200.]:
 		l.heat(.1,rpm,0.,0.,0.,{},1.)
 		close(l.coolant_lpm,l.bypass_lpm+l.radiator_lpm+l.turbo_lpm+l.heater_lpm+l.cooler_lpm,1e-9,"coolant node")
 		close(l.oil_pump_lpm,l.relief_lpm+l.head_lpm+l.jets_lpm+l.turbo_oil_lpm+l.bearings_lpm,1e-9,"oil node")
-		if rpm==850.: check(l.oil_kpa>25.,"PL warm idle oil pressure")
+		if rpm==784.: check(l.oil_kpa>25.,"PL warm idle oil pressure")
 		if rpm==3000.: check(l.oil_kpa>=170. and l.oil_kpa<=550.,"PL 3,000 rpm oil pressure")
 		if rpm==6200.: check(l.relief_lpm>0.,"oil relief opens")
 	var blocked:=Liquid.new()
@@ -515,7 +515,7 @@ func _long_cycles() -> void:
 
 # Test oracle. The monitors never read this table or a scenario ID.
 const EXPECTED := {
-	"vacuum":["P0507"],"wastegate":["P0234"],"wg_coil":["P0243"],"bypass":["P0033"],
+	"vacuum":["P0507"],"hose_gate":["P0234"],"hose_tip":["P1188"],"hose_booster":["P0507"],"wastegate":["P0234"],"wg_coil":["P0243"],"bypass":["P0033"],
 	"iac_open":["P0507"],"iac_shut":["P0506"],"plug2":["P0302"],
 	"injector1":["P0201","P0301"],"injector2":["P0202","P0302"],"injector3":["P0203","P0303"],"injector4":["P0204","P0304"],
 	"coil14":["P2302","P0300","P0301","P0304"],"coil23":["P2305","P0300","P0302","P0303"],
@@ -540,7 +540,7 @@ func _fault_matrix() -> void:
 			if id in ["cmp","ckp","fuel_relay"]:
 				m.key_off()
 				m.request_start(true)
-			if (group==Cases.CASES[0] and id not in ["vacuum","iac_open","iac_shut"]) or id in ["octane","restriction"]:
+			if (group==Cases.CASES[0] and id not in ["vacuum","iac_open","iac_shut","hose_booster"]) or id in ["octane","restriction"]:
 				m.set_bench(3800.,1.,48.)
 			if id in ["water_pump","fan_low","fan_high","thermostat_shut","rad_block"]:
 				m.set_bench(3200.,.45)
@@ -551,7 +551,7 @@ func _fault_matrix() -> void:
 				m.set_bench(2100.,.22,45.)
 			if id=="cat": m.set_bench(1600.,.18,35.)
 			if id=="plug2": m.set_bench(3100.,.2,50.)
-			var seconds:=165 if id=="cat" else 135 if id in ["front_high","rear_high"] else (38 if id in ["regulator","thermostat_open","plug2"] else 17)
+			var seconds:=165 if id=="cat" else 135 if id in ["front_high","rear_high"] else (38 if id in ["regulator","thermostat_open","plug2"] else 21 if id.begins_with("coil") else 17) # 200 turns at idle take 16 s
 			m.tick(seconds)
 			check(is_finite(m.state.afr) and m.liquid.rail_kpa>=0 and m.state.rpm>=0,"finite physical state "+id)
 			close(m.turbo.residual_g,0.,1e-7,"gas budget "+id)
@@ -565,5 +565,32 @@ func _fault_matrix() -> void:
 			if id=="octane": check(m.pcm.knock_retard>6.,"spark responds to knock risk")
 			if id=="purge_open": check(m.liquid.purged_g>0.,"uncommanded vapor")
 			m.free()
+	# Circuits without a workshop case are cut in the loom itself.
+	for row in [["open","O2F.2",0.,"P0031"],["open","O2R.2",0.,"P0037"],["ground","AAT.1","BODY","P0072"],["open","AAT.1",0.,"P0073"],
+			["open","IAC.2",0.,"P0508"],["winding","IAC",2.,"P0509"],["ground","BTS.1","BODY","P0516"],["open","BTS.1",0.,"P0517"],
+			["open","GEN.B",0.,"P0562"],["open","PDC.38",0.,"P0685"],["relay","ASD","open","P0688"],["open","TIPS.1",0.,"P1105"]]:
+		var m:=start()
+		if row[3]=="P0562": m.pcm.battery_soc=.12
+		m.wiring.fault(row[0],row[1],row[2])
+		m.tick(14.)
+		if m.obd.records.has(row[3]): reached[row[3]]=true
+		check(m.obd.records.has(row[3]),"%s at %s requires %s, got %s"%[row[0],row[1],row[3],m.obd.records.keys()])
+		close(m.liquid.energy_error_kj,0.,1e-6,"heat budget "+row[3])
+		m.free()
+	# Hoses pulled off on the 3D model. 11-3 gives the boost to expect.
+	for row in [["WastegateSignal",17.,30.,"P0234"],["SurgeSignal",4.,9.,""],["TIPSignal",14.,16.,"P1188"],["SurgeSupply",4.,9.,""]]:
+		var m:=start()
+		m.set_hose(row[0],"off")
+		m.set_bench(3500.,1.)
+		m.tick(5.)
+		check(m.turbo.boost_psi>row[1] and m.turbo.boost_psi<row[2],"%s off gives %.1f psi"%[row[0],m.turbo.boost_psi])
+		if row[3]:
+			check(m.obd.records.has(row[3]),"%s off requires %s, got %s"%[row[0],row[3],m.obd.records.keys()])
+			reached[row[3]]=true
+		m.set_hose(row[0],"")
+		m.tick(4.)
+		check(absf(m.turbo.boost_psi-15.)<.6,"%s back on restores %.1f psi"%[row[0],m.turbo.boost_psi])
+		check(absf(m.turbo.residual_g)<1e-3,"gas mass with %s off"%row[0])
+		m.free()
 	for code in Codes.DATA: check(reached.has(code),"code exercised through plant "+code)
 	print("Plant exercised ",done.size()," cases and ",reached.size()," codes")

@@ -7,15 +7,17 @@ extends RefCounted
 var drive := preload("res://scripts/sim/t850_drive.gd").new()
 var crank_cycles := 0
 var crank_deg := 0.0                       ## 0..720 four-stroke cycle angle (0 = cyl 1 TDC firing)
-var rpm := 850.0
+var rpm := 784.0
 var throttle := 0.0                        ## 0..1 pedal
 var running := true
 var fuel_cut := false
 var spark_mask := 15
 var fuel_mask := 15
 var burn_mask := 15
+var sealing := PackedFloat32Array([1, 1, 1, 1])   ## compression of each cylinder, 1 is sound
 var fan_angle := 0.0
 var fan_fraction := 0.0
+var thermostat := 0.0 # share open
 var coolant_c := 93.333
 var fuel_fraction := 0.5
 var oil_kpa := 0.0

@@ -1,7 +1,9 @@
 ## 2004 PL/SRT-4, cooling and EDV radiator plate, Mopar 5103022AB.
 ## CA Auto Parts OEM-RA-2794 photos 1, 5–8, Modern Performance 2758 views.
 ## Orient by the threaded fan bosses above the core, pockets and drain below.
-## Replacement core and hose sizes, photo-fitted tank details and body position.
+## Replacement core and hose sizes, photo-fitted tank details. The upper neck, its
+## block and the two mounting pins are solved from four engine bay photos (5 mm). The
+## neck leans toward the passenger side, as the hose on it shows in all four.
 extends RefCounted
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
@@ -9,9 +11,10 @@ const F = preload("res://scripts/parts/fuel_system.gd")
 const C = preload("res://scripts/parts/ac_cores.gd")
 const CENTER := Vector3(0,115,-454)
 const SIZE := Vector3(638,351,25.4)
-const INLET := Vector3(183,314,-377)
+const INLET := Vector3(163.7,325.9,-386.9)
 const OUTLET := Vector3(-92,-84,-376)
-const INLET_DIR := Vector3.BACK
+const INLET_DIR := Vector3(-.3165,.2894,.9034)
+const INLET_LENGTH := 58.0
 const OUTLET_DIR := Vector3.BACK
 const INLET_R := 15.875
 const OUTLET_R := 17.4625
@@ -26,7 +29,7 @@ const Z := Vector3.BACK
 static func build() -> Dictionary:
 	var tubes := []
 	var fins := C._matrix(tubes,CENTER,C.UPRIGHT,Vector3(SIZE.y,SIZE.x,SIZE.z),65,1.7)
-	var tanks := []
+	var tanks := [[],[]]
 	var anchors := []
 	var clips := []
 	for upper in [true,false]:
@@ -41,8 +44,8 @@ static func build() -> Dictionary:
 				var x := (j-31.5)*10.
 				if _notched(x,upper,face): continue
 				tubes.append(F.piece(finger,p+Vector3(x,5.55*s,22.55*face)))
-		_header(tanks,p,upper)
-		_neck(tanks,INLET if upper else OUTLET,INLET_R if upper else OUTLET_R)
+		_header(tanks[0 if upper else 1],p,upper)
+		_neck(tanks[0 if upper else 1],INLET if upper else OUTLET,INLET_R if upper else OUTLET_R)
 		tubes.append(F.plate(351,31,1.8,2.8,CENTER+X*(320.4*s),Basis(Y,Z,X)))
 		_ends(tanks,anchors,clips,s)
 	for at:Vector3 in FAN_BOLTS: _boss(anchors,clips,at)
@@ -50,7 +53,8 @@ static func build() -> Dictionary:
 	return {
 		"Radiator":[K.merge(tubes),Color("#acb0b2"),.72,Vector3.ZERO],
 		"RadiatorFins":[fins,Color("#686d70"),.58,Vector3.ZERO],
-		"RadiatorTanks":[K.merge(tanks),Color("#252629"),.09,Vector3.ZERO],
+		"RadiatorTanks":[K.merge(tanks[0]),Color("#252629"),.09,Vector3.ZERO],
+		"RadiatorTankLower":[K.merge(tanks[1]),Color("#252629"),.09,Vector3.ZERO],
 		"RadiatorMounts":[K.merge(anchors),Color("#27282c"),.08,Vector3.ZERO],
 		"RadiatorClips":[K.merge(clips),Color("#8c8a85"),.65,Vector3.ZERO],
 		"RadiatorDrain":[_drain(),Color("#15181b"),.19,Vector3.ZERO],
@@ -97,7 +101,7 @@ static func _header(items:Array, p:Vector3, upper:bool) -> void:
 	var pos := p+Y*(s*2.97)
 	var mouth := INLET if upper else OUTLET
 	var bore := (INLET_R if upper else OUTLET_R)-2.4
-	var cuts := [[mouth-pos,Z,bore,-74,-47]]
+	var cuts := [[mouth-pos,INLET_DIR if upper else Z,bore,-66 if upper else -76,-32 if upper else -40]]
 	if not upper: cuts.append([DRAIN-pos,Z,4.35,-17,1])
 	var mesh := F.port_shell(K._finish(st),cuts)
 	items.append(F.piece(mesh,pos))
@@ -117,9 +121,14 @@ static func _header(items:Array, p:Vector3, upper:bool) -> void:
 
 static func _neck(parts:Array, p:Vector3, r:float) -> void:
 	var bore := r-2.4
-	parts.append(F.turn([[bore,-68],[r,-68],[r,-55],[r+.85,-53],[r+.85,-48],[r,-47],[r,-8.5],[r+1.1,-7.2],
-		[r+1.1,-5.3],[r,-4],[r,-1],[r-.65,0],[bore+.5,0],[bore,-.5],[bore,-68]],
-		p,F.aim(Z),48))
+	var root := -INLET_LENGTH if p==INLET else -68.0
+	parts.append(F.turn([[bore,root],[r,root],[r,-55],[r+.85,-53],[r+.85,-48],[r,-47],[r,-8.5],[r+1.1,-7.2],
+		[r+1.1,-5.3],[r,-4],[r,-1],[r-.65,0],[bore+.5,0],[bore,-.5],[bore,root]],
+		p,F.aim(INLET_DIR if p==INLET else Z),48))
+	if p==INLET:
+		# Moulded block under the neck, in front of it on top of the tank.
+		parts.append(F.plate(49,26,4,24,Vector3(168.6,316.7,-447.1),F.FLAT))
+		return
 	# Leave the straight hose lands free out to the indexing boss. Two
 	# molded triangular webs support the thin neck where it meets the tank.
 	var side := 1. if p==INLET else -1.
@@ -136,14 +145,14 @@ static func _ends(tanks:Array, items:Array, clips:Array, s:float) -> void:
 		var foot := Vector3(s*255,y,CENTER.z)
 		var rot := Basis.IDENTITY if upper else Basis(X,PI)
 		var reach := 23 if upper else 31
-		tanks.append(F.turn([[0,-2],[11,-2],[11,6],[9,7],[5.5,7],[5.2,reach-1],
+		tanks[0 if upper else 1].append(F.turn([[0,-2],[11,-2],[11,6],[9,7],[5.5,7],[5.2,reach-1],
 			[4,reach],[0,reach]],foot,rot,20))
 	var top := Vector3(312*s,313,-481.8)
 	var plate := BlockHead._drilled(K.rounded_rect(23,27,3),[K.circle(3.5)],5)
 	items.append(F.piece(plate,top+Z*2.5))
 	clips.append(F.turn([[3.2,0],[6,0],[6,1.35],[3.2,1.35],[3.2,0]],top+Z*5.1,F.aim(Z),6))
 	for x:float in [-9.,9.]:
-		tanks.append(F.plate(3.6,20,1,16,top+X*x+Z*13.1))
+		tanks[0].append(F.plate(3.6,20,1,16,top+X*x+Z*13.1))
 
 
 static func _boss(items:Array, clips:Array, at:Vector3) -> void:

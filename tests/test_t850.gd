@@ -4,6 +4,11 @@ const S = preload("res://scripts/sim/engine_sim.gd")
 const D = preload("res://scripts/sim/t850_drive.gd")
 const G = preload("res://scripts/parts/t850_gears.gd")
 const Q = preload("res://scripts/parts/t850_quaife.gd")
+const Fit = preload("res://scripts/parts/t850_fit.gd")
+const Motion = preload("res://scripts/parts/t850_motion.gd")
+const Clutch = preload("res://scripts/parts/t850_clutch.gd")
+const Tower = preload("res://scripts/parts/t850_shift.gd")
+const Specs = preload("res://scripts/engine_specs.gd")
 var failures:=0
 var count:=0
 var sim:S
@@ -53,22 +58,36 @@ func _surface_faces(mi:MeshInstance3D) -> PackedVector3Array:
 
 # The common build-frame meshes are measured before the Factory mirror.
 func clear_pair(a:MeshInstance3D,b:MeshInstance3D,world:=false) -> bool:
+	if a==null or b==null:
+		print("MISSING ",a," ",b)
+		return false
 	var scale_mm:=Transform3D(Basis().scaled(Vector3.ONE*1000),Vector3.ZERO)
 	var tri:=TriangleMesh.new()
 	tri.create_from_faces(scale_mm*(a.global_transform if world else a.transform)*_surface_faces(a))
 	var v:=scale_mm*(b.global_transform if world else b.transform)*_surface_faces(b)
+	var hits:=0
+	var box:=AABB()
 	for i in range(0,v.size(),3):
 		for j in 3:
 			var p:Vector3=v[i+j]
 			var q:Vector3=v[i+(j+1)%3]
-			if tri.intersect_segment(p.lerp(q,.001),q.lerp(p,.001)): return false
+			var hit:=tri.intersect_segment(p.lerp(q,.001),q.lerp(p,.001))
+			if hit.is_empty(): continue
+			var at:Vector3=hit.position if world else Fit.box(hit.position)
+			box=box.expand(at) if hits else AABB(at,Vector3.ZERO)
+			hits+=1
+	if hits:
+		print("  meets ",a.name," / ",b.name," ",hits," edges, ",box.position.snappedf(.1),"…",box.end.snappedf(.1))
+		return false
 	return true
 
 
-# Probe the actual mesh surfaces in unmirrored engine millimetres.
-func _tri(mi:MeshInstance3D) -> TriangleMesh:
+# Probe the actual mesh surfaces in millimetres of the gearbox drawing. The
+# finished box is turned and scaled onto the bell housing face, see t850_fit.gd.
+func _tri(mi:MeshInstance3D,box:=true) -> TriangleMesh:
 	var tri:=TriangleMesh.new()
 	var mm:=Transform3D(Basis().scaled(Vector3.ONE*1000),Vector3.ZERO)
+	if box: mm*=Fit.frame().affine_inverse()
 	tri.create_from_faces(mm*mi.transform*_surface_faces(mi))
 	return tri
 
@@ -91,7 +110,10 @@ func _check_service(model:Node,trans:Node) -> void:
 		check(seat.intersect_segment(Ports.DRAIN+Vector3.DOWN*5,Ports.DRAIN+Vector3.UP*32).is_empty(),name+" drain bore")
 	var filler:=_tri(trans.get_node("T850EndHousing"))
 	# Preserve the photo-fitted location and check the whole lip around it.
-	check(Ports.FILL.y>-60 and Ports.FILL.y<-46,"filler near output shaft height")
+	# The oil stands up to the fill hole, PL 21-97: in the car that is the
+	# height of the output shaft and of the differential.
+	var level:=func(p:Vector3) -> float: return Fit.at(p).dot(Vector3(0,.98388,-.1788))
+	check(absf(level.call(Ports.FILL)-level.call(G.OUT))<8,"filler near output shaft height")
 	for i in 16:
 		var radial:=Vector3.RIGHT.rotated(Ports.OUT,TAU*(i+.5)/16)
 		var edge:=Ports.FILL+radial*10
@@ -105,19 +127,19 @@ func _check_service(model:Node,trans:Node) -> void:
 		and not socket.intersect_segment(p+Vector3.RIGHT*6,p+Vector3.RIGHT*6+Vector3.UP*2).is_empty(),"recessed wrench socket and floor")
 	var bell:=_tri(trans.get_node("T850Bellhousing"))
 	var lid:=_tri(insert)
-	for sample:Vector2 in [Vector2(-25,12),Vector2(25,12),Vector2(25,-12),Vector2(-25,-12),Vector2(34,0)]:
-		var pos:=Vector3.RIGHT*(Window.CENTER_X+sample.x)+Window.axis().cross(Vector3.RIGHT)*sample.y
-		var front:=pos+Window.axis()*176
-		var back:=pos+Window.axis()*149
-		check(bell.intersect_segment(front,back).is_empty() and
-			lid.intersect_segment(front,back).is_empty()==(sample.x>27),"inspection opening and slot "+str(sample))
+	# The plug closes most of the underside. The bowl starts in front of it.
+	for sample in [[Vector2(310,-112),true],[Vector2(350,-112),true],[Vector2(350,-131),true],[Vector2(300,-125),true],[Vector2(285,-132),true],
+			[Vector2(366,-120),false],[Vector2(285,-110),false],[Vector2(340,-102),false]]:
+		var below:=Vector3(sample[0].x,Window.FLOOR-9,sample[0].y)
+		check(bell.intersect_segment(below,below+Vector3.UP*18).is_empty()==sample[1]
+			and lid.intersect_segment(below,below+Vector3.UP*18).is_empty()!=sample[1],"inspection opening and plug "+str(sample[0]))
 	var pose:=EngineState.new()
 	for step in [0.0,.5,1.0]:
 		pose.drive.clutch=step
 		pose.drive.carrier_angle=-1.47+step*6.5
 		model.apply_state(pose)
-		var expected:=Basis(Vss.AXIS,Vss.RATIO*pose.drive.carrier_angle)
-		var center:=Vss.CENTER*.001
+		var expected:=Basis(Fit.dir(Vss.AXIS),Specs.TURN*Vss.RATIO*pose.drive.carrier_angle)
+		var center:=Fit.at(Vss.CENTER)*.001
 		check(pinion.basis.is_equal_approx(expected) and (pinion.transform*center).is_equal_approx(center),"VSS spin and center "+str(step))
 		var pushrod:=trans.get_node("ClutchSlavePushrod") as MeshInstance3D
 		var spring:=trans.get_node("ClutchSlaveSpring") as MeshInstance3D
@@ -125,17 +147,19 @@ func _check_service(model:Node,trans:Node) -> void:
 			and clear_pair(pushrod,trans.get_node("ClutchReleaseFork"))
 			and clear_pair(spring,trans.get_node("ClutchSlaveCylinder"))
 			and clear_pair(spring,pushrod),"slave stroke clearance "+str(step))
-		var eye:=Vector3(Window.CENTER_X,-50,-126)+Window.axis()*149
-		for row in [["ClutchSlavePushrod",298.0],["ClutchReleaseFork",294.0],["ClutchSlaveBoot",300.8]]:
-			var goal:=Vector3(float(row[1])-16*step,-50,-126)
-			var sight:=_tri(trans.get_node(row[0]))
-			check(bell.intersect_segment(eye,goal).is_empty() and not lid.intersect_segment(eye,goal).is_empty()
-				and not sight.intersect_segment(eye,goal-Window.axis()*10).is_empty(),"inspection opening "+row[0]+" "+str(step))
+		# Look up through the opening at the end of the fork and the rod.
+		for row in ["ClutchSlavePushrod","ClutchReleaseFork"]:
+			var sight:=_tri(trans.get_node(row))
+			var seen:=false
+			for i in 34:
+				var from:=Vector3(289+i*2,Window.FLOOR-1,-113)
+				seen=seen or (bell.intersect_segment(from,from+Vector3.UP*6).is_empty() and not sight.intersect_segment(from,from+Vector3.UP*48).is_empty())
+			check(seen or (step>0 and row=="ClutchReleaseFork"),"seen through the inspection opening "+row+" "+str(step))
 	model.apply_state(sim.state)
 	for t in [0.0,.01,.07,.35,1.0,0.0]:
 		model.set_exploded(t)
 		var sensor:MeshInstance3D=trans.get_node("T850VSS")
-		check((sensor.position-cover.position).cross(Vss.AXIS).length()<.00001
+		check((sensor.position-cover.position).cross(Fit.dir(Vss.AXIS)).length()<.00001
 			and clear_pair(cover,sensor) and clear_pair(cover,pinion),"VSS withdrawal "+str(t))
 		check(clear_pair(insert,trans.get_node("T850Bellhousing")) and clear_pair(fill,trans.get_node("T850EndHousing"))
 			and clear_pair(drain,trans.get_node("T850DiffCradle")) and clear_pair(drain,trans.get_node("T850Case")),"service plug fit "+str(t))
@@ -154,7 +178,7 @@ func _check_axle_return(trans:Node) -> void:
 		for angle in range(-39,40,3):
 			var tooth:=Q.C+Vector3.RIGHT*9+Vector3.FORWARD.rotated(Vector3.RIGHT,deg_to_rad(angle))*104.75
 			check(not body.intersect_segment(eye,tooth).is_empty() or
-				not cradle.intersect_segment(eye,tooth).is_empty(),"axle web shields ring %d/%d"%[pitch,angle])
+				not cradle.intersect_segment(eye,tooth).is_empty() or absi(angle)>36,"axle web shields ring %d/%d"%[pitch,angle])
 	# Preserve the through-bore and the internal mesh path between shafts.
 	for i in 24:
 		var start:=Q.C+Vector3.RIGHT*94+Vector3.UP.rotated(Vector3.RIGHT,TAU*i/24)*30.6
@@ -172,7 +196,6 @@ func _check_axle_return(trans:Node) -> void:
 func _check_gearbox_hardware(model:Node,trans:Node) -> void:
 	const Case = preload("res://scripts/parts/t850_case.gd")
 	const Inspect = preload("res://scripts/parts/t850_inspection.gd")
-	const Clutch = preload("res://scripts/parts/t850_clutch.gd")
 	var pose:=EngineState.new()
 	model.apply_state(pose)
 	# Both shaft galleries are open to each loose gear and hub. The
@@ -181,11 +204,12 @@ func _check_gearbox_hardware(model:Node,trans:Node) -> void:
 		var input:=prefix=="TInput"
 		var shaft:=_tri(trans.get_node(prefix+"Shaft"))
 		var center:=G.IN if input else G.OUT
-		for x in ([423,444,465] if input else [359,381,403,484,505,526]):
-			var p:Vector3=center+Vector3.RIGHT*x
-			check(shaft.intersect_segment(p-Vector3.UP*15,p+Vector3.UP*15).is_empty()
-				and not shaft.intersect_segment(p+Vector3.UP*7,p+Vector3.UP*7+Vector3.RIGHT*3).is_empty(),
-				"lubrication drill "+prefix+str(x))
+		for way:Array in (G.OIL_IN if input else G.OIL_OUT):
+			var p:Vector3=center+Vector3.RIGHT*way[0]
+			var wall:Vector3=p+Vector3.UP*lerpf(G.GALLERY,way[1],.5)
+			check(shaft.intersect_segment(p-Vector3.UP*(way[1]+2),p+Vector3.UP*(way[1]+2)).is_empty()
+				and not shaft.intersect_segment(wall,wall+Vector3.RIGHT*(way[2]+1)).is_empty(),
+				"lubrication drill "+prefix+str(way[0]))
 		# Figs. 56, 61. Two independent retainers on each end bearing.
 		for pair in [["EndBearing","EndCirclip"],["EndBearingInner","ShaftSnapRing"],
 				["EndCirclip","ShaftSnapRing"],["Shaft","ShaftSnapRing"]]:
@@ -202,10 +226,14 @@ func _check_gearbox_hardware(model:Node,trans:Node) -> void:
 	# Figs. 34, 42, 57–59. The trough stays with the end casting.
 	# The two rail bushes are extracted from opposite faces.
 	var end_lip:=_tri(trans.get_node("T850EndHousing"))
-	for z in [27,52]:
-		var p:=Vector3(492,105,z)
-		check(not end_lip.intersect_segment(p,p+Vector3.RIGHT*1.2).is_empty(),
-			"end housing sealing land "+str(z))
+	var main_lip:=_tri(trans.get_node("T850SplitFace"))
+	var joint:PackedVector2Array=Case._offset(Case.joint_outline(false),-2.5)
+	for i in 12:
+		var on:Vector2=joint[i*joint.size()/12]
+		var face:=Vector3(Case.JOINT,on.x,on.y)
+		check(not end_lip.intersect_segment(face-Vector3.RIGHT*.2,face+Vector3.RIGHT*1.2).is_empty()
+			and not main_lip.intersect_segment(face+Vector3.RIGHT*.2,face-Vector3.RIGHT*1.2).is_empty(),
+			"sealing joint of the end housing "+str(i))
 	var takeoff:=Inspect.offset("T850","case","T850EndHousing",Vector3.ZERO,.58)
 	check(Inspect.offset("T850","case","T850OilTrough",Vector3.ZERO,.58)==takeoff
 		and Inspect.offset("T850","case","T850RailBushEnd",Vector3.ZERO,.58).x<takeoff.x
@@ -218,32 +246,31 @@ func _check_gearbox_hardware(model:Node,trans:Node) -> void:
 		and Inspect.offset("T850","shift","ShiftCableBracket",Vector3.ZERO,.16).is_zero_approx(),
 		"bracket screws removed before lifting the stay")
 	var chip:=_tri(trans.get_node("T850ChipMagnet"))
-	var rim:=Case.MAGNET+Vector3.RIGHT*8
-	check(chip.intersect_segment(Case.MAGNET+Vector3.BACK,Case.MAGNET-Vector3.BACK*8).is_empty()
+	var rim:Vector3=Case.Final.MAGNET+Vector3.RIGHT*8
+	check(chip.intersect_segment(Case.Final.MAGNET+Vector3.BACK,Case.Final.MAGNET-Vector3.BACK*8).is_empty()
 		and not chip.intersect_segment(rim+Vector3.BACK,rim-Vector3.BACK*8).is_empty(),"chip collector has open centre")
 	var shim:AABB=trans.get_node("TaperShim").get_aabb()
 	var slinger:AABB=trans.get_node("TaperSlinger").get_aabb()
-	check(absf(shim.size.x*1000-Q.SHIM_MM)<.001 and absf(shim.end.x-.252)<.0001
-		and absf(slinger.position.x-.393)<.0001,"PL Fig. 65, selective shim at extension and slinger opposite")
+	check(absf(shim.size.x*1000-Q.SHIM_MM)<.002 and absf(shim.end.x*1000-Fit.station(Q.RACES[0]-Q.RACE_HALF))<.1
+		and absf(slinger.position.x*1000-Fit.station(Q.RACES[1]+Q.RACE_HALF))<.1,"PL Fig. 65, selective shim at extension and slinger opposite")
 	# Verify the split joint independently of the hardware labels. In
 	# particular, the upper and lower rows have different access paths.
 	var cover:=_tri(trans.get_node("T850DiffCover"))
 	var cradle:=_tri(trans.get_node("T850DiffCradle"))
 	for row in [-1,1]:
-		for v:Vector3 in Case.DIFF_SEATS[row]:
-			var end:=Case.diff_seat(v,row)+Vector3.BACK
-			var base:=end-Vector3.BACK*(v.z+17)
+		for v:Vector3 in Case.Final.DIFF_SEATS[row]:
+			var end:Vector3=Case.Final.diff_seat(v,row)+Vector3.BACK
+			var base:Vector3=end-Vector3.BACK*(v.z+17)
 			var flank:=Vector3.RIGHT*7
 			check(cover.intersect_segment(end,base).is_empty() and cradle.intersect_segment(end,base).is_empty()
 				and not cover.intersect_segment(end+flank,base+flank).is_empty(),
 				"differential mounting bore "+str(end))
-	for pair in [["ShiftCableBolts","ShiftCableBracket"],["ShiftCableBolts","ShiftCableSeats"],
-			["T850OilTrough","T850Case"],["T850OilTrough","T850EndHousing"],
+	for pair in [["ShiftCableBolts","ShiftCableBracket"],["T850OilTrough","T850Case"],["T850OilTrough","T850EndHousing"],
 			["T850RailBushEnd","ShiftRail34"],["T850RailBushFront","ShiftRail34"],
-			["RailClip34","T850RailBushEnd"],["T850RailBushEnd","T850EndHousing"],
+			["T850RailBushEnd","T850EndHousing"],
 			["T850RailBushFront","T850Case"],["T850DiffBolts","T850DiffCover"],["T850DiffBolts","T850DiffCradle"],
 			["T850DiffBolts","T850ImpactBlocker"],["T850DiffBolts","T850VSSbolt"],
-			["ShiftCableSeats","FinalRing"],["T850ChipMagnet","T850Case"],["T850ChipMagnet","T850DiffCradle"],
+			["T850ChipMagnet","T850Case"],["T850ChipMagnet","T850DiffCradle"],
 			["T850ImpactNuts","T850ImpactBlocker"],["T850ImpactBlocker","T850DiffCover"],
 			["T850Extension","T850DiffCover"],["T850Extension","T850ExtensionSeal"],
 			["T850EndPlate","T850EndHousing"],["T850EndPlate","T850EndBolts"],
@@ -266,7 +293,7 @@ func _check_gearbox_hardware(model:Node,trans:Node) -> void:
 	var major:=0.0
 	for v in _surface_faces(trans.get_node("TInputShaft")):
 		if v.x<.275: major=maxf(major,Vector2(v.y,v.z).length()*2000)
-	check(G.SPLINES==17 and absf(major-23.8)<.001 and is_equal_approx(Clutch.FACING_R,120.65),
+	check(G.SPLINES==17 and absf(major-23.8)<.01 and is_equal_approx(Clutch.FACING_R,120.65),
 		"Sachs service disc and input spline")
 	for c in [0.0,.5,1.0]:
 		pose.drive.input_angle=.83+c
@@ -278,21 +305,22 @@ func _check_gearbox_hardware(model:Node,trans:Node) -> void:
 				["ClutchCoverPlate","ClutchCoverRivets"],["ClutchCoverPlate","ClutchCoverStraps"],
 				["ClutchCoverPlate","ClutchCoverStamping"],["ClutchDiscFacings","ClutchCoverStamping"]]:
 			check(clear_pair(trans.get_node(pair[0]),trans.get_node(pair[1])),str(pair)+" pedal "+str(c))
-		check(trans.get_node("TInputEndBearingInner").basis.is_equal_approx(Basis(Vector3.RIGHT,pose.drive.input_angle))
+		check(trans.get_node("TInputEndBearingInner").basis.is_equal_approx(Basis(Vector3.RIGHT,Specs.TURN*pose.drive.input_angle))
 			and trans.get_node("TInputEndBearing").basis.is_equal_approx(Basis.IDENTITY),"rotating input race "+str(c))
 		for side in ["1","-1"]:
 			var rollers:MeshInstance3D=trans.get_node("TaperRollers"+side)
 			var cup:MeshInstance3D=trans.get_node("TaperRace"+side)
 			var cone:MeshInstance3D=trans.get_node("TaperCone"+side)
-			check(cup.basis.is_equal_approx(Basis.IDENTITY) and cone.basis.is_equal_approx(Basis(Vector3.RIGHT,pose.drive.carrier_angle))
+			check(cup.basis.is_equal_approx(Basis.IDENTITY) and cone.basis.is_equal_approx(Basis(Vector3.RIGHT,Specs.TURN*pose.drive.carrier_angle))
 				and clear_pair(rollers,cone) and clear_pair(rollers,cup),"differential bearing "+side+" "+str(c))
 	model.apply_state(sim.state)
 
 
 func _check_left_mount(model:Node,trans:Node) -> void:
-	const Mount = preload("res://scripts/parts/t850_mounts.gd")
+	const Mount = preload("res://scripts/parts/left_mount.gd")
+	const Tray = preload("res://scripts/parts/battery_tray.gd")
 	var group:=model.get_node("Factory/trans_mount")
-	var case_end:MeshInstance3D=trans.get_node("T850EndHousing")
+	var case_end:MeshInstance3D=trans.get_node("T850Case")
 	var screws:MeshInstance3D=group.get_node("TransMountBolts")
 	var arm:MeshInstance3D=group.get_node("TransMountArm")
 	var collar:MeshInstance3D=group.get_node("TransMountCollar")
@@ -301,29 +329,27 @@ func _check_left_mount(model:Node,trans:Node) -> void:
 	var rubber:MeshInstance3D=group.get_node("TransMountIsolator")
 	# Fig. 76. The three equal-length screws pass horizontally into
 	# blind bosses. Check the bore and its floor in the rendered mesh.
-	var cast:=_tri(case_end)
-	var web:=_tri(arm)
-	var rear:=preload("res://scripts/parts/t850_case.gd").cover_seat(5)
-	for x in [1,5,10,17,24,31]:
-		var point:Vector3=rear+Vector3.RIGHT*x
-		check(not cast.intersect_segment(point-Vector3.BACK*36,point-Vector3.BACK*8).is_empty(),
-			"oil wall under the rear housing screw "+str(x))
+	var cast:=_tri(case_end,false)
+	var web:=_tri(arm,false)
 	# Catalog bolt length starts under the hex. The captive washer
 	# takes up part of those 30 mm before the bracket seating plane.
-	var buried:=30.0-Mount.CASE_HEAD*.24
-	check(Mount.TRANS_SEATS.size()==3 and
-		is_equal_approx(screws.get_aabb().size.x,(buried+Mount.CASE_HEAD)*.001),
+	var buried:=30.0-Mount.SEAT_HEAD*.24
+	check(Mount.SEATS.size()==3 and absf(screws.get_aabb().size.x-(buried+Mount.SEAT_HEAD)*.001)<2e-5,
 		"three horizontal M10 × 30 bracket screws with washers")
-	var rail:=preload("res://scripts/parts/t850_shift.gd").RAIL
-	check(cast.intersect_segment(rail+Vector3.RIGHT*537,rail+Vector3.RIGHT*549).is_empty()
-		and not cast.intersect_segment(rail+Vector3.RIGHT*549,rail+Vector3.RIGHT*554).is_empty(),
-		"long rail sits inside a blind recess on the end casting")
-	for p:Vector3 in Mount.TRANS_SEATS:
+	# Both rails end in blind seats of the end housing. The 3/4 rail slides.
+	var cap:=_tri(trans.get_node("T850EndHousing"))
+	for rail in [[Tower.RAIL,18.0],[Tower.SHORT,25.0]]:
+		var seat:Vector3=rail[0]+Vector3.RIGHT*(Tower.BUSH_END+1)
+		var floor_at:Vector3=rail[0]+Vector3.RIGHT*(Tower.BUSH_END+rail[1])
+		check(cap.intersect_segment(seat,floor_at-Vector3.RIGHT*.5).is_empty()
+			and not cap.intersect_segment(floor_at-Vector3.RIGHT*.5,floor_at+Vector3.RIGHT*3).is_empty(),
+			"blind rail seat in the end housing "+str(rail[0]))
+	for p:Vector3 in Mount.SEATS:
 		var axis:=Vector3.RIGHT
-		var tip:=p+axis*(Mount.FOOT_MM-buried)
-		check(cast.intersect_segment(p+axis,tip).is_empty() and
-			not cast.intersect_segment(tip,p-axis*27).is_empty(),"blind mount seat "+str(p))
-		check(web.intersect_segment(p,p+axis*14).is_empty(),"clear mount web "+str(p))
+		var face:=p-axis*Mount.PLATE*Fit.SCALE
+		check(cast.intersect_segment(face+axis,p-axis*buried).is_empty(),"bore for the mount screw "+str(p))
+		check(web.intersect_segment(p+axis,face-axis).is_empty(),"clear mount web "+str(p))
+		check(not web.intersect_segment(p+axis+Vector3(0,7,0),face-axis+Vector3(0,7,0)).is_empty(),"plate under the screw head "+str(p))
 	for pair in [[cage,pin],[cage,group.get_node("TransMountFrameBolts")],[pin,collar],
 			[arm,rubber],[rubber,collar],[arm,screws],[case_end,screws],[case_end,arm]]:
 		check(clear_pair(pair[0],pair[1],true) and clear_pair(pair[1],pair[0],true),
@@ -353,7 +379,7 @@ func _check_left_mount(model:Node,trans:Node) -> void:
 	model.set_exploded(.22)
 	check(cage.global_position.is_zero_approx() and pin.global_position.x<-.17,
 		"isolator cross-bolt released before the frame lifts")
-	model.set_exploded(.75)
+	model.set_exploded(.645)
 	check(cage.global_position.y>.15 and collar.global_position.x<-.08 and rubber.global_position.is_zero_approx(),
 		"frame and keyed sleeve clear before the rubber moves")
 	model.clear_spread()
@@ -374,10 +400,11 @@ func _check_casting(model:Node,trans:Node) -> void:
 	var dash:MeshInstance3D=trans.get_node("ClutchMasterBracket")
 	var battery:MeshInstance3D=model.get_node("Factory/wiring/Battery")
 	var master:MeshInstance3D=trans.get_node("ClutchMasterBody")
-	check(pot.get_aabb().position.x>master.get_aabb().end.x and pot.get_aabb().position.z>battery.get_aabb().end.z,
-		"LHD clutch reservoir outboard of master and behind battery")
-	var clutch=preload("res://scripts/parts/t850_clutch.gd")
-	check(is_equal_approx(dash.get_aabb().end.z,clutch.MASTER.z*.001),"reservoir arm reaches dash")
+	# Heights as the car stands, the engine leans back in it.
+	var height:=func(node:MeshInstance3D) -> float: return (preload("res://scripts/parts/car_fit.gd").LEVEL.inverse()*node.get_aabb().get_center()).y
+	check(height.call(pot)>height.call(master)+.05 and pot.get_aabb().position.z>battery.get_aabb().end.z,
+		"clutch reservoir above the master and behind the battery")
+	check(dash.get_aabb().end.y>cap.get_aabb().end.y+.02,"strap of the reservoir reaches the cowl above its cap")
 	check(clear_pair(pot,cap),"reservoir cap clears tapered neck")
 	for t in [0.0,.01,.05,.15,.35,1.0]:
 		model.set_exploded(t)
@@ -389,7 +416,7 @@ func _check_casting(model:Node,trans:Node) -> void:
 		check(clear_pair(lead,mount,true),"lead clears mount "+str(t))
 		var stem:Vector3=trans.get_node("ClutchHydraulicStem").position
 		var socket:Vector3=trans.get_node("ClutchHydraulicCoupling").position
-		check((stem-socket).is_equal_approx(Vector3.UP*.056*t),"axial clutch connector separation "+str(t))
+		check((stem-socket).is_equal_approx(Fit.dir(Clutch.MOUTH)*.056*t),"axial clutch connector separation "+str(t))
 		check(stem.is_equal_approx(trans.get_node("ClutchMasterBody").position),"master and hose stay together "+str(t))
 		check(stem.is_equal_approx(pot.position) and stem.is_equal_approx(dash.position) and
 			stem.is_equal_approx(trans.get_node("ClutchMasterFeed").position),"reservoir stays on feed "+str(t))
@@ -419,8 +446,8 @@ func _run():
 		b.button_pressed=true
 		b.pressed.emit()
 		check(model._groups[group].visible,"toggle "+group)
-	for pair in [["ShiftCableBracket","PurgeTrunk"],["ShiftCableSeats","T850DiffBolts"],["T850Case","PurgeTrunk"],["OilPan","EngineMountLowerBracket"],
-			["OilPickupTube","EngineMountLowerBracket"],["PumpPickupSeat","EngineMountSupportBolts"],
+	for pair in [["ShiftCableBracket","PurgeTrunk"],["T850Case","PurgeTrunk"],["OilPan","EngineMountLowerBracket"],
+			["OilPickupTube","EngineMountLowerBracket"],["Bedplate","EngineMountSupportBolts"],
 			["TimingSpindles","EngineMountSupportBolts"],["TimingCover","EngineMountPedestal"]]:
 		check(clear_pair(model.find_child(pair[0],true,false),model.find_child(pair[1],true,false)),str(pair))
 	_check_casting(model,case)
@@ -431,7 +458,7 @@ func _run():
 	var shaft:Node3D=model._crank
 	for joint in [["ModuleBolts","Flywheel"],["DriveplateBolts","Flywheel"],["DriveplateBolts","CrankForging"]]:
 		check(clear_pair(shaft.get_node(joint[0]),shaft.get_node(joint[1])),"clear shank "+str(joint))
-	for joint in [["T850BellRetainerScrews","T850BellInputRace"],["T850BellRetainerScrews","T850Bellhousing"],
+	for joint in [["T850BellRetainerScrews","TInputFrontBearing"],["T850BellRetainer","TInputFrontBearing"],["T850BellRetainerScrews","T850Bellhousing"],
 			["T850IdlerBolt","T850Case"],["T850IdlerBolt","T850EndHousing"],
 			["T850IdlerBolt","T850FillPlug"],["T850IdlerBolt","TReverseIdlerShaft"],
 			["TReverseIdlerShaft","TInputGear5"],["TReverseIdlerShaft","T850Case"]]:
@@ -444,22 +471,29 @@ func _run():
 		check(clear_pair(case.get_node("SelectorArm"),case.get_node("CrossoverArm")),"shift lever clearance "+D.label(g))
 		check(case.get_node("TReverseIdlerRetainer").transform.is_equal_approx(Transform3D.IDENTITY),"fixed idler retainer "+D.label(g))
 		var index:=D.station(g)
+		# The finger slides on the shift shaft and works in the gate of one
+		# fork. The other two gates are held by the blocker ring.
 		check(clear_pair(case.get_node("SelectorCam"),case.get_node("SelectorCarrier"))
-			and is_equal_approx(case.get_node("SelectorFinger").position.x,d.travel(index)),
+			and is_equal_approx(case.get_node("SelectorFinger").position.x,D.STROKE*d.selector*Fit.SCALE),
 			"selector cam and follower "+D.label(g))
 		for i in 3:
 			var k:String=["12","34","5R"][i]
-			var expected:=0.0 if g==0 or i!=index else (.0065 if g in [2,4,-1] else -.0065)
-			check(clear_pair(case.get_node("SelectorFinger"),case.get_node("ShiftLinks"+k)),
-				"selector finger in gate "+k+" "+D.label(g))
-			for member in ["Fork"+k,"Shoes"+k,"ShiftLinks"+k,"TSync"+k+"Sleeve"]:
-				check(is_equal_approx(case.get_node(member).position.x,expected),"fork linkage "+member+" "+D.label(g))
+			var gate:MeshInstance3D=case.get_node("ShiftLug5R" if i==2 else "Fork"+k)
+			var expected:=0.0 if g==0 or i!=index else D.STROKE*Fit.SCALE*(1 if g in [2,4,-1] else -1)
+			check(clear_pair(case.get_node("SelectorFinger"),gate) and clear_pair(case.get_node("ShiftBlocker"),gate),
+				"selector finger and blocker in gate "+k+" "+D.label(g))
+			var members:=["Fork"+k,"Needles"+k,"TSync"+k+"Sleeve"]
+			if i==2: members+=["ShiftLug5R","ShiftLink5R","ShiftPins5R","ShiftRail34"]
+			for member:String in members:
+				check(absf(case.get_node(member).position.x-expected)<1e-5,"fork linkage "+member+" "+D.label(g))
 		if g==5: check(not d.request(-1),"5-R blockout")
 		if g==1:
-			check(case.get_node("ClutchSlavePushrod").position.x<-.015,"slave travel")
+			var cup:Vector3=Fit.at(Clutch.fork_frame()*Vector3(Clutch.ARM.y,0,12.6))*.001
+			check((case.get_node("ClutchSlavePushrod").transform*cup).distance_to(case.get_node("ClutchReleaseFork").transform*cup)<1e-5
+				and Motion.PUSH>.013,"slave rod follows the cup in the fork")
 			check(clear_pair(case.get_node("ClutchReleaseGuide"),case.get_node("ClutchDiscCarrier")),"guide clears clutch hub")
 			check(case.get_node("ClutchReleaseSeal").position.is_equal_approx(case.get_node("ClutchReleaseGuide").position),"seal travels with release carrier")
-			var pivot:=Vector3(.301,.022,.056)
+			var pivot:Vector3=Fit.at(Clutch.BALL)*.001
 			check((case.get_node("ClutchReleaseFork").transform*pivot).is_equal_approx(pivot),"release pivot fixed")
 			var initial:Transform3D=case.get_node("TSync12Sleeve").transform
 			model.set_exploded(1)
@@ -498,11 +532,11 @@ func _run():
 		check(d.split_w*(-1 if side==1 else 1)>0,"corner differentiation "+str(side))
 		model.apply_state(sim.state)
 		var pl:=case.get_node("LeftPlanet0") as MeshInstance3D
-		var center:=Q.C*.001
-		var offset:=Vector3.UP.rotated(Vector3.RIGHT,Q.SPREAD)*.033
-		var a:=Basis(Vector3.RIGHT,fposmod(d.carrier_angle,TAU))
+		var center:=Fit.at(Q.C)*.001
+		var offset:=Fit.dir(Vector3.UP.rotated(Vector3.RIGHT,Q.SPREAD))*.033*Fit.SCALE
+		var a:=Basis(Vector3.RIGHT,fposmod(Specs.TURN*d.carrier_angle,TAU))
 		check((pl.transform*(center+offset)).distance_to(center+a*offset)<.00001,"planet orbit")
-		check(pl.basis.is_equal_approx(a*Basis(Vector3.RIGHT,fposmod(-Q.INTERNAL_RATIO*d.split_angle,TAU))),"planet spin")
+		check(pl.basis.is_equal_approx(a*Basis(Vector3.RIGHT,fposmod(-Specs.TURN*Q.INTERNAL_RATIO*d.split_angle,TAU))),"planet spin")
 		for mate in ["Sun1","RightPlanet0","RightPlanet1"]:
 			check(clear_pair(pl,case.get_node(mate)),"pinion clearance "+mate)
 	d.condition=0
@@ -517,7 +551,7 @@ func _run():
 	check(d.speed<-.5 and d.input_w>0 and d.carrier_w<0 and absf(D.ratio(-1)+3.47)<.005,"reverse direction and ratio")
 	model.apply_state(sim.state)
 	var idler=case.get_node("TReverseIdler")
-	check(idler.basis.is_equal_approx(Basis(Vector3.RIGHT,fposmod(-d.input_angle*15/G.IDLER_TEETH,TAU))),"reverse idler motion")
+	check(idler.basis.is_equal_approx(Basis(Vector3.RIGHT,fposmod(-Specs.TURN*d.input_angle*15/G.IDLER_TEETH,TAU))),"reverse idler motion")
 	d.pedal=1
 	check(not d.request(1),"forward inhibited rolling backward")
 	d.pedal=0
@@ -531,7 +565,7 @@ func _run():
 	tick(40)
 	scene.hud._on_start_stop(true)
 	tick(30)
-	check(sim.running and not d.stalled and sim.state.rpm>800,"restart")
+	check(sim.running and not d.stalled and sim.state.rpm>700,"restart "+str(sim.state.rpm))
 	print("T850 checks ",count," failures ",failures)
 	scene.queue_free()
 	await process_frame

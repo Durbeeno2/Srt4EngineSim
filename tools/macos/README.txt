@@ -1,4 +1,4 @@
-SRT-4 ENGINE SIMULATOR   /   0.80   /   macOS   /   APPLE SILICON AND INTEL
+SRT-4 ENGINE SIMULATOR   /   0.85   /   macOS   /   APPLE SILICON AND INTEL
 
 Drag SRT-4 Engine Simulator to Applications and open it.
 

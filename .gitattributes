@@ -3,3 +3,6 @@
 *.hdr binary
 *.png binary
 *.ttf binary
+*.otf binary
+*.jpg binary
+*.webp binary

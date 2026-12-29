@@ -19,6 +19,10 @@ const CASES := [
 		["iac_shut","IAC stuck low","Deposits restrict the idle motor passage even as the controller opens it.","Compare commanded and actual bypass areas with closed throttle at warm idle.","ThrottlePlugs"],
 		["iac_open","IAC stuck high","The idle air passage is held open. The throttle blade can still close.","Compare idle target and motor command with measured area and speed.","ThrottlePlugs"],
 		["seized","Turbo shaft seized","Exhaust energy is lost to rotor drag.","Compare turbo speed, turbine power and charge pressure on a pull.","Turbo"],
+		["hose_gate","Wastegate hose off","The hose from solenoid 2 to the actuator is off. No pressure can lift the gate.","Compare boost with the target on a pull. Check the hoses on the 3D engine.","VacuumLines"],
+		["hose_surge","Surge valve hose off","The hose from solenoid 3 to the surge valve is off. Only a spring holds the valve.","Hold a pull and compare boost with the target. Listen when the throttle closes.","VacuumLines"],
+		["hose_tip","TIP hose off","The hose from solenoid 1 to the TIP sensor is off. The sensor reads outside air.","Compare TIP and MAP on a pull.","TIPSensor"],
+		["hose_booster","Booster hose off","The brake booster hose is off the intake manifold.","At idle compare speed, idle bypass area and MAP with a sound engine.","VacuumLines"],
 	],
 	[
 		["injector1","Injector 1 open","The first injector winding is open. No current or flyback pulse.","Compare cylinder work, injection command and electrical feedback.","FuelRail"],
@@ -81,7 +85,7 @@ const EXCLUSIVE := [
 	["iac_open","iac_shut"],["knock","knock_low"],["gate_open","wastegate"],["thermostat_open","thermostat_shut"],
 	["map_hi","map_lo"],["tip_hi","tip_lo"],["tps_hi","tps_lo"],["ect_hi","ect_lo"],
 	["iat_hi","iat_lo"],["front_low","front_high"],["rear_low","rear_high"],
-	["weak_pump","regulator"],["pcv_open","pcv_blocked"],
+	["weak_pump","regulator"],["pcv_open","pcv_blocked"],["vacuum","hose_booster"],
 ]
 
 

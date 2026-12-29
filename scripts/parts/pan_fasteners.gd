@@ -5,14 +5,15 @@ extends RefCounted
 
 const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
-const DRAIN := BlockHead.PAN_DRAIN
+const Pan = preload("res://scripts/parts/oil_pan.gd")
+const DRAIN := Pan.DRAIN
 const HEX_FACE := 5.6
 const PLUG_FACE := 9.0
 
 static func centers() -> PackedVector3Array:
 	var points := PackedVector3Array()
-	for p in BlockHead.PAN_PATTERN:
-		points.append(Vector3(p.x,BlockHead.BEDPLATE_BOTTOM-11.5,p.y))
+	for p in Pan.PATTERN:
+		points.append(Vector3(p.x,Pan.SCREW_FACE,p.y))
 	return points
 
 

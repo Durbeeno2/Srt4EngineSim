@@ -11,10 +11,17 @@ Run python tools/cast_cartridge.py, then pack_cast.gd -- cartridge.
 import numpy as np
 from cast_mesh import write_mesh
 
-origin = np.array([-20.11, -41.22, -36.11])
+origin = np.array([-34.91, -45.22, -40.11])
 pitch = .4
-X,Y,Z = np.ix_(*[v+np.arange(n,dtype='f')*pitch for n,v in zip((104,220,185),origin)])
-metal = np.hypot(Y,Z) - (27+3*np.clip((-X-8)/7,0,1)+5*np.clip((X-10)/6,0,1))
+# Clocked upright in the car: the engine leans back 10.3 degrees and the drain falls
+# plumb. The block and its ports sit 3.2 mm toward the turbine (photo from above).
+Xm,Ym,Zm = np.ix_(*[v+np.arange(n,dtype='f')*pitch for n,v in zip((141,228,196),origin)])
+LEAN = .179769
+Y = Ym*np.cos(LEAN)-Zm*np.sin(LEAN)
+Z = Ym*np.sin(LEAN)+Zm*np.cos(LEAN)
+X = Xm+3.2
+# The nose reaches 11 mm into the turbine housing, whose lip, pilot and throat are measured.
+metal = np.hypot(Y,Z) - np.where(Xm<-21.1,26.6,27+3*np.clip((-Xm-6.5)/7,0,1)+3.6*np.clip((-Xm-13.9)/4,0,1)+5*np.clip((Xm-10)/6,0,1))
 core = np.full(metal.shape,99,dtype='f')
 
 
@@ -34,7 +41,7 @@ body=np.hypot(np.maximum(abs(X)-9,0),np.maximum(abs(Z)-17,0))-5
 join(np.maximum(body,abs(Y)-28),3)
 feed=np.hypot(X,Z)
 join(np.maximum(feed-12.0+.12*(Y-43),np.maximum(Y-43,25-Y)),3)
-drill(feed,Y-43,6.35,10,2.7,22)
+drill(feed,Y-43,6.35,12.6,2.7,22)
 drain=np.hypot(np.maximum(abs(X)-3,0),np.maximum(abs(Z)-16.2,0))-10
 join(np.maximum(drain,np.maximum(-Y-38,Y+22)),3)
 drill(np.hypot(X,abs(Z)-18.96),-Y-38,3.65,12.8,2.7,14)
@@ -53,24 +60,29 @@ core=np.minimum(core,np.hypot(np.hypot(X,Z-17.8),np.maximum(abs(Y)-13,0))-4.2)
 # Melett TD04 sheet 6, items 6 and 7. The clips seat inboard of the
 # journals. Their grooves are turned separately at full resolution.
 r=np.hypot(Y,Z)
+feedx=X
+X=Xm
 core=np.minimum(core,r-5.25)
 def pocket(a,b,radius):
     core[:] = np.minimum(core,np.maximum(r-radius,np.maximum(a-X,X-b)))
 
-pocket(-20,-3.13,6.67)
+pocket(-40,-7.53,6.67)
 pocket(1.13,20,6.67)
-pocket(-5.48,-3.43,7.38)
+pocket(-9.88,-7.83,7.38)
 pocket(1.43,3.48,7.38)
 pocket(12.03,20,20.24)
 pocket(11.89,20,7.5)
+# Oil thrown off behind the hot journal falls to the drain in front of the seal ring.
+pocket(-30.1,-18.2,12.6)
+core=np.minimum(core,np.hypot(np.hypot(Y+17,Z),np.maximum(abs(X+16)-7.5,0))-5.2)
 # Oil enters above the two journals and against the thrust face. Leave a
 # return at the floor of the thrust chamber as well as the central drain.
-core=np.minimum(core,np.hypot(np.hypot(Y-21,Z),np.maximum(abs(X+1)-8.1,0))-1.75)
-for x in (-9.,7.):
+core=np.minimum(core,np.hypot(np.hypot(Y-21,Z),np.maximum(abs(X+3.2)-10.3,0))-1.75)
+for x in (-13.4,7.):
     core=np.minimum(core,np.hypot(np.hypot(X-x,Z),np.maximum(abs(Y-13.5)-7.75,0))-1.3)
 core=np.minimum(core,np.hypot(np.hypot(Y-16,Z-4),np.maximum(abs(X-9)-4,0))-1.3)
 core=np.minimum(core,np.hypot(np.hypot(X-6,Z-(20-Y)),np.maximum(abs(Y-18)-2.3,0))-1.5)
 core=np.minimum(core,np.hypot(np.hypot(Y+16,Z),np.maximum(abs(X-9)-4,0))-2.3)
-metal[:] = np.maximum(metal,np.maximum(-15.3-X,X-16.3))
+metal[:] = np.maximum(metal,np.maximum(-31.9-X,X-16.3))
 metal[:] = np.maximum(metal,np.maximum.reduce(np.broadcast_arrays(Y-43,-38-Y,Z-33.6)))
 write_mesh('export/cartridge.raw',metal,core,np.maximum(metal,-core),origin,pitch,.85,.944)

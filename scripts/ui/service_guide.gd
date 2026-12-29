@@ -4,6 +4,12 @@ extends Control
 const Routes = preload("res://scripts/ui/service_routes.gd")
 const COLORS := Routes.COLORS
 const LABELS := {
+	"BodyRail":["Frame rail","Inner face 453 mm from the middle of the car at the mounts, mount hole 540.3 mm above the datum line. PL/SRT-4 13 - 9 Fig. 10."],
+	"BodyTower":["Strut tower","Top edge 831 mm above the datum line, studs 1101.1 mm apart across the car. 13 - 9 Fig. 10."],
+	"BodyApron":["Upper fender rail","Its lip lies 646.9 mm from the middle of the car. 13 - 8 Fig. 9. The sheet below it is not drawn."],
+	"BodyCoreSupport":["Core support","Upper and lower crossmember with the front reinforcement, 417.1 to 543.5 mm above the datum line. 13 - 8 and 13 - 9."],
+	"BodyDashPanel":["Dash panel and cowl","The lip follows 13 - 8 Fig. 9. Height of the cowl and depth of the panel are estimates."],
+	"BodyMountSeats":["Mount faces on the frame rails","The right engine mount and the left transaxle mount bolt on here."],
 	"HotElbowClamps":["Intercooler inlet hose clamps","Secure the lower elbow to the charge pipe and intercooler."],
 	"Couplers":["Intercooler inlet elbow","Flexible elbow at the timing end of the charge cooler."],
 	"ChargeClamps":["Charge air outlet clamps","Secure the cold-side hose connections."],
@@ -78,28 +84,29 @@ const LABELS := {
 	"PowerDistributionCenterFeedNut":["PDC feed nut and washer","Clamps the battery lead to the B+ stud."],
 	"PowerDistributionCenterFeed":["PDC battery feed","This stud receives the positive battery cable."],
 	"PowerDistributionCenter":["Power distribution center","Distributes battery power through fuses and relays."],
-	"PCMSupportSeat":["Radiator support seat","Local mounting surface for the upright controller bracket."],
 	"PCMCoolingFins":["PCM heat sink","The rear fins increase the area for heat transfer."],
-	"PCMMount":["PCM support","Secures the powertrain control module."],
+	"PCMMount":["PCM bracket","Holds the controller upright on the radiator support."],
 	"PCM":["Powertrain control module","Uses sensor signals to control fuel, ignition and boost."],
 	"BatteryFeeds":["Battery cables","Carry supply and return current."],
 	"Battery":["Battery","Supplies electrical power for cranking."],
 	"TransmissionHarness":["Transmission loom","Carries signals between the transaxle and vehicle wiring."],
 	"InjectorLeads":["Injector and MAP wiring","The four injectors share a power feed. Each has an individual PCM control wire. The MAP sensor has its own three-way plug."],
 	"OxygenLeads":["O₂ wiring","The upstream branch crosses the timing end of the head. The downstream branch joins the body harness."],
-	"ControllerLoom":["PCM loom","Routes the engine harness up to the controller on the radiator support."],
+	"ControllerLoom":["PCM loom","Branch of the body harness to C1 and C3 of the controller. C2 belongs to the engine harness."],
+	"FrontHarness":["Front body harness","Runs from the splice above the controller along the lower crossmember to the radiator fans. It goes on to the right-hand lamps, which are not drawn."],
+	"FrontHarnessTies":["Harness ties","Hold the front body harness on the lower crossmember."],
 	"SolenoidBranch":["Solenoid branch","Carries the control wires to the three solenoids at the air cleaner."],
 	"TIPBranch":["TIP sensor branch","Protects the three wires to the throttle inlet pressure sensor."],
-	"PDCBranch":["Power distribution loom","Connects the engine harness to the fuse and relay center."],
+	"PDCBranch":["Power distribution loom","Trunk of the body harness, from the fuse and relay center forward to the controller and back to the dash panel."],
 	"MapWrap":["MAP sensor branch","Protects the wires from the manifold pressure sensor."],
 	"IATLead":["Intake air temperature lead","Carries the air temperature signal from the charge pipe."],
 	"LowerHarness":["Lower engine harness","Serves the crank sensor, knock sensor, starter control and A/C clutch."],
-	"GeneratorField":["Generator field lead","Carries field control to the alternator."],
+	"GeneratorField":["Generator field lead","Carries field control to the generator."],
 	"DownstreamWrap":["Downstream O₂ branch","Keeps the downstream sensor wiring clear of the hot exhaust."],
-	"CoolantSensorWrap":["Coolant sensor sleeve","Protects the temperature sensor lead at the thermostat housing."],
 	"GeneratorCableEye":["Generator terminal eye","Connects the generator output stud to the charging cable."],
 	"StarterCableEye":["Starter terminal eye","Clamped to the starter solenoid battery terminal."],
-	"StarterFeed":["Starter cable","Supplies battery current to the starter solenoid."],
+	"StarterFeed":["Starter cable","Carries battery current into the lower loom on its way to the starter."],
+	"StarterTail":["Starter cable","Leaves the lower loom and ends on the battery post of the starter."],
 	"GeneratorFeed":["Generator cable","Connects the charging output to the battery circuit."],
 	"GeneratorLink":["Generator fusible link","Protects the charging circuit against excess current."],
 	"EngineGround":["Engine ground","Returns current from the powertrain to the battery."],
@@ -113,19 +120,19 @@ const LABELS := {
 	"ThrottleCableBoot":["Throttle cable boot","Protects the cable where it leaves the bracket."],
 	"IdleAirMotor":["Idle air control motor","Controls airflow around the closed throttle blade."],
 	"IdleAirConnector":["Idle motor socket","Mates with the two-wire control plug."],
-	"IntermediateSplines":["Intermediate shaft splines","Couple the right side gear to the passenger-side tripod."],
-	"IntermediateClip":["Retaining ring","Secures the passenger-side joint on the intermediate shaft."],
-	"IntermediateSlinger":["Slinger","Deflects debris away from the support bearing."],
-	"IntermediateShaft":["Intermediate shaft","Transfers the right differential output across the engine."],
-	"CarrierBearingInner":["Bearing inner race","Turns with the intermediate shaft."],
-	"CarrierBearingOuter":["Bearing outer race","Remains stationary in the housing."],
-	"CarrierBalls":["Bearing balls","Roll between the shaft race and the stationary outer race."],
-	"CarrierCage":["Bearing cage","Keeps the rolling elements spaced around the shaft."],
-	"CarrierSeals":["Bearing seals","Retain lubricant and exclude dirt."],
-	"CarrierHousing":["Bearing housing","Supports the outer race on the engine bracket."],
-	"CarrierSupportBolts":["Bracket bolts","Attach the intermediate shaft support to the block."],
+	"IntermediateSplines":["Front axle intermediate shaft splines","Couple the right side gear to the passenger-side tripod."],
+	"IntermediateClip":["Intermediate shaft retaining ring","Secures the passenger-side joint on the intermediate shaft."],
+	"IntermediateSlinger":["Intermediate shaft slinger","Deflects debris away from the support bearing."],
+	"IntermediateShaft":["Front axle intermediate shaft","Transfers the right differential output across the engine."],
+	"CarrierBearingInner":["Intermediate shaft bearing, inner race","Turns with the intermediate shaft."],
+	"CarrierBearingOuter":["Intermediate shaft bearing, outer race","Remains stationary in the housing."],
+	"CarrierBalls":["Intermediate shaft bearing, balls","Roll between the shaft race and the stationary outer race."],
+	"CarrierCage":["Intermediate shaft bearing, cage","Keeps the rolling elements spaced around the shaft."],
+	"CarrierSeal":["Intermediate shaft bearing, seal","Retains lubricant and excludes dirt."],
+	"CarrierHousing":["Intermediate shaft bearing housing","Supports the outer race on the engine bracket."],
+	"CarrierSupportBolts":["Intermediate shaft bracket bolts","Attach the intermediate shaft support to the block."],
 	"CarrierSupport":["Intermediate shaft bracket","Locates the bearing on the rear of the engine block."],
-	"CarrierBolts":["Housing bolts","Fasten the bearing housing to the bracket."],
+	"CarrierBolts":["Intermediate shaft bearing housing bolts","Fasten the bearing housing to the bracket."],
 	"RadiatorCap":["Pressure cap","Controls expansion and recovery as coolant temperature changes."],
 	"PCV":["PCV circuit","Meters crankcase vapour into the intake under vacuum."],
 	"TIPLeads":["TIP wiring","Connects the pressure signal, sensor ground and 5 V supply to the engine loom."],
@@ -174,6 +181,7 @@ var labels := false
 var chosen: MeshInstance3D
 var local_point: Vector3
 var caption: Array = []
+var number := ""             # factory part number line under the caption
 var enabled := {}
 var paths := {}
 var _phase: Dictionary = {}
@@ -181,7 +189,11 @@ var triangles := {}
 var _pan_focus := false
 var _detail_labels:=false
 const FlexSurface=preload("res://scripts/ui/guide_surface.gd")
+const CarFit = preload("res://scripts/parts/car_fit.gd")
+const PDC = preload("res://scripts/parts/service_pdc.gd")
+const PCM = preload("res://scripts/parts/service_pcm.gd")
 const PartName=preload("res://scripts/ui/part_name.gd")
+const Catalog=preload("res://scripts/parts/part_catalog.gd")
 var _face:=-1
 var _flex_pin:=PackedVector3Array()
 const Hardware = preload("res://scripts/parts/fastener_guide.gd")
@@ -196,9 +208,9 @@ var _tap_basis := Basis.IDENTITY
 var _tap_offset := Vector3.ZERO
 
 const WHEEL_NAMES := {
-	"crank":"Crankshaft sprocket", "intake_cam":"Intake cam sprocket", "exhaust_cam":"Exhaust cam sprocket",
-	"idler":"Timing belt idler", "tensioner":"Timing belt tensioner", "ps_pump":"Power steering pulley",
-	"alternator":"Alternator pulley", "acc_tensioner":"Accessory belt tensioner", "ac":"A/C compressor pulley",
+	"crank":"Crankshaft sprocket", "intake_cam":"Intake camshaft sprocket", "exhaust_cam":"Exhaust camshaft sprocket",
+	"idler":"Timing belt idler pulley", "tensioner":"Timing belt tensioner pulley", "ps_pump":"Power steering pump pulley",
+	"alternator":"Generator pulley", "acc_tensioner":"Accessory belt tensioner", "ac":"A/C compressor pulley",
 	"CompressorWheel":"Compressor wheel", "TurbineWheel":"Turbine wheel",
 	"IntakeCam":"Intake camshaft", "ExhaustCam":"Exhaust camshaft"
 }
@@ -220,6 +232,11 @@ func bind(engine: EngineModel, camera: Camera3D) -> void:
 			_bolt_heads[mi]=PackedVector3Array([mi.get_meta("pan_bolt_tip")])
 		elif Hardware.known(mi.name):
 			_bolt_heads[mi]=Hardware.tips(mi.name)
+			if mi.has_meta("head_shift"):
+				var heads:PackedVector3Array=_bolt_heads[mi]
+				for i in heads.size(): heads[i]+=mi.get_meta("head_shift")
+				_bolt_heads[mi]=heads
+			if _bolt_heads[mi].is_empty(): _bolt_heads[mi]=Hardware.loose(mi.mesh)
 
 func _on_inspection(part: String) -> void:
 	chosen = null
@@ -268,7 +285,8 @@ func _hit_test(at: Vector2) -> void:
 		var inv := mi.global_transform.affine_inverse()
 		var entry = mi.get_aabb().intersects_ray(inv*origin,inv.basis*dir)
 		if entry != null:
-			candidates.append([origin.distance_squared_to(mi.global_transform*entry),mi,inv])
+			# The ghosted body only answers where nothing else is under the finger.
+			candidates.append([origin.distance_squared_to(mi.global_transform*entry)+(1e4 if mi.has_meta("ghost") else 0.),mi,inv])
 	candidates.sort_custom(func(a,b):return a[0]<b[0])
 	for item in candidates:
 		if item[0]>best: break
@@ -297,7 +315,7 @@ func _hit_test(at: Vector2) -> void:
 		var point: Vector3 = hit.position/FlexSurface.MM
 		var world := mi.global_transform*point
 		if model._cutaway and world.z < 0 and mi.has_meta("opaque_mat") and mi.get_meta("opaque_mat").get_shader_parameter("cuttable"): continue
-		var d := world.distance_squared_to(origin)
+		var d := world.distance_squared_to(origin)+(1e4 if mi.has_meta("ghost") else 0.)
 		if d<best:
 			best = d
 			chosen = mi
@@ -369,10 +387,38 @@ func _pin_world() -> Vector3:
 	return chosen.to_global(local_point)
 
 
+## Meter card open over the engine, see meter_card.gd.
+var meter: Control
+const LoomMap := preload("res://scripts/circuits/loom_map.gd")
+
+
+## A wire is thinner than a finger. Try the touched spot, then two rings around
+## it, and take the first thing the meter can use.
+func _pick_circuit(at: Vector2) -> void:
+	for ring in [0.,9.,18.]:
+		for i in (1 if ring==0. else 8):
+			_hit_test(at+Vector2.from_angle(i*TAU/8.)*ring*unit)
+			if not chosen: continue
+			var title := String(chosen.name)
+			# Boxes in a view of their own keep their mesh coordinates.
+			var spot := local_point*1000
+			if model._exploded<.001 and cam.inspection.is_empty(): spot = model.get_node("Factory").to_local(chosen.to_global(local_point))*1000
+			if meter.touch(LoomMap.identify(title,spot)):
+				chosen = null
+				_refresh()
+				return
+	chosen = null
+	_refresh()
+
+
 func pick(at: Vector2) -> void:
 	if not is_instance_valid(model): return
+	if meter and meter.open:
+		_pick_circuit(at)
+		return
 	chosen = null
 	caption = []
+	number = ""
 	_hardware_selected=false
 	var near := _nearest_fastener(at)
 	if not labels and not _detail_labels and not _pan_focus and not near and not _fastener_bounds_hit(at):
@@ -394,7 +440,7 @@ func pick(at: Vector2) -> void:
 	if chosen: _capture_pin()
 	if not spec.is_empty():
 		cam.tapped_mesh = chosen
-		caption = [spec.title,spec.detail]
+		caption = [spec.title,_with_number(spec.detail)]
 		_hardware_selected=true
 		_refresh()
 		return
@@ -405,50 +451,61 @@ func pick(at: Vector2) -> void:
 	if chosen:
 		cam.tapped_mesh=chosen
 		_refresh()
-		var title := String(chosen.name)
-		var pivot := String(chosen.get_parent().name)
-		if title.begins_with("TIntermediateGear") or title.begins_with("TInputGear"):
-			title = title.trim_prefix("T")
-		if pivot in WHEEL_NAMES and chosen.get_index()==0:
-			caption = [WHEEL_NAMES[pivot],""]
+		_describe()
+
+
+## Point under the finger in the frame that the part was drawn in, mm. The
+## boxes on the body are laid out level and then moved to their place.
+func _laid_out() -> Vector3:
+	return CarFit.frame_of(String(chosen.name)).affine_inverse()*(local_point*1000)
+
+
+## Factory name, note and part number of the chosen piece.
+func _describe() -> void:
+	number = Catalog.line(chosen.name,chosen.get_parent().name)
+	var title := String(chosen.name)
+	var pivot := String(chosen.get_parent().name)
+	if title.begins_with("TIntermediateGear") or title.begins_with("TInputGear"):
+		title = title.trim_prefix("T")
+	if pivot in WHEEL_NAMES and title.begins_with("@") and not (pivot=="ac" and chosen.get_index()==1):
+		caption = [WHEEL_NAMES[pivot],""]
+		return
+	if pivot=="ac" and chosen.get_index()==1:
+		caption = ["A/C clutch plate",""]
+		return
+	if title.begins_with("LeftAxle") or title.begins_with("RightAxle"):
+		var left := title.begins_with("LeftAxle")
+		var key := title.trim_prefix("LeftAxle" if left else "RightAxle")
+		if key=="InnerStub":
+			caption = ["Left · Differential stub","Splines into the left Quaife side gear."] if left else [
+				"Right · Tripod socket","Fits over the passenger-side intermediate shaft."]
 			return
-		if pivot in ["intake_cam","exhaust_cam"] and chosen.get_index()==1:
-			caption = ["Cam sprocket bolt",""]
+		if AXLE_LABELS.has(key):
+			caption = [("Left · " if left else "Right · ")+AXLE_LABELS[key][0],AXLE_LABELS[key][1]]
 			return
-		if pivot=="ac" and chosen.get_index()==1:
-			caption = ["A/C clutch plate",""]
-			return
-		if title.begins_with("LeftAxle") or title.begins_with("RightAxle"):
-			var left := title.begins_with("LeftAxle")
-			var key := title.trim_prefix("LeftAxle" if left else "RightAxle")
-			if key=="InnerStub":
-				caption = ["Left · Differential stub","Splines into the left Quaife side gear."] if left else [
-					"Right · Tripod socket","Fits over the passenger-side intermediate shaft."]
-				return
-			if AXLE_LABELS.has(key):
-				caption = [("Left · " if left else "Right · ")+AXLE_LABELS[key][0],AXLE_LABELS[key][1]]
-				return
-		if title not in LABELS and pivot in LABELS: title=pivot
-		if title=="PowerDistributionCenterLid" and cam.inspection=="PDCLid":
-			caption=preload("res://scripts/parts/service_pdc.gd").identify_lid(local_point*1000)
-			return
-		if title.begins_with("PowerDistributionCenterFuse") or title in ["PowerDistributionCenterRelays","PowerDistributionCenterAmps","PowerDistributionCenterSockets","PowerDistributionCenterContacts"]:
-			caption = preload("res://scripts/parts/service_pdc.gd").identify(local_point*1000)
-			return
-		if title in ["PCMReceptacles","PCMContacts","PCMPlugs","PCMLocks","PCMSeals"] or title.begins_with("PCMConnectorC"):
-			var bank := clampi(roundi((local_point.y*1000+62.4)/43.8),0,3)
-			caption = ["PCM C%d · %s" % [bank+1,["Black","Gray","White","Green"][bank]],"Blank position on the five-speed unit." if bank==3 else "38-way engine controller connection"]
-			return
-		# An unnamed piece belongs to the assembly that holds it.
-		if title.begins_with("@"): title=pivot
-		caption = [PartName.readable(title),""]
-		# Use the most specific match. A shaft nut must not inherit the
-		# shaft label just because that entry appears earlier.
-		var matched:=0
-		for prefix:String in LABELS:
-			if prefix.length()>matched and title.begins_with(prefix):
-				caption=LABELS[prefix]
-				matched=prefix.length()
+	if title not in LABELS and not PartName.EXACT.has(title) and pivot in LABELS: title=pivot
+	if title=="PowerDistributionCenterLid" and cam.inspection=="PDCLid":
+		caption=PDC.identify_lid(_laid_out())
+		return
+	if title.begins_with("PowerDistributionCenterFuse") or title in ["PowerDistributionCenterRelays","PowerDistributionCenterAmps","PowerDistributionCenterSockets","PowerDistributionCenterContacts"]:
+		caption = PDC.identify(_laid_out())
+		return
+	if title in ["PCMReceptacles","PCMContacts","PCMPlugs","PCMLocks","PCMSeals"] or title.begins_with("PCMConnectorC"):
+		var bank := PCM.bank_at(_laid_out())
+		caption = ["PCM C%d · %s" % [bank+1,["Black","Gray","White","Green"][bank]],"Blank position on the five-speed unit." if bank==3 else "38-way engine controller connection"]
+		return
+	# An unnamed piece belongs to the assembly that holds it.
+	if title.begins_with("@"): title=pivot
+	caption = [PartName.readable(title),""]
+	# Use the most specific match. A shaft nut must not inherit the
+	# shaft label just because that entry appears earlier.
+	var matched:=0
+	for prefix:String in LABELS:
+		if prefix.length()>matched and title.begins_with(prefix):
+			caption=LABELS[prefix]
+			matched=prefix.length()
+	# A factory name of its own comes before the label of a whole group.
+	if matched<title.length() and PartName.EXACT.has(title): caption=[PartName.EXACT[title],""]
 
 func _fastener_bounds_hit(at: Vector2) -> bool:
 	# At high magnification the user can tap the thread well away
@@ -491,7 +548,8 @@ func _draw() -> void:
 		_fastener_badge(pt,c)
 		return
 	var reach := frame.size.x*.19
-	var anchor := Vector2(clampf(pt.x,mid-reach,mid+reach),clampf(pt.y-108*_text_scale(),y+step*.6,maxf(y+step*.6,frame.end.y-step*1.6)))
+	var rows := 1+int(caption[1]!="")+int(number!="")
+	var anchor := Vector2(clampf(pt.x,mid-reach,mid+reach),clampf(pt.y-(48+30*rows)*_text_scale(),y+step*.6,maxf(y+step*.6,frame.end.y-step*(rows-.4))))
 	draw_line(pt,anchor,Color.BLACK,6,true)
 	draw_line(pt,anchor,c,3,true)
 	draw_circle(pt,11,Color("#101824"))
@@ -499,6 +557,15 @@ func _draw() -> void:
 	draw_circle(pt,4,c)
 	_badge(anchor,caption[0],c)
 	if caption[1]!="": _badge(anchor+Vector2(0,step*.97),InputProfile.say(caption[1]),Color.WHITE)
+	if number!="": _badge(anchor+Vector2(0,step*.97*(rows-1)),number,Color("#9fd3ff"))
+
+
+## Most fasteners list their number with the size. Add it where it is missing.
+func _with_number(detail: String) -> String:
+	if RegEx.create_from_string("\\b(J?\\d{7}|\\d{8})").search(detail): return detail
+	var row := Catalog.line(chosen.name,chosen.get_parent().name)
+	return detail if row=="" else (detail+" • "+row if detail else row)
+
 
 func _fastener_badge(pt: Vector2, accent: Color) -> void:
 	# Keep full-size dimensions on screen even when notes wrap. Place

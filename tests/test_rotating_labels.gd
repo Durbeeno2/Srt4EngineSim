@@ -32,11 +32,11 @@ func _tap_visible(guide, cam, mesh: MeshInstance3D) -> bool:
 func _names(guide,model:EngineModel) -> void:
 	for row in [["TSync34HighBlocker","4th gear blocker ring"],["TSync5RHighDogs","Reverse dog teeth"],["TSync12Sleeve","1-2 synchronizer sleeve"],
 			["ShiftRail15","1-2 and 5-R shift rail"],["Fork5R","5-R shift fork"],["PSReturnHose","Power steering return hose"],
-			["ACSuctionHose","A/C suction hose"],["OilPumpORing","Oil pump O-ring"],["IATSensor","IAT sensor"],["T850VSSseal","T850 speed sensor seal"],
+			["ACSuctionHose","A/C suction hose"],["OilPumpORing","Oil pump discharge O-ring"],["IATSensor","Charge air temperature sensor"],["T850VSSseal","Vehicle speed sensor O-ring"],
 			["Valve2E1","Cylinder 2 exhaust valve"],["Piston3","Piston 3"],["LeftPlanet0","Left helical pinion 1"],["Sun-1","Right sun gear"],
-			["TInputEndBearingInner","Input end bearing inner race"],["ThermostatHousing","Thermostat housing"],["ElbowBoltA","Elbow bolt A"]]:
+			["TInputEndBearingInner","Input shaft rear bearing, inner race"],["ThermostatHousing","Lower thermostat housing"],["ElbowBoltA","Elbow bolt A"]]:
 		check(PartName.readable(row[0])==row[1],"%s reads %s"%[row[0],PartName.readable(row[0])])
-	var tidy:=RegEx.create_from_string("^[A-Z0-9][A-Za-z0-9/., -]*$")
+	var tidy:=RegEx.create_from_string("^[A-Z0-9][A-Za-z0-9/., ()₂-]*$")
 	var untidy:=RegEx.create_from_string("[a-z][A-Z]|T 850|Mesh|(^| )[a-z]( |$)|  ")
 	var bad:=PackedStringArray()
 	for mi in model.find_children("*","MeshInstance3D",true,false):
@@ -196,7 +196,7 @@ func _run() -> void:
 	check(_tap_visible(guide,cam,crown) and guide.caption[0]=="Piston 1","piston caption "+str(guide.caption))
 	cam._reset()
 	guide.enable_labels(false)
-	await _hose_tap(hud,guide,cam,model,"TurboOil","TurboDrainHose",.057)
+	await _hose_tap(hud,guide,cam,model,"CoolerLines","OilCoolerJumper",.057)
 	await _hose_tap(hud,guide,cam,model,"TurboWater","TurboReturnHose",.091)
 	for row in [["TurboJournals","TurboHotBearing"],["TurboThrust","TurboThrustCollar"],["TurboThrust","TurboThrustSpacer"],["Crankshaft","CrankKey"]]:
 		# Switch on names for the crank. The turbo views self-label.

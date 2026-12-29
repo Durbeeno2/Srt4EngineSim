@@ -4,6 +4,7 @@ const Oil = preload("res://scripts/parts/oil_pump.gd")
 const Water = preload("res://scripts/parts/water_pump.gd")
 const Gear = preload("res://scripts/parts/gerotor.gd")
 const M = preload("res://scripts/parts/engine_material.gd")
+const S = preload("res://scripts/engine_specs.gd")
 const MM := MeshKit.MM
 
 var _inner: MeshInstance3D
@@ -40,7 +41,7 @@ func install_oil(model: EngineModel) -> void:
 	var internal := M.make(M.MACHINED_STEEL,.77,.29,false)
 	var xf := Transform3D(RotatingParts.yz_plane(),Vector3.RIGHT*Gear.ROTOR_X*MM)
 	_inner = _part(model,"OilPumpInner",Gear.inner_mesh(),internal,Vector3.LEFT*54,xf)
-	xf.origin.y -= Gear.OFFSET*MM
+	xf.origin += Vector3(0,Gear.CENTER.y,-Gear.CENTER.x)*MM
 	_ring = _part(model,"OilPumpOuter",Gear.ring_mesh(),M.make(Color("#aea695"),.78,.35,false),Vector3.LEFT*79,xf)
 	var at := Transform3D(Basis(),Oil.RELIEF*MM)
 	_part(model,"OilPumpPlunger",pump.valve.plunger,internal,Vector3(-109,-84,0),at)
@@ -68,8 +69,8 @@ func install_water(model: EngineModel, drive: Node3D) -> void:
 
 func rotate(degrees: float, cycles: int) -> void:
 	var phase := fposmod((degrees+720.0*(cycles%Gear.RING))*Gear.INNER/Gear.RING,360.0)
-	_inner.basis = Basis(Vector3.RIGHT,deg_to_rad(degrees))*RotatingParts.yz_plane()
-	_ring.basis = Basis(Vector3.RIGHT,deg_to_rad(phase))*RotatingParts.yz_plane()
+	_inner.basis = Basis(Vector3.RIGHT,S.TURN*deg_to_rad(degrees))*RotatingParts.yz_plane()
+	_ring.basis = Basis(Vector3.RIGHT,S.TURN*deg_to_rad(phase))*RotatingParts.yz_plane()
 
 
 func separate(t: float, isolated_water := false, register := 0.) -> void:

@@ -1,20 +1,20 @@
 ## 2004 PL EDV/DDR, T850-230 item 8 and T850-220 item 12.
-## PL 21-100 Figs. 110–111 distinguish the rubber side fill on the end
-## casting from the recessed drain in the main differential cradle.
+## PL 21-97 Figs. 101 and 102 show the rubber side fill on the end cover
+## and the recessed drain under the final drive.
 ## Profiles fitted to Mopar 4348325 and 4797323 photos. Dimensions and
 ## clocking are estimates in the same mm frame as t850_case.gd.
 extends RefCounted
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
-## PL Fig. 111 looks up at the installed case. Match the end-on T850
-## photo (eBay 3042775429) to the shafts instead of reading height from
-## that view. The tab sits just below the output shaft, facing forward
-## with a slight downward cant (DodgeForum SRT-4 fluid-change photos).
-const FILL := Vector3(513,-53,-113)
-const OUT := Vector3(0,-.16,-sqrt(1.0-.16*.16))
+## The fill hole lies midway between the two lowest front screws of the end
+## cover and square to their line. PL Fig. 101 solved with the screws as scale,
+## checked on 1000639460. Its spot face also cuts into the joint flange.
+const FILL := Vector3(558.0,-101.7,-83.1)
+const OUT := Vector3(0,-.632,-.775)
+const SPOT_R := 20.4
 const FILL_FRAME := Basis(Vector3.RIGHT,OUT,Vector3(0,-OUT.z,OUT.y))
-const DRAIN := Vector3(326,-169,170)
+const DRAIN := Vector3(326,-139.3,166.7)
 const DOWN := Vector3.DOWN
 const DRAIN_FRAME := Basis(Vector3.RIGHT,DOWN,Vector3.FORWARD)
 const HEX_R := 8.0/sqrt(3.0)
@@ -25,14 +25,16 @@ const HEX_R := 8.0/sqrt(3.0)
 static func fill_seat(housing:Array, cuts:Array) -> void:
 	# Keep the cutter's polygon corners inside the turned wall.
 	cuts.append([FILL,OUT,10.55,-35,4])
-	housing.append(F.turn([[10.7,0],[16.1,0],[17,-.9],[17.2,-7],[18.6,-11],
-		[18.6,-17],[15,-22],[12,-24],[10.7,-24],[10.7,0]],FILL,FILL_FRAME,48))
+	cuts.append([FILL,OUT,11.4,-.8,4])
+	cuts.append([FILL,OUT,SPOT_R,-.25,12]) # spot face, also under the lip of the stopper
+	housing.append(F.turn([[10.7,0],[SPOT_R,0],[21.2,-1.2],[22.2,-8],[20,-12],[15,-14],
+		[10.7,-14],[10.7,0]],FILL,FILL_FRAME,56))
 
 
 static func fill_plug() -> ArrayMesh:
 	# Recess in the back of the stopper, stepped retention bead, dished
 	# flexible lip and the flat finger tab. Its long edge follows the
-	# line between the flange screws in Fig. 111.
+	# line between the flange screws in Fig. 101.
 	var body := F.turn([[0,-.5],[6.7,-.5],[7.4,-1.1],[7.7,-10.2],[8.2,-10.6],
 		[9.6,-10.6],[10.42,-9.7],[10.42,-5.6],[10.1,-5.15],[9.35,-5],
 		[9.35,-.6],[9.9,.02],[13.7,.02],[14.3,.48],[14.3,1.1],[13.6,2.45],

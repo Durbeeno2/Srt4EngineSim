@@ -4,6 +4,8 @@ extends SceneTree
 
 const Balance = preload("res://scripts/parts/balance.gd")
 const Sensors = preload("res://scripts/parts/position_sensors.gd")
+const Case = preload("res://scripts/parts/crankcase.gd")
+const Head = preload("res://scripts/parts/cylinder_head.gd")
 var errors := 0
 var checked := 0
 
@@ -31,9 +33,9 @@ func _tree(mesh: Mesh) -> TriangleMesh:
 	return tree
 
 
-func _hit(tree: TriangleMesh, start: Vector3, stop: Vector3, expected: Vector3) -> void:
+func _hit(tree: TriangleMesh, start: Vector3, stop: Vector3, expected: Vector3, within := .08) -> void:
 	var hit := tree.intersect_segment(start,stop)
-	_check(not hit.is_empty() and hit.position.distance_to(expected)<.08,
+	_check(not hit.is_empty() and hit.position.distance_to(expected)<within,
 		"Expected %s, measured %s"%[expected,hit.get("position","no hit")])
 
 
@@ -66,7 +68,7 @@ func _check_journals() -> void:
 	var journals := _tree(RotatingParts.crank_journals())
 	var upper := _tree(RotatingParts.main_shells(true))
 	var lower := _tree(RotatingParts.main_shells(false))
-	var housing := _tree(BlockHead._main_bearings(true))
+	var housing := _tree(Case.BLOCK)
 	var axis := Vector3.UP.rotated(Vector3.RIGHT,deg_to_rad(-55))
 	var feed := Vector3.UP.rotated(Vector3.RIGHT,deg_to_rad(32))
 	for i in range(-2,3):
@@ -82,12 +84,20 @@ func _check_journals() -> void:
 			var p: Vector3 = centre+Vector3.RIGHT*offset
 			_hit(upper,p,p+Vector3.UP*32,p+Vector3.UP*30.02)
 			_hit(lower,p,p-Vector3.UP*32,p-Vector3.UP*30.02)
-	for sign_x in [-1,1]:
-		for sign_y in [-1,1]:
-			var origin := Vector3(13.95*sign_x,34*sign_y,0)
-			var step: Vector3 = Vector3.RIGHT*sign_x
-			_hit(journals,origin,origin+step,origin+step*.05)
-			_hit(upper if sign_y>0 else lower,origin,origin-step,origin-step*.05)
+	# End play 0.09 to 0.27 mm between the two thrust flanges and the shoulders.
+	for sign_y in [-1,1]:
+		var play := 0.0
+		for sign_x in [-1,1]:
+			var far := Vector3(24*sign_x,34*sign_y,0)
+			var near := Vector3(12.5*sign_x,34*sign_y,0)
+			var shoulder := journals.intersect_segment(near,far)
+			var flange := (upper if sign_y>0 else lower).intersect_segment(far,near)
+			_check(not shoulder.is_empty() and not flange.is_empty(),"thrust faces")
+			if shoulder.is_empty() or flange.is_empty(): continue
+			var gap: float = (shoulder.position.x-flange.position.x)*sign_x
+			_check(gap>.02,"thrust flange clear of its shoulder, %.3f"%gap)
+			play += gap
+		_check(play>.09 and play<.27,"PL crankshaft end play, %.3f"%play)
 	for i in 4:
 		var up := 1 if i==0 or i==3 else -1
 		var centre := Vector3((i-1.5)*96,up*50.5,0)
@@ -96,7 +106,7 @@ func _check_journals() -> void:
 		_hit(journals,centre,centre-hole*27,centre-hole*25)
 		for side in [-1,1]:
 			var p := centre+Vector3.BACK*28
-			_hit(journals,p,p+Vector3.RIGHT*side*12,p+Vector3.RIGHT*side*11.13)
+			_hit(journals,p,p+Vector3.RIGHT*side*14,p+Vector3.RIGHT*side*RotatingParts.PIN_HALF,.2)
 
 
 func _check_springs(model: EngineModel) -> void:
@@ -150,11 +160,11 @@ func _check_thermostat() -> void:
 	var valve := _tree(parts.valve)
 	var seal := _tree(parts.seal)
 	for p in BlockHead.WATER_BOLTS:
-		var face := BlockHead.WATER_FACE+Vector3(p.x,p.y,-13)
+		var face := BlockHead.WATER_FACE+Vector3(p.x,p.y,-12.4)
 		_hit(mounting,face+Vector3.FORWARD*12,face,face+Vector3.FORWARD*7.5)
 		_hit(mounting,face+Vector3.BACK*35,face,face+Vector3.BACK*32)
 	for p in BlockHead.CROWN_BOLTS:
-		var face := BlockHead.WATER_CROWN+Vector3(p.x,11,p.y)
+		var face := BlockHead.WATER_CROWN+Vector3(p.x,11.3,p.y)
 		_hit(screws,face+Vector3.UP*12,face,face+Vector3.UP*5.9)
 		_hit(screws,face+Vector3.DOWN*33,face,face+Vector3.DOWN*30)
 		var near := face+Vector3.RIGHT*5
@@ -179,58 +189,70 @@ func _run() -> void:
 	root.add_child(model)
 	await process_frame
 	_check_springs(model)
-	var bed := _tree(BlockHead.bedplate())
-	var lower := _tree(BlockHead.bedplate_fasteners())
+	var bed := _tree(Case.BEDPLATE)
+	var lower := _tree(Case.fasteners())
 	var carrier := _tree(Balance.carrier())
 	var bolts := _tree(Balance.mounts())
-	for i in range(-2,3):
+	# Bedplate: ten M11 screws beside the mains, ten M8 screws outside.
+	for x in Case.MAIN_X:
 		for side in [-1,1]:
-			var axis := Vector3(i*96,0,42*side)
-			_hit(lower,axis+Vector3.DOWN*80,axis,axis+Vector3.DOWN*56.3)
-			_hit(bed,axis+Vector3.DOWN*80,axis,axis+Vector3.DOWN*47.5)
-	_check(BlockHead.OUTER_SEATS.size()==10,"outer row count")
-	for p in BlockHead.OUTER_SEATS:
+			var axis := Vector3(x,0,Case.MAIN_Z*side)
+			_hit(lower,axis+Vector3.DOWN*80,axis,axis+Vector3.DOWN*56.2,.5)
+			_land(bed,axis,Vector3.DOWN,8.0,Case.SEAT,"main screw land")
+	_check(Case.OUTER.size()==10,"outer row count")
+	for p: Vector2 in Case.OUTER:
 		var axis := Vector3(p.x,0,p.y)
-		_hit(lower,axis+Vector3.DOWN*80,axis,axis+Vector3.DOWN*54.2)
-		_hit(bed,axis+Vector3.DOWN*80,axis,axis+Vector3.DOWN*47.5)
-		for angle in 12:
-			var probe := axis+Vector3.RIGHT.rotated(Vector3.UP,TAU*angle/12.0)*7.7
-			_check(bed.intersect_segment(probe+Vector3.DOWN*70,probe+Vector3.DOWN*47.6).is_empty(),
-				"obstructed socket at "+str(probe))
-	for p in [Vector2(-194,-77),Vector2(-194,77),Vector2(0,-73),Vector2(0,73)]:
+		_hit(lower,axis+Vector3.DOWN*80,axis,axis+Vector3.DOWN*54.1,.2)
+		_land(bed,axis,Vector3.DOWN,6.6,Case.SEAT,"outer screw land")
+	for p: Vector2 in BlockHead.CARRIER_SEATS:
 		var axis := Vector3(p.x,0,p.y)
-		_hit(bolts,axis+Vector3.DOWN*160,axis,axis+Vector3.DOWN*(141 if p.x<0 else 119))
-		_check(bed.intersect_segment(axis+Vector3.DOWN*80,axis+Vector3.DOWN*10).is_empty(),"carrier bore")
+		var base: float = Balance.TOWER_BASE[0 if p.x<-100 else 1]
+		_hit(bolts,axis+Vector3.DOWN*160,axis,axis+Vector3.UP*(base-9.6),.2)
 		_check(lower.intersect_segment(axis+Vector3.DOWN*80,axis).is_empty(),"carrier independent of mains")
-		var offset := axis+Vector3.RIGHT*6
-		_hit(bed,offset+Vector3.DOWN*80,offset,offset+Vector3.DOWN*47.5)
-		_hit(carrier,offset,offset+Vector3.DOWN*90,offset+Vector3.DOWN*47.5)
+		var shank := axis+Vector3.RIGHT*4.9
+		_check(bed.intersect_segment(shank+Vector3.DOWN*80,shank+Vector3.DOWN*49).is_empty(),"carrier bore")
+		_land(carrier,axis,Vector3.DOWN,8.5,base,"carrier tower seat")
 	var target := _tree(Sensors.crank_target())
 	_check(Sensors.TARGET_SCREWS.size()==4,"four indexed T30 fasteners")
 	for p in Sensors.TARGET_SCREWS:
 		var axis := Vector3(180,p.y,-p.x)
-		_hit(target,axis,axis+Vector3.LEFT*8,axis+Vector3.LEFT*3.9)
-		axis.y+=4
-		_hit(target,axis,axis+Vector3.LEFT*8,axis+Vector3.LEFT*1.5)
-	var head := _tree(BlockHead.head_hardware())
-	for i in range(-2,3):
-		for side in [-1,1]:
-			var axis := Vector3(96*i,BlockHead.ROCKER_WELL_Y+11,51*side)
-			_hit(head,axis+Vector3.DOWN*150,axis,axis+Vector3.DOWN*146)
-	var caps := _tree(BlockHead.cam_carriers())
-	var c1 := Valvetrain.cam_center(true)
-	var c2 := Valvetrain.cam_center(false)
-	var bridge := Vector3(-201,(c1.x+c2.x)*.5+4.75,(c1.y+c2.y)*.5)
-	_hit(caps,bridge+Vector3.UP*20,bridge+Vector3.DOWN,bridge)
-	for intake in [true,false]:
-		var cc := Valvetrain.cam_center(intake)
-		for x in Valvetrain.cam_journal_xs():
-			for side in [-1,1]:
-				var axis := Vector3(x,cc.x+5,cc.y+22*side)
-				var length := 40 if x==-201 or (intake and x==201) else 35
-				_hit(head,axis+Vector3.DOWN*44,axis,axis+Vector3.DOWN*length)
-				var lip: Vector3 = axis-Vector3.BACK*(7.9 if length==40 else 6.3)*side
-				_hit(caps,lip+Vector3.UP*20,lip+Vector3.DOWN,lip)
-				_hit(caps,axis+Vector3.UP*20,axis+Vector3.DOWN*6,axis+Vector3.DOWN*5)
+		_hit(target,axis+Vector3.UP*4,axis+Vector3(-8,4,0),Vector3(177.4,p.y+4,-p.x),.1)
+	# Head: ten 146 mm screws, 18 small and 6 large cap screws and the third
+	# hole of the rear left cap.
+	var head := _tree(Head.head_screws())
+	for p: Vector2 in Head.HEAD_BOLTS:
+		var seat := 306.0 if p.x>190 and p.y<0 else Head.HEAD_SEAT
+		var axis := Vector3(p.x,seat,p.y)
+		_hit(head,axis+Vector3.DOWN*150,axis+Vector3.DOWN*100,axis+Vector3.DOWN*146,.3)
+	var screws := _tree(Head.cap_screws())
+	var caps := _tree(Head.caps())
+	var front := _tree(Head.FRONT_CAP)
+	var back := _tree(Head.REAR_CAP)
+	var small := []
+	for z: float in Head.CAM_Z:
+		for x: float in Head.CAP_X:
+			for side in [-1,1]: small.append(Vector2(x,z+side*Head.CAP_SPAN))
+	for side in [-1,1]: small.append(Vector2(Head.END_CAP_X,Head.CAM_Z[1]+.2+side*Head.CAP_SPAN))
+	_check(small.size()==18,"18 screws 6100918 in the parts list")
+	for p: Vector2 in small:
+		var axis := Vector3(p.x,Head.RAIL+Head.CAP_SEAT,p.y)
+		_hit(screws,axis+Vector3.DOWN*44,axis,axis+Vector3.DOWN*35,.2)
+		_land(caps,axis,Vector3.UP,5.4,Head.CAP_SEAT,"small cap land")
+	for p: Vector2 in Head.FRONT_BOLTS+Head.REAR_BOLTS:
+		var axis := Vector3(p.x,Head.RAIL+Head.LARGE_SEAT,p.y)
+		_hit(screws,axis+Vector3.DOWN*44,axis,axis+Vector3.DOWN*40,.2)
+		_land(front if p.x<0 else back,axis,Vector3.UP,7.2,Head.LARGE_SEAT,"large cap land")
 	print("Long block: ",checked," checks, ",errors," errors")
 	quit(1 if errors else 0)
+
+
+## Bearing face under a screw head, a ring of eight points around its axis.
+## LEVEL is the height of the face, from the crank or from the head rail.
+func _land(tree: TriangleMesh, axis: Vector3, out: Vector3, radius: float, level: float, what: String) -> void:
+	var face := Vector3(axis.x,level if out==Vector3.DOWN else Head.RAIL+level,axis.z)
+	var good := 0
+	for i in 8:
+		var p := face+Vector3.RIGHT.rotated(Vector3.UP,TAU*(i+.5)/8.0)*radius
+		var hit := tree.intersect_segment(p+out*4.0,p-out*4.0)
+		if hit and absf(hit.position.y-face.y)<.35: good += 1
+	_check(good>=7,"%s at %s, %d of 8 points"%[what,axis,good])

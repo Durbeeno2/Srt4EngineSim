@@ -5,44 +5,20 @@ extends RefCounted
 
 const F = preload("res://scripts/parts/fuel_system.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
+const Line = preload("res://scripts/parts/line_kit.gd")
 const Charge = preload("res://scripts/parts/charge_insert.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
-const ELBOW := Vector3(-225,435,-160)
 const ECT := Vector3(-269,272,-135)
 const FACE := Basis(Z,Y,-X)
 
 
-## One continuous corrugated surface per run, plain taped ends.
-static func _sleeve(loom:Array,points:Array) -> void:
-	var path := K.spline(PackedVector3Array(points),5)
-	var line := PackedVector3Array([path[0]])
-	var radii := PackedFloat32Array([3.45])
-	var station := 0.0
-	for j in range(1,path.size()):
-		var a := path[j-1]
-		var length := a.distance_to(path[j])
-		var direction := a.direction_to(path[j])
-		var sample := floori(station)+1
-		while sample<station+length:
-			line.append(a+direction*(sample-station))
-			radii.append(4.08 if sample>=10 and sample%5 in [1,2] else 3.45)
-			sample+=1
-		station+=length
-	if line[-1].distance_to(path[-1])<.3:
-		line.remove_at(line.size()-1)
-		radii.remove_at(radii.size()-1)
-	line.append(path[-1])
-	radii.append(3.45)
-	for j in range(maxi(0,radii.size()-9),radii.size()):
-		radii[j]=3.45
-	loom.append(F.piece(K.tube(line,radii,10)))
-
-
 ## Engine coolant temperature, K4 and K2. The sender in BlockHead has a
 ## 9 x 11 opening, ten deep. The latch is above the two terminal windows.
-static func _ect(loom:Array) -> void:
+## The path starts at the back of the plug.
+static func coolant(loom:Array,run:PackedVector3Array,r:float) -> void:
+	var path := Line.flip(run)
 	var holes := [BlockHead._at(K.rounded_rect(1.6,3,.25),Vector2(0,-2))]
 	for s:float in [-1,1]:
 		holes.append(BlockHead._at(K.rounded_rect(2.25,2.15,.32),Vector2(s*1.95,1.85)))
@@ -57,7 +33,8 @@ static func _ect(loom:Array) -> void:
 	loom.append(F.plate(11,2,.6,7.4,ECT-X*10+Y*8.8,FACE))
 	for j in 3:
 		loom.append(F.plate(10,1,.3,.85,ECT-X*(8+j*2)+Y*10,FACE))
-	var join := Vector3(-321,296,-178)
+	var join := Line.cut(path,0,12)[-1]
+	var onward := join.direction_to(Line.cut(path,0,16)[-1])
 	for s:float in [-1,1]:
 		loom.append(F.plate(1.6,1.7,.42,11,ECT-X*2+Z*(4.7*s)+Y*8.3,FACE))
 		loom.append(F.plate(1.6,2.4,.36,3,ECT-X*7+Z*(4.7*s)+Y*7.4,FACE))
@@ -66,43 +43,34 @@ static func _ect(loom:Array) -> void:
 			[1.8,17.45],[2.05,17.7],[2.05,18.35],[1.6,18.8],[.96,18.8],[.96,15.4]],
 			seal,Basis(Z,PI/2),16))
 		var end := join+Z*(1.16*s)
-		var wire := K.spline(PackedVector3Array([seal-X*16,seal-X*20,seal-X*25,
-			Vector3(-310,279,-151+s*1.9),end,end+Y*2-Z]),5)
+		var wire := K.spline(PackedVector3Array([seal-X*16,seal-X*20,seal-X*26,
+			path[0]-X*3+Z*(1.6*s),end,end+onward*4]),5)
 		loom.append(F.piece(K.tube(wire,.80,12,false)))
-	_sleeve(loom,[join,Vector3(-322,350,-192),Vector3(-299,424,-166),
-		ELBOW])
+	_sleeve(loom,Line.cut(path,10,0),r)
 
 
 ## Inlet air temperature, K21 and K4. The seals move with the plug on
 ## the intercooler group. The two leads travel with the wiring group.
-static func _iat(loom:Array,junction:Vector3) -> void:
+static func inlet(loom:Array,path:PackedVector3Array,r:float) -> Vector3:
 	var b := Charge._frame()
-	var face := InductionParts.cold_iat()+b.y*41.2
-	var join := Vector3(447,-35,-308)
+	var face := Charge.H.sensor_seat()+b.y*Charge.WIRES
+	var join := Line.cut(path,0,16)[-1]
+	var onward := join.direction_to(Line.cut(path,0,20)[-1])
 	for s:float in [-1,1]:
 		var p := face+b.x*(s*2.35)
-		var end := join+Y*(s*1.35)
-		var wire := K.spline(PackedVector3Array([p-b.y*1.2,p+b.y*3,p+b.y*9,
-			Vector3(442,-42+s*1.4,-321),end,end+Y+Z*2]),5)
+		var end := join+b.x*(s*1.2)
+		var wire := K.spline(PackedVector3Array([p-b.y*1.2,p+b.y*3,Line.cut(path,0,9)[-1]+b.x*(s*1.9),end,end+onward*4]),5)
 		loom.append(F.piece(K.tube(wire,.80,12,false)))
-	_sleeve(loom,[join,Vector3(444,-24,-286),Vector3(425,18,-249),
-		Vector3(424,61,-214),junction])
+	_sleeve(loom,Line.cut(path,14,0),r)
+	return join
 
 
-static func build(loom:Array,junction:Vector3,ect:Array) -> void:
-	_ect(ect)
-	_iat(loom,junction)
-
-## The plug first backs out of its socket. Swing the lead away from
-## the filler and let only the last taped section flex at the loom tap.
-static func pose(lead:Node3D, wrap:Node3D, tap:Vector3, t:float, loom:Vector3, socket:Vector3) -> void:
-	var swing:=smoothstep(.009,.05,t)*(1-smoothstep(.17,.34,t))
-	var turn:=Basis(Y,-.34*swing)*Basis(Z,-.85*swing)
-	var plug:=socket-X*.022*smoothstep(0,.009,t)
-	var pull:=plug.lerp(loom,smoothstep(.009,.026,t))
-	lead.transform=Transform3D(turn,tap-turn*tap+pull)
-	var start:=lead.transform*(ELBOW*K.MM)
-	var span:=tap+loom-start
-	var frame:=Basis(Quaternion(Y,span.normalized()))
-	frame.y=span/.045
-	wrap.transform=Transform3D(frame,start)
+## Convolute sleeve with a taped end.
+static func _sleeve(loom:Array,path:PackedVector3Array,r:float) -> void:
+	loom.append(F.piece(K.tube(path,r-.3,12)))
+	var s := 10.0
+	var total := Line.span(path)
+	while s<total-8:
+		var at := Line.cut(path,s-.8,s+.8)
+		loom.append(F.piece(K.tube(PackedVector3Array([at[0],at[-1]]),r+.35,12,false)))
+		s+=4.5

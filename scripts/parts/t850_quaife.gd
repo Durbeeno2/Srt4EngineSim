@@ -1,20 +1,20 @@
 ## 2004 PL 21-91 to 21-96, Figs. 96–100. Quaife ATB.
-## Counts follow the exploded plate. Pitch, helix, preload stack heights,
-## spline and race profiles are fitted to the model, in millimetres.
+## Counts follow the exploded plate. The ring gear and both bearings stand
+## where the section PL 21-53 Fig. 1 has them. Pitch, helix, preload stack
+## heights, spline and race profiles are fitted, in millimetres.
 extends RefCounted
 const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
+const Fit = preload("res://scripts/parts/t850_fit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 # The manual gives member counts, not tooth counts. Fit twelve pinions on
 # a 33 mm circle. Each pair must touch along the central overlap without
 # clipping the neighboring pair. 42 combined teeth repeat at six stations.
 const G = preload("res://scripts/parts/t850_gears.gd")
 const PINION_TEETH := 10
-const SPEED_TEETH := 34  # model count, unverified on the original drive ring
-const SPEED_X := 272.8
 # PL 21-95/96. This is one selectable thickness (4659257).
 # A real unit requires the bearing turning-torque check.
-const SHIM_MM := .98
+const SHIM_MM := .98 # selective, real size
 const SUN_TEETH := 32
 # CARDONE 66-3421 inboard fitment. The broach and the external gear
 # are distinct. The passenger CV's 32-way socket fits the extension.
@@ -25,7 +25,11 @@ const SPREAD := asin(PR/33.0)
 const LEAD := .49
 const MID_PHASE := PI/(2*PINION_TEETH)
 const SUN_PHASE := (PI/PINION_TEETH+LEAD*21/PR-MID_PHASE)/INTERNAL_RATIO
-const C := Vector3(326,-42,205)
+const C := Vector3(311.6,-6.3,195.2)
+# Joint between the ring gear and the flange, and the two bearings.
+const JOINT := 317.0
+const RACES := [240.6,372.6]
+const RACE_HALF := 9.78
 const X := Vector3.RIGHT
 const STEEL := Color("#929a9f")
 const DARK := Color("#4b535d")
@@ -91,12 +95,15 @@ static func _carrier(out:Dictionary) -> void:
 	var bolts := []
 	var screws := []
 	var ring_screw:=Fastener.make(10,1,29,8.5,8.65) # EDV item 2, 6502034
-	var r := Vector2(2,131).length()*60.0/77
-	var ring := _wheel(60,r,18,84,-.32,atan2(-131,-2)+PI/60)
-	out["FinalRing"]=[K.merge([F.piece(ring,C),_plate(C-X*5,84,57,8,_bolt_circle(66,5.35))]),STEEL,.81,-X*.238]
+	var axle:=Vector3(0,C.y,C.z)
+	var ring:=[G._teeth(axle,G.FINAL_X,[309.5,341.7],60,G.FINAL_GAP*60/77,96,-.32,(-G.FINAL_DIR).angle()+PI/60)]
+	# Web behind the flange and the rim that overhangs it.
+	ring.append(_plate(axle+X*(JOINT-7.4),77.6,57,14.8,_bolt_circle(66,5.05)))
+	ring.append(_turn([[77.5,302.2],[91,309.6],[96.2,309.6],[96.2,341.6],[90,341.6],[80.2,331.5],[80.2,317],[77.5,317],[77.5,302.2]],axle,80))
+	out["FinalRing"]=[K.merge(ring),STEEL,.81,-X*.238]
 	for i in 12:
-		var p := C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*66)
-		bolts.append(Fastener.place(ring_screw,p+X*8.03,X))
+		var p := axle+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*66)
+		bolts.append(Fastener.place(ring_screw,p+X*(JOINT+16.03),X,Fit.TRUE))
 		p = C+FACE*(Vector3(cos(i*PI/6),sin(i*PI/6),0)*49)
 		if i==0:
 			out["BodyDowel"]=[K.merge([_turn([[0,-21],[2.95,-21],[2.95,18],[0,18]],p)]),LIGHT,.7,-X*.04]
@@ -115,28 +122,29 @@ static func _carrier(out:Dictionary) -> void:
 		var shell := [_plate(C+X*(-5+17*s),55,43.3,34,_bolt_circle(49,3.1)),
 			_plate(C+X*(-5+37.5*s),55,17,7,_bolt_circle(49,3.1))]
 		var base := C-X*5
-		shell.append(_turn([[17,41*s],[42,41*s],[40,44*s],[28,48*s],[25,50*s],
-			[23,50*s],[23,73*s],[21,74*s],[17,74*s],[17,41*s]],base))
+		shell.append(_turn([[17,41*s],[42,41*s],[40,44*s],[27,53*s],[25,56.2*s],
+			[20.6,56.2*s],[20.6,75.2*s],[19.6,76*s],[17,76*s],[17,41*s]],base))
 		if flange:
-			shell.append(_plate(C+X*3.5,81,55,9,_bolt_circle(66,5.35)))
+			shell.append(_plate(axle+X*(JOINT+8),79,55,16,_bolt_circle(66,5.35)))
 		out["CarrierFlange" if flange else "CarrierSmall"]=[K.merge(shell),STEEL,.71,X*s*.128]
-		var seat := Vector3(261 if side<0 else 384,C.y,C.z)
+		var seat := Vector3(RACES[0 if side<0 else 1],C.y,C.z)
 		var rollers := []
-		var cage := [_turn([[30.9,-7.9*s],[31.85,-7.9*s],[31.85,-7.48*s],[30.9,-7.48*s],[30.9,-7.9*s]],seat),
-			_turn([[28.1,7.48*s],[29,7.48*s],[29,7.9*s],[28.1,7.9*s],[28.1,7.48*s]],seat)]
+		var cage := [_turn([[30.3,-7.7*s],[31.3,-7.7*s],[31.3,-7.28*s],[30.3,-7.28*s],[30.3,-7.7*s]],seat),
+			_turn([[27.6,7.38*s],[28.5,7.38*s],[28.5,7.8*s],[27.6,7.8*s],[27.6,7.38*s]],seat)]
 		for j in 20:
 			var radial := Vector3.UP.rotated(X,j*TAU/20)
-			var p := seat+radial*30
+			var p := seat+radial*29.4
 			var tilt := Basis(Quaternion(Vector3.UP,(X*s-radial*.19).normalized()))
 			rollers.append(F.turn([[0,-7],[3.65,-7],[3.95,-6.6],[3.12,6.6],[2.9,7],[0,7]],p,tilt,16))
 			var between:=radial.rotated(X,PI/20)
 			var axis:=(X*s-between*.19).normalized()
 			var tangent:=axis.cross(between).normalized()
-			cage.append(F.plate(.68,.9,.15,15.8,seat+between*30,Basis(tangent,axis.cross(tangent),axis)))
+			cage.append(F.plate(.68,.9,.15,15.8,seat+between*29.4,Basis(tangent,axis.cross(tangent),axis)))
 		# The cones are pressed onto the two journals (PL Fig. 99).
 		# Only the outer cups stay with the stationary bearing seats.
-		var cone:=_turn([[23.07,-9*s],[27.16,-9*s],[25.08,9*s],[23.07,9*s],[23.07,-9*s]],seat)
-		var cup:=_turn([[36.26,-9*s],[37,-9*s],[37,9*s],[31.86,9*s],[36.26,-9*s]],seat)
+		# Envelope of the section, 73.4 by 41.3 by 19.6.
+		var cone:=_turn([[20.68,-RACE_HALF*s],[28.6,-RACE_HALF*s],[28.9,-7.9*s],[26.55,-7.6*s],[24.85,7.4*s],[24.6,9*s],[20.68,9*s],[20.68,-RACE_HALF*s]],seat)
+		var cup:=_turn([[34.5,-4.95*s],[36.3,-4.95*s],[36.72,-4.4*s],[36.72,8.8*s],[35.8,RACE_HALF*s],[31.2,RACE_HALF*s],[31.35,7.4*s],[34.5,-4.95*s]],seat)
 		out["TaperCone"+str(side)]=[K.merge([cone]),STEEL,.77,X*s*.35]
 		out["TaperRace"+str(side)]=[K.merge([cup]),DARK,.75,X*s*.35]
 		rollers.append_array(cage)
@@ -144,16 +152,12 @@ static func _carrier(out:Dictionary) -> void:
 	# PL Figs. 39, 65, EDV items 15 (front) and 4 (cover).
 	# Viewed from the cover, shim on extension side, slinger opposite.
 	var axis_c:=Vector3(0,C.y,C.z)
-	out["TaperShim"]=[K.merge([_turn([[31.6,252-SHIM_MM],[37,252-SHIM_MM],
-		[37,252],[31.6,252],[31.6,252-SHIM_MM]],axis_c)]),LIGHT,.78,-X*.4]
-	out["TaperSlinger"]=[K.merge([_turn([[25,393.06],[36.97,393.06],[36.97,395.98],
-		[32,395.98],[31.1,394.06],[25,394.06],[25,393.06]],axis_c)]),STEEL,.72,X*.4]
-	# Speedometer drive lies between the X270 race and X276 carrier shoulder.
-	var drive := Vector3(SPEED_X,C.y,C.z)
-	out["SpeedDrive"]=[K.merge([F.piece(_wheel(SPEED_TEETH,41,5.3,36,.54,0),drive),
-		_turn([[23.2,-2.5],[36,-2.5],[36,2.5],[35.3,2.5],[28.25,.2],
-			[25.22,-1.8],[23.2,-1.98],[23.2,-2.5]],drive)]),
-		Color("#ded4ad"),.07,-X*.238]
+	var inside:float=RACES[0]-RACE_HALF-.02
+	var far:float=RACES[1]+RACE_HALF+.06
+	out["TaperShim"]=[K.merge([_turn([[31.6,inside-SHIM_MM*Fit.TRUE],[36.7,inside-SHIM_MM*Fit.TRUE],
+		[36.7,inside],[31.6,inside],[31.6,inside-SHIM_MM*Fit.TRUE]],axis_c)]),LIGHT,.78,-X*.4]
+	out["TaperSlinger"]=[K.merge([_turn([[25,far],[36.7,far],[36.7,far+2.92],
+		[32,far+2.92],[31.1,far+1],[25,far+1],[25,far]],axis_c)]),STEEL,.72,X*.4]
 
 
 static func build() -> Dictionary:

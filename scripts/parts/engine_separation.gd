@@ -8,7 +8,7 @@ static func adjust(child: Node3D, shift: Vector3, t: float) -> Vector3:
 		shift.y = -.202*t
 	elif key == &"ThermostatFasteners":
 		# Clear the back wall of the water box before the valve rises.
-		shift.z -= .038*smoothstep(.045,.39,t)
+		shift.z -= .105*smoothstep(.045,.30,t)
 	elif key == &"ThermostatOutletBolts":
 		# Keep both studs above the outlet and below the lifted cap.
 		shift.y += .034*minf(t/.81,1.0)

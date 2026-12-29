@@ -24,9 +24,12 @@ const THROW_ANGLE_DEG := [0.0, 180.0, 180.0, 0.0]
 ## Where in the 720-degree cycle each cylinder fires (TDC of its power stroke), from firing order 1-3-4-2.
 const FIRE_OFFSET_DEG := [0.0, 540.0, 180.0, 360.0]   # cyl1, cyl2, cyl3, cyl4
 const PISTON_COMPRESSION_HEIGHT := 36.0     # pin centre to crown: DECK_HEIGHT - CRANK_THROW - ROD_LENGTH leaves 36.64, crown 0.6 mm below deck
-# 2004 VIN S, Piston description. The throw goes toward +Z after firing,
-# so the loaded major thrust face is -Z in the factory build frame.
-const PIN_Z := -1.0
+## The belt steps in the manual turn the crank clockwise, seen from the timing
+## end. In the mirrored build frame the top of the crank then moves toward -Z.
+const TURN := -1.0
+# 2004 VIN S, piston description. The throw swings toward the radiator after
+# firing, so the loaded major thrust face is +Z.
+const PIN_Z := 1.0
 const TDC_PIN_Y := sqrt((ROD_LENGTH+CRANK_THROW)**2 - PIN_Z**2)
 const PISTON_PIN_D := 22.0
 const PIN_LENGTH := 65.63
@@ -41,8 +44,8 @@ const ROD_BEARING_ID := 50.045
 const VALVES_PER_CYL := 4
 const INTAKE_VALVE_D := 34.80
 const EXHAUST_VALVE_D := 28.45
-const INTAKE_VALVE_ANGLE := 24.46           # degrees from bore axis
-const EXHAUST_VALVE_ANGLE := 23.5
+const INTAKE_VALVE_ANGLE := 24.05           # degrees from bore axis, seat to stem tip on a measured head
+const EXHAUST_VALVE_ANGLE := 23.3
 const CHAMBER_ROOF_ANGLE := 48.0            # pent-roof included angle
 ## PL/SRT-4 9-106. Use the four events at checking lift. The printed intake
 ## duration rounds 218.1 to 218. No zero-lift trace is specified.
@@ -67,7 +70,6 @@ const SPRING_TURNS := 7.8
 const ROCKER: StringName = &"roller finger follower, hydraulic lash adjuster"
 const CAM_DRIVE: StringName = &"timing belt"
 const HEAD_HEIGHT := 137.60                  # registered head rail 376.45 minus deck and crushed gasket
-const CAM_CENTER_SPACING := 118.0           # model estimate, intake cam to exhaust cam
 
 # --- induction / turbo ---
 const TURBO_MODEL: StringName = &"Mitsubishi TD04LR-16GK (reverse rotation)"
@@ -89,13 +91,14 @@ const BOOST_TARGET_PSI_2004 := 15.0
 const WASTEGATE: StringName = &"internal, vacuum actuator, valve at turbine discharge"
 const BYPASS_VALVE: StringName = &"compressor bypass valve built into the compressor housing"
 const INTERCOOLER: StringName = &"front-mount tube-and-fin, cast-aluminium end tanks (Valeo)"
-const INTERCOOLER_CORE := Vector3(560.0, 140.0, 64.0)   # model estimate w x h x d
+const INTERCOOLER_CORE := Vector3(602.0, 148.0, 69.0)   # measured from photos and PL 11-11 Fig. 18, w x h x d
 const THROTTLE_BODY_D := 52.0               # OEM throttle bore (stock 52 mm gasket)
 const EXHAUST_MANIFOLD: StringName = &"one piece with turbine housing, high-nickel Ni-Resist"
 const ENGINE_LAYOUT: StringName = &"transverse, intake at front, exhaust and turbo at rear (firewall side)"
 
 # --- output ---
-const IDLE_RPM := 850.0
+## Warm idle asked for in every log read from an SRT-4 (783 +- 10 rpm).
+const IDLE_RPM := 784.0
 const REDLINE_RPM := 6240.0                 # factory limiter
 const PEAK_HP_2004 := 230.0
 const PEAK_HP_RPM := 5300.0

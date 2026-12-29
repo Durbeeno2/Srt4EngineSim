@@ -4,6 +4,8 @@ class_name OrbitCamera
 extends Camera3D
 
 signal part_tapped(at: Vector2)
+## Taps go to the meter card and do not zoom.
+var metering := false
 # The guide may resolve a small fastener more precisely than its
 # projected bounding box. Use that same mesh for exploded-view zoom.
 var tapped_mesh: MeshInstance3D
@@ -29,20 +31,20 @@ const DETAIL_LAYER := 1 << 2
 const WATER_DETAILS := ["WaterPump","WaterSpindle","WaterImpeller","WaterFlange"]
 const AIR_DETAILS := ["Airbox","Solenoids","TIPSensor","VacuumLines","PCVHose","PurgeTee","PurgeValve","ChargeInsert"]
 const AXLE_DETAILS := ["FrontDrive","IntermediateDrive","CarrierView","LeftAxleView","RightAxleView","InnerCV","OuterCV","TripodOpen","RzeppaOpen"]
-const TRANS_DETAILS := ["TForkPort","TForkOpen","TFill","TDrain","TSpeed","TBackUp","T850","Starter","FlywheelCover","StarterFit","TInside","TBell","TBare","TExterior","TTop","TEnd","TPair","TInputView","TSelector","TCase","GearTrain","Synchros","TReverseView","Quaife","QuaifeCore","ShiftTower","ShiftForks","TClutch","TRelease","THydraulics","TSlave"]
+const TRANS_DETAILS := ["TForkPort","TForkOpen","TFill","TDrain","TSpeed","TBackUp","T850","Starter","FlywheelCover","StarterFit","TInside","TBell","TBare","TExterior","TTop","TEnd","TPair","TInputView","TOutputView","TSelector","TCase","GearTrain","Synchros","TReverseView","Quaife","QuaifeCore","ShiftTower","ShiftForks","TClutch","TRelease","THydraulics","TSlave"]
 const MOUNT_DETAILS := ["EngineMounts","TransMounts","UpperStrut","LowerStrut"]
 const STEERING_DETAILS := ["PSPump","PSLines","PSCooler","HotMounts"]
 const CLIMATE_DETAILS := ["ACLines","ACLoop","ACSystem","ACDrier","ACFront","ACRear"]
 const SERVICE_PARTS := {
 	"UpstreamO2":["UpstreamO2"], "DownstreamO2":["DownstreamO2"],
 	"KnockSensor":["KnockSensor"], "OilPressureSwitch":["OilPressureSwitch"],
-	"Recovery":["recovery","ThermostatNeck","ThermostatOutletBolts","RadiatorCap","RadiatorCapLever","RadiatorCapSeals","RadiatorCapFace","RadiatorCapBlue","RadiatorCapWarning","RadiatorCapEmboss"], "Controller":["PCM"], "PowerCenter":["PowerDistributionCenter"],
+	"Recovery":["recovery","ThermostatNeck","ThermostatOutletBolts","RadiatorCap","RadiatorCapRivet","RadiatorCapSeals"], "Controller":["PCM"], "PowerCenter":["PowerDistributionCenter"],
 	"OpenPDC":["PowerDistributionCenter"], "PDCLid":["PowerDistributionCenterLid"], "PCMFace":["PCM"],
 	"BatteryPack":["Battery"], "EngineLoom":EngineModel.Wiring.ENGINE_LOOM, "TransLoom":EngineModel.Wiring.TRANS_LOOM,
 	"MainCables":EngineModel.Wiring.MAIN_CABLES,
 	"Electrical":["wiring"]
 }
-const LINE_DETAILS := ["UpstreamO2","DownstreamO2","KnockSensor","OilPressureSwitch","Recovery","Controller","PCMFace","PowerCenter","OpenPDC","PDCLid","BatteryPack","EngineLoom","TransLoom","MainCables","Electrical","CoolingModule","RadCore","RadFans","RadHoses","HeaterLoop","HeaterPack","FuelLine","FuelUnion"]
+const LINE_DETAILS := ["UpstreamO2","DownstreamO2","KnockSensor","OilPressureSwitch","Recovery","Controller","PCMFace","PowerCenter","OpenPDC","PDCLid","BatteryPack","EngineLoom","TransLoom","MainCables","Electrical","CoolingStack","CoolingModule","RadCore","RadFans","RadHoses","HeaterLoop","HeaterPack","FuelLine","FuelUnion"]
 const LAB_DETAILS := ["CoilPack","Thermostat","Turbo","TurboCartridge","TurboRotor","TurboJournals",
 	"TurboThrust","TurboOil","TurboWater","Wastegate","Crankshaft","OutletStay","ConverterPipe"]
 const DETAILS := LAB_DETAILS+ AXLE_DETAILS+LINE_DETAILS+CLIMATE_DETAILS+STEERING_DETAILS+MOUNT_DETAILS+TRANS_DETAILS+WATER_DETAILS+AIR_DETAILS+["Alternator","ACCompressor","OilPump","OilRotors","OilRelief","OilChamber","OilCoolerCore","CoolerLines","OilFilter","DipstickHandle","DipstickTube","DipstickRange","CoverPCV",
@@ -137,7 +139,7 @@ func inspect(model: EngineModel, part: String) -> void:
 	match part:
 		"Thermostat":
 			names=["ThermostatHousing","ThermostatFasteners","ThermostatGasket","ThermostatSensor",
-				"ThermostatSwitch","ThermostatNeck","ThermostatValve","ThermostatSeal","ThermostatOutletBolts"]
+				"ThermostatSwitch","ThermostatNeck","ThermostatValve","ThermostatPoppet","ThermostatSeal","ThermostatOutletBolts"]
 			yaw_deg=145
 			pitch_deg=28
 		"CoilPack":
@@ -167,7 +169,7 @@ func inspect(model: EngineModel, part: String) -> void:
 					"TurboOil": if not oil and key!="CHRA": continue
 					"TurboWater": if not water and key!="CHRA": continue
 				names.append(key)
-			if part=="Turbo": names.append_array(["TurbineClamp","TurbineRegister"])
+			if part=="Turbo": names.append("TurbineClamp")
 			yaw_deg=26 if part=="Turbo" else -18
 			pitch_deg=16
 		"Wastegate":
@@ -181,7 +183,7 @@ func inspect(model: EngineModel, part: String) -> void:
 		"OutletStay","ConverterPipe":
 			names=["O2Housing","OutletGasket"]+TurboParts.OUTLET_KEYS
 			if part=="OutletStay":
-				names.append_array(["ElbowSupport","ElbowSupportUpper","ElbowSupportLower","ElbowSupportUpperNut","ElbowSupportLowerNut"])
+				names.append_array(["ElbowSupport","ElbowSupportUpper","ElbowSupportUpperNut","TurboSupport","TurboSupportLower","TurboSupportLowerNut"])
 			else:
 				names.append_array(["Downpipe","UpstreamO2","DownstreamO2"])
 			yaw_deg=29 if part=="OutletStay" else 58
@@ -204,16 +206,16 @@ func inspect(model: EngineModel, part: String) -> void:
 			yaw_deg = -66
 			pitch_deg = -19
 		"IntakeManifold":
-			names = ["IntakeManifold","IntakeSupport","IntakeSupportBolt","IntakeManifoldBolts","IntakeManifoldGasket","MAPMount","ThrottleSocket"]
+			names = ["IntakeManifold","IntakeSupport","IntakeSupportBolt","IntakeManifoldBolts","IntakeManifoldGasket","PCVNipple"]
 			yaw_deg = 153
 			pitch_deg = 31
 		"ExhaustManifold":
-			names = ["ExhaustManifold","ExhaustManifoldGasket","ExhaustJointHardware",
+			names = ["ExhaustManifold","ExhaustManifoldGasket","ExhaustJointHardware","WastegateLever","WastegateFlapper",
 				"TurboSupport","TurboSupportUpper","TurboSupportLower","TurboSupportUpperNut","TurboSupportLowerNut"]
 			yaw_deg = 38
 			pitch_deg = 24
 		"ThrottleBody":
-			names = ["ThrottleSocket","ThrottleAdapterRing","ThrottleSpacer","ThrottleGaskets","ThrottleBody",
+			names = ["ThrottleAdapterRing","ThrottleSpacer","ThrottleGaskets","ThrottleBody",
 				"ThrottleHardware","ThrottleSleeve","ThrottleSensors","ThrottlePlate","ThrottleReturn",
 				"IdleAirMotor","IdleAirConnector","ThrottleTPSPlug","ThrottleIACPlug","ThrottleTPSPins","ThrottleCableBoot","ThrottleBranch"]
 			yaw_deg = -76
@@ -223,7 +225,8 @@ func inspect(model: EngineModel, part: String) -> void:
 			yaw_deg = 103
 			pitch_deg = 13
 		"Airbox":
-			names = ["Airbox","AirboxLid","AirboxMounts","AirboxHardware","AirFilter","AirFilterSeal","AirboxScrews"]
+			names.clear()
+			for piece in model.get_node("Factory/airbox").get_children(): names.append(piece.name)
 			yaw_deg = 151
 			pitch_deg = 31
 		"TIPSensor":
@@ -231,19 +234,19 @@ func inspect(model: EngineModel, part: String) -> void:
 			yaw_deg = 130
 			pitch_deg = 36
 		"PCVHose":
-			names = ["CoverPCV","CoverPCVSeal","PCVHose","PCVPipe","PCVElbow","PCVClips","ThrottleSocket"]
+			names = ["CoverPCV","CoverPCVSeal","PCVHose","PCVClips","PCVNipple","CoverNipple","CrankcaseHoses","BreatherClip"]
 			yaw_deg = 155
 			pitch_deg = 9
 		"PurgeTee":
 			names = ["ThrottleSpacer","SurgeReferenceBoot","PurgeReference","PurgeTee","PurgeChecks","PurgeCheckBand",
-				"PurgeRetainer","PurgeSuction","PurgeTrunk","SurgeReference"]
+				"PurgeRetainer","VacuumEjector","EjectorFeed","EjectorReturn","PurgeTrunk","SurgeReference"]
 			# Look down the two checked branches so the return leg and
 			# the solenoid end of the blue tube do not obscure the tee.
 			yaw_deg = 169
 			pitch_deg = 76
 		"PurgeValve":
 			names = ["PurgeValve","PurgeBracket","PurgeContacts","PurgePlug","PurgeLock",
-				"PurgeBoots","PurgeServicePort","PurgeServiceCap","PurgeTrunk"]
+				"PurgeBoots","PurgeServicePort","PurgeServiceCap","PurgeTrunk","PurgeCanisterHose"]
 			yaw_deg = -139
 			pitch_deg = 13
 		"ChargeInsert":
@@ -259,9 +262,15 @@ func inspect(model: EngineModel, part: String) -> void:
 			yaw_deg = 128 if part=="Solenoids" else 106
 			pitch_deg = 41 if part=="Solenoids" else 44
 		"MAPSensor":
-			names = ["MAPSensor","MAPBolts","MAPPlug","MAPMount"]
+			names = ["MAPSensor","MAPBolts","MAPPlug"]
 			yaw_deg = 154
 			pitch_deg = 27
+		"CoolingStack":
+			names=["Intercooler","IntercoolerFins","IntercoolerStuds","IntercoolerNuts","ACCondenser","ACCondenserFins","ACCondenserMounts"]
+			for piece in model.get_node("Factory/radiator").get_children():
+				if not piece.name.begins_with("UpperHose") and not piece.name.begins_with("LowerHose"): names.append(piece.name)
+			yaw_deg=-52
+			pitch_deg=17
 		"CoolingModule","RadCore","RadFans","RadHoses":
 			names.clear()
 			for piece in model.get_node("Factory/radiator").get_children():
@@ -280,7 +289,7 @@ func inspect(model: EngineModel, part: String) -> void:
 			yaw_deg=-56
 			pitch_deg=26
 		"HeaterPack":
-			names=["HeaterCore","HeaterCoreFins","HeaterCoreTanks","HeaterCoreSeal"]
+			names=["HeaterCore","HeaterCoreFins","HeaterCoreTanks","HeaterCoreSeal","HeaterRetainer"]
 			yaw_deg=147
 			pitch_deg=18
 		"FuelLine","FuelUnion":
@@ -303,7 +312,7 @@ func inspect(model: EngineModel, part: String) -> void:
 				pitch_deg = 18
 		"PistonSet":
 			var index := maxi(model._focus,1)
-			names = ["Piston%d"%index,"Rod%d"%index,"PistonOilJet%d"%index]
+			names = ["Piston%d"%index,"Rod%d"%index,"PistonOilJet%d"%index,"PistonOilJetSeal%d"%index,"PistonOilJetScrew%d"%index]
 			_moving_group = model.get_node("Factory/rotating")
 			_piston_x = RotatingParts.cyl_x(index-1)*MeshKit.MM
 			yaw_deg = -112
@@ -311,8 +320,8 @@ func inspect(model: EngineModel, part: String) -> void:
 		"Alternator","ACCompressor":
 			var generator := part=="Alternator"
 			if generator:
-				names = ["GeneratorHousing","GeneratorDetail","GeneratorBolts","GeneratorBracket",
-					"AccessoryWindings","AccessoryLocks","alternator"]
+				names = ["GeneratorHousing","GeneratorDetail","GeneratorBolts","GeneratorBracket","GeneratorAdjuster",
+					"GeneratorShield","GeneratorShieldScrews","AccessoryWindings","AccessoryLocks","alternator"]
 			else:
 				names = ["ac_compressor"]
 			_moving_group = model.get_node("Factory/belt")
@@ -373,7 +382,7 @@ func inspect(model: EngineModel, part: String) -> void:
 			yaw_deg = 148
 			pitch_deg = 23
 		"CoolerLines":
-			names=["OilCooler","OilCoolerLand","OilCoolerFins"]
+			names=["OilCooler","OilCoolerLand","OilCoolerFins","CoolerTubeStud","CoolerTubeNut","CoolerTubeScrew"]
 			for mi in model.find_children("OilCooler*","MeshInstance3D",true,false):
 				if mi.has_meta("cooler_line"): names.append(mi.name)
 			yaw_deg=18
@@ -387,11 +396,11 @@ func inspect(model: EngineModel, part: String) -> void:
 			yaw_deg = 37
 			pitch_deg = -15
 		"OilCooler":
-			names = ["OilCooler","OilFilterAdapter","OilFilter","OilCoolerBolt","OilCoolerSeal"]
+			names = ["OilCooler","OilFilterAdapter","OilAdapterGasket","OilAdapterBolts","OilFilter","OilCoolerBolt","OilCoolerSeal"]
 			yaw_deg = 24
 			pitch_deg = -14
 		"OilPan","PanBolts":
-			names = ["OilPan","OilPanGasket","OilDrainPlug","OilDrainSeal"]
+			names = ["OilPan","OilPanGasket","OilPanPlugs","OilDrainPlug","OilDrainSeal"]
 			for bolt in model.find_children("OilPanBolt*","MeshInstance3D",true,false):
 				_anchors.append(bolt)
 			# The underside makes the flange bolt heads accessible even
@@ -405,9 +414,11 @@ func inspect(model: EngineModel, part: String) -> void:
 				# collar ear openings at the two flywheel bolt positions.
 				fov = 8.0 * clampf(1.85 / get_viewport().get_visible_rect().size.aspect(), 1.0, 2.0)
 		"GeneratorBracket":
+			names = ["GeneratorBracket","GeneratorAdjuster","GeneratorBolts","GeneratorShield","GeneratorShieldScrews"]
 			yaw_deg = 24
 			pitch_deg = -27
 		"Intercooler":
+			names = ["Intercooler","IntercoolerFins","IntercoolerStuds","IntercoolerNuts"]
 			yaw_deg = 180
 			pitch_deg = 16
 	if part in CLIMATE_DETAILS:
@@ -420,7 +431,7 @@ func inspect(model: EngineModel, part: String) -> void:
 				if part!="ACLines": names.append("ac_compressor")
 				if part=="ACSystem": names.append("ac_cores")
 			"ACDrier":
-				names=["ACReceiver","ACReceiverGrommet","ACServiceCaps","ACRearPair","ACLiquidTube","ACLiquidHose","ACSuctionTube","ACSuctionHose"]
+				names=["ACReceiver","ACReceiverGrommet","ACServiceCaps","ACRearPair","ACLineFoam","ACLiquidTube","ACLiquidHose","ACSuctionTube","ACSuctionHose"]
 				yaw_deg=137
 				pitch_deg=31
 			"ACFront":
@@ -438,7 +449,7 @@ func inspect(model: EngineModel, part: String) -> void:
 		if part=="PSPump":
 			names = ["ps_pump","PowerSteeringSupport","PowerSteeringPump","PowerSteeringReservoir","PowerSteeringHardware",
 				"PowerSteeringCap","PowerSteeringCapBadge","PSPressureTube","PSLineFittings",
-				"PSReturnHose","PSPressureHose","PSLineRetainer","PSRetainerBolt"]
+				"PSReturnHose","PSPressureHose","PSLineRetainer","PSHoseTies","PSRetainerBolt"]
 			yaw_deg=203
 			pitch_deg=-16
 		elif part=="HotMounts":
@@ -462,8 +473,6 @@ func inspect(model: EngineModel, part: String) -> void:
 		pitch_deg=26
 		names.clear()
 		var group := "trans_mount" if part=="TransMounts" else "engine_mount"
-		if part=="LowerStrut":
-			names.append_array(["CompressorFeet","CompressorSupportBolts"])
 		for piece in model.get_node("Factory/"+group).get_children():
 			if part=="UpperStrut" and not piece.name.begins_with("EngineMountUpper"): continue
 			if part=="LowerStrut" and not piece.name.begins_with("EngineMountLower"): continue
@@ -487,7 +496,7 @@ func inspect(model: EngineModel, part: String) -> void:
 				"IntermediateDrive":
 					if not id.begins_with("Intermediate") and not id.begins_with("Carrier"): continue
 				"CarrierView":
-					if not id.begins_with("Carrier"): continue
+					if not id.begins_with("Carrier") and not id.begins_with("Intermediate"): continue
 				"LeftAxleView":
 					if not id.begins_with("LeftAxle"): continue
 				"RightAxleView":
@@ -553,7 +562,7 @@ func inspect(model: EngineModel, part: String) -> void:
 		if part=="TPair":
 			yaw_deg=180
 			pitch_deg=0
-		if part=="TInputView":
+		if part in ["TInputView","TOutputView"]:
 			yaw_deg=-157
 			pitch_deg=16
 		if part=="TSelector":
@@ -584,7 +593,7 @@ func inspect(model: EngineModel, part: String) -> void:
 				"TDrain":
 					if id not in ["T850DrainPlug","T850DrainSealant","T850Case","T850DiffCradle","T850DiffCover","T850DiffBolts"]: continue
 				"TSpeed":
-					if not id.begins_with("T850VSS") and id not in ["T850Bellhousing","T850Extension","T850ExtensionSeal","T850CradleSeal","T850DiffCradle","T850DiffCover","T850DiffBolts","SpeedDrive"]: continue
+					if not id.begins_with("T850VSS") and id not in ["T850Bellhousing","T850Extension","T850ExtensionSeal","T850CradleSeal","T850DiffCradle","T850DiffCover","T850DiffBolts"]: continue
 				"TInside": if section not in ["gears","shift","quaife"] or id.begins_with("ShiftCable"): continue
 				"TCase","TExterior","TTop":
 					# External takeoff views include the seven-bolt tower, with
@@ -594,15 +603,17 @@ func inspect(model: EngineModel, part: String) -> void:
 					if id=="T850BellFasteners": continue
 					if section!="case" and not tower and not (part=="TExterior" and slave): continue
 				"TBell":
-					if not release and not id.begins_with("T850VSS") and not (id.begins_with("T850Bell") and id!="T850BellFasteners") and id not in ["T850DiffCradle","T850Extension","T850ExtensionSeal","T850CradleSeal","ClutchSlavePushrod","ClutchSlaveBoot"]: continue
+					if not release and not id.begins_with("TInputFrontBearing") and not id.begins_with("T850VSS") and not (id.begins_with("T850Bell") and id!="T850BellFasteners") and id not in ["T850DiffCradle","T850Extension","T850ExtensionSeal","T850CradleSeal","ClutchSlavePushrod","ClutchSlaveBoot"]: continue
 				"TBare":
-					if id=="T850BellFasteners" or (section not in ["case","shift"] and id!="TInputShaft"): continue
+					if id=="T850BellFasteners" or (section not in ["case","shift"] and id!="TInputShaft" and not id.begins_with("TInputFrontBearing")): continue
 				"TEnd":
 					if section!="gears" and not fork and id not in ["T850Case","T850SplitFace","T850Bellhousing","T850DiffCover","T850DiffCradle","T850ExtensionSeal","T850CradleSeal","T850Extension","ShiftPlate","ShiftPlateBolts"]: continue
 				"TPair":
 					if section!="gears" or id.begins_with("TReverseIdler") or "FrontBearing" in id: continue
 				"TInputView":
 					if not id.begins_with("TInput") and not id.begins_with("TSync34"): continue
+				"TOutputView":
+					if not id.begins_with("TIntermediate") and not id.begins_with("TSync12") and not id.begins_with("TSync5R"): continue
 				"TSelector": if not (fork or id.begins_with("ShiftLinks") or id.begins_with("TSync") or id=="SelectorFinger"): continue
 				"GearTrain": if section != "gears": continue
 				"Synchros": if not id.begins_with("TSync"): continue
@@ -616,8 +627,9 @@ func inspect(model: EngineModel, part: String) -> void:
 				"THydraulics": if section != "clutch" or clutch or release: continue
 				"TSlave": if not id.begins_with("ClutchSlave") and id not in ["ClutchHydraulicLine","ClutchHydraulicCoupling","ClutchHydraulicClip"]: continue
 			names.append(id)
+		if part=="TSpeed": names.append("SpeedDrive")
 		if part=="TBare":
-			names.append_array(["TransMountArm","TransMountIsolator","TransMountCollar","TransMountBolts"])
+			names.append_array(["TransMountArm","TransMountShell","TransMountIsolator","TransMountCollar","TransMountBolts"])
 	if SERVICE_PARTS.has(part):
 		names = SERVICE_PARTS[part].duplicate()
 		if part in ["Controller","PCMFace","BatteryPack","PowerCenter","OpenPDC"]:
@@ -625,7 +637,7 @@ func inspect(model: EngineModel, part: String) -> void:
 			names.clear()
 			for piece in model.get_node("Factory/wiring").get_children():
 				if part=="OpenPDC" and piece.name=="PowerDistributionCenterLid": continue
-				if part=="PCMFace" and piece.name in ["PCMPlugs","PCMLocks","PCMSeals","PCMMount","PCMMountStuds","PCMSupportSeat","PCMSupportBolts"]: continue
+				if part=="PCMFace" and piece.name in ["PCMPlugs","PCMLocks","PCMSeals","PCMMount","PCMMountScrews","PCMSupportBolts","PCMSupportNut"]: continue
 				if piece.name.begins_with(prefix) and piece.name not in SERVICE_PARTS.MainCables:
 					names.append(piece.name)
 		yaw_deg = 145 if part=="KnockSensor" else 32
@@ -675,10 +687,10 @@ func inspect(model: EngineModel, part: String) -> void:
 
 ## Give the engine the area the interface leaves open. It glides across when
 ## a panel opens or closes and keeps up with a window being resized.
-func make_room(area: Rect2) -> void:
+func make_room(area: Rect2, fill := Vector2(.93,.82)) -> void:
 	var view := get_viewport().get_visible_rect().size
 	if area.size.x<8. or area.size.y<8. or view.x<8. or view.y<8.: return
-	var share := (area.size/view*Vector2(.93,.82)).clamp(Vector2.ONE*.2,Vector2.ONE*.9)
+	var share := (area.size/view*fill).clamp(Vector2.ONE*.2,Vector2.ONE*maxf(.9,fill.y))
 	var middle := area.get_center()/view*2.-Vector2.ONE
 	var want := Vector4(share.x,share.y,-middle.y,middle.x)
 	if _wanted.is_equal_approx(want) and _view==view: return
@@ -717,12 +729,17 @@ func _cluster_offset(distance: float) -> Vector3:
 	return -up*_lift*distance*tan(deg_to_rad(fov/2))
 
 
+# From the input shaft to the intermediate shaft, with the box in the car.
+static func _pair_axis() -> Vector3:
+	return preload("res://scripts/parts/t850_fit.gd").dir(preload("res://scripts/parts/t850_gears.gd").OUT)
+
+
 func _view_frame(turn: float) -> Basis:
 	var y := _fit_yaw+turn
 	var p := _fit_pitch+deg_to_rad(_tray_tilt)
 	var frame := Basis.looking_at(-Vector3(sin(y)*cos(p),sin(p),cos(y)*cos(p)),Vector3.UP)
 	if inspection=="TPair":
-		var axis: Vector3 = preload("res://scripts/parts/t850_gears.gd").OUT
+		var axis := _pair_axis()
 		frame = Basis(Vector3.RIGHT,atan2(axis.z,axis.y))*frame
 	return frame
 
@@ -757,8 +774,7 @@ func _framing(bounds: AABB) -> float:
 	var size := get_viewport().get_visible_rect().size
 	var tan_half := tan(deg_to_rad(fov/2))
 	if _projected_fit():
-		var fit := maxf(_view_box.size.y/_room.y,_view_box.size.x*size.y/(size.x*_room.x))
-		return clampf(fit/(2*tan_half)+_view_box.size.z*.64,DIST_MIN,DETAIL_MAX)
+		return _lens_fit(_view_box.get_center())*1.02
 	var vertical := bounds.size.y*cos(_fit_pitch) + bounds.size.z*absf(sin(_fit_pitch))
 	var horizontal := bounds.size.x + bounds.size.z*absf(sin(_fit_yaw))
 	if inspection in ["TBell","TBare","TEnd"]:
@@ -777,7 +793,7 @@ func _framing(bounds: AABB) -> float:
 	if inspection=="HeaterLoop": margin=.76
 	if inspection=="FuelLine": margin=.88
 	if inspection=="ACFront": margin=1.07
-	if inspection in ["CoolingModule","RadCore","RadFans","RadHoses"]: margin=.9
+	if inspection in ["CoolingStack","CoolingModule","RadCore","RadFans","RadHoses"]: margin=.9
 	if inspection=="HotMounts": margin=.78
 	return clampf(margin*(fit/(2*tan_half)+bounds.size.z*0.5), DIST_MIN, DIST_MAX)
 
@@ -790,12 +806,23 @@ func _bounds() -> AABB:
 		var frame := _view_frame(_bell_angle())
 		var to_view := Transform3D(frame.transposed(),Vector3.ZERO)
 		var first := true
+		_corners.clear()
 		for mi in _anchors:
 			var b := to_view*mi.global_transform*mi.get_aabb()
+			var plain := true
 			if mi.has_meta("axle_side"):
 				b = to_view*EngineModel.AxleDrive.envelope(mi)
+				plain = false
 			elif inspection=="PistonSet" and mi!=_anchors.back():
 				b = to_view*_moving_group.global_transform*AABB(Vector3(_piston_x-.05,-.10,-.09),Vector3(.10,.36,.18))
+				plain = false
+			if plain:
+				var tips := (to_view*mi.global_transform)*_tips(mi.mesh)
+				_corners.append_array(tips)
+				b = AABB(tips[0],Vector3.ZERO)
+				for q in tips: b = b.expand(q)
+			else:
+				for i in 8: _corners.append(b.get_endpoint(i))
 			_view_box = b if first else _view_box.merge(b)
 			first=false
 		return Transform3D(frame,Vector3.ZERO)*_view_box
@@ -822,8 +849,9 @@ func _bounds() -> AABB:
 		# Look through the slave-side opening at the fork seat. The wider
 		# shot also shows the installed cover beside the slave cylinder.
 		var reach := .076 if inspection=="TForkPort" else .032
-		var c := Vector3(-.281,-.05,-.126)
-		if inspection=="TForkPort": c.x = -.313
+		var plug := _inspected_model.get_node("Factory/transmission/T850ForkPlug") as MeshInstance3D
+		var c := plug.global_transform*plug.get_aabb().get_center()
+		if inspection=="TForkPort": c.x -= .032
 		var width := .156 if inspection=="TForkPort" else .080
 		return AABB(c-Vector3(width,reach,.024)*.5,Vector3(width,reach,.024))
 	if inspection in ["TFill","TDrain","TBackUp","TSpeed"]:
@@ -839,11 +867,16 @@ func _bounds() -> AABB:
 			size = Vector3(.05,.065,.108)
 		return AABB(c-size*.5,size)
 	if inspection == "BeltDrive":
-		return _moving_group.global_transform*AABB(Vector3(-.36,-.142,-.274),Vector3(.166,.584,.52))
+		var drive := AABB()
+		for id in ["TimingBelt","AccessoryBelt","GeneratorBelt","crank/CrankDamper"]:
+			var run := _moving_group.get_node(id) as MeshInstance3D
+			var around := run.global_transform*run.get_aabb()
+			drive = drive.merge(around) if drive.has_volume() else around
+		return drive.grow(.012)
 	var box := AABB()
 	for mi in _anchors:
 		# Frame the selected end of the indicator while still drawing the blade.
-		if mi.name in ["DipstickBlade","SolenoidLoom"]: continue
+		if mi.name=="DipstickBlade": continue
 		# In the installed view frame the two stud stacks. Retain the
 		# whole continuous pipe and both lines when orbiting or spreading.
 		if inspection=="HotMounts" and mi.name in ["PSPressureLine","PSReturnLine","ChargePipes"]: continue
@@ -852,7 +885,7 @@ func _bounds() -> AABB:
 		# Trace the connected lines beyond the crop without zooming away
 		# from the joint. Vacuum lines still frames the complete harness.
 		if inspection=="ChargeInsert" and mi.name in ["TIPHoseElbow","TIPSupply"]: continue
-		if inspection in ["PurgeTee","PurgeValve"] and mi.name in ["PurgeTrunk","PurgeSuction","SurgeReference"]: continue
+		if inspection in ["PurgeTee","PurgeValve"] and mi.name in ["PurgeTrunk","SurgeReference"]: continue
 		if mi.has_meta("axle_side"):
 			var envelope := EngineModel.AxleDrive.envelope(mi)
 			box = envelope if not box.has_volume() else box.merge(envelope)
@@ -900,28 +933,97 @@ func frame_assembly() -> void:
 	# a little when a small window or an open drawer leaves less than that.
 	var rest := DIST_START*clampf(.95*view_size.y/(view_size.x*_room.x),1.,1.35)
 	var fit := rest
+	var touch := InputProfile.touch()
+	if touch:
+		# On a phone the engine takes the whole clear area. The pipe behind the
+		# turbocharger may run out of the picture, as it does in the car.
+		var frame := Basis(Vector3.UP,deg_to_rad(YAW_START))*Basis(Vector3.RIGHT,-deg_to_rad(PITCH_START))
+		var body := _silhouette(frame,true)
+		if body.has_volume():
+			var half := tan(deg_to_rad(fov*.5))
+			# The boxes of tilted parts stand proud of their outlines.
+			rest = _lens_fit(body.get_center(),Vector2(1.12,1.3))
+			fit = rest
+			centre = frame*body.get_center()-frame.y*_lift*rest*half
 	# The optional A/C loop extends both behind and in front of the engine.
 	# Frame its installed envelope too, preserving the original engine-only zoom.
 	var plumbing:bool=_whole.get_node("Factory/axles").visible or _whole.get_node("Factory/wiring").visible or _whole.get_node("Factory/recovery").visible or _whole.get_node("Factory/ac_lines").visible or _whole.get_node("Factory/ac_cores").visible or _whole.get_node("Factory/heater").visible or _whole.get_node("Factory/radiator").visible
 	if _whole._exploded>0 or plumbing:
 		var view := Basis(Vector3.UP,deg_to_rad(YAW_START))*Basis(Vector3.RIGHT,-deg_to_rad(PITCH_START))
-		var inverse := Transform3D(view.transposed(),Vector3.ZERO)
-		var box := AABB()
-		for mi: MeshInstance3D in _full_meshes:
-			if not is_instance_valid(mi) or not mi.is_visible_in_tree() or not mi.mesh: continue
-			var b := inverse*mi.global_transform*mi.get_aabb()
-			box = b if not box.has_volume() else box.merge(b)
+		var box := _silhouette(view)
 		if box.has_volume():
 			var tan_half := tan(deg_to_rad(fov*.5))
 			var height := maxf(box.size.y/_room.y,box.size.x/(view_size.aspect()*_room.x))
 			var blend := 1.0 if plumbing else smoothstep(0,.16,_whole._exploded)
-			fit = lerpf(rest,maxf(rest,height/(2.*tan_half)+box.size.z*.65),blend)
-			centre = TARGET.lerp(view*box.get_center()-view.y*_lift*fit*tan_half,blend)
+			var whole := _lens_fit(box.get_center()) if touch else height/(2.*tan_half)+box.size.z*.65
+			fit = lerpf(rest,maxf(rest,whole),blend)
+			centre = centre.lerp(view*box.get_center()-view.y*_lift*fit*tan_half,blend)
 	dist=clampf(dist*fit/_full_distance,DIST_MIN,DETAIL_MAX)
 	_target=centre+(_target-_full_centre)*(fit/_full_distance)
 	_full_distance=fit
 	_full_centre=centre
 	_apply()
+
+
+## Long runs that would shrink the engine if the picture had to hold them.
+const TAIL := ["Downpipe","DownstreamWrap","OxygenLeads","DownstreamO2","UpstreamO2","LowerHarness","LowerHarnessTape","ControllerLoom","FrontHarness","FrontHarnessTies"]
+var _corners := PackedVector3Array()
+
+
+static var _outlines := {}
+const SIDES := [Vector3(1,0,0),Vector3(0,1,0),Vector3(0,0,1),Vector3(1,1,0),Vector3(1,-1,0),Vector3(0,1,1),Vector3(0,1,-1),
+	Vector3(1,0,1),Vector3(1,0,-1),Vector3(1,1,1),Vector3(1,1,-1),Vector3(1,-1,1),Vector3(-1,1,1)]
+
+## A few outermost points of a mesh. The box round a slanted pipe is mostly
+## empty and would leave the part small on a phone.
+static func _tips(mesh: Mesh) -> PackedVector3Array:
+	if _outlines.has(mesh): return _outlines[mesh]
+	var pick := PackedVector3Array()
+	for i in mesh.get_surface_count():
+		var v: PackedVector3Array = mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]
+		var step := maxi(1,v.size()/320)
+		for k in range(0,v.size(),step): pick.append(v[k])
+	var out := PackedVector3Array()
+	for d: Vector3 in SIDES:
+		var low := pick[0]
+		var high := pick[0]
+		for p in pick:
+			if p.dot(d)<low.dot(d): low = p
+			if p.dot(d)>high.dot(d): high = p
+		if low not in out: out.append(low)
+		if high not in out: out.append(high)
+	_outlines[mesh] = out
+	return out
+
+
+## Shortest distance at which every corner of the parts falls inside the
+## clear area. A box round all of them stands back much further than needed.
+func _lens_fit(centre: Vector3, spare := Vector2.ONE) -> float:
+	var half := tan(deg_to_rad(fov*.5))
+	var tall := half*_room.y*spare.y
+	var wide := half*get_viewport().get_visible_rect().size.aspect()*_room.x*spare.x
+	var out := DIST_MIN
+	for p in _corners:
+		var q := p-centre
+		out = maxf(out,q.z+maxf(absf(q.y)/tall,absf(q.x)/wide))
+	return minf(out,DETAIL_MAX)
+
+
+## Outline of the visible parts along one viewing direction.
+func _silhouette(view: Basis, body := false) -> AABB:
+	var inverse := Transform3D(view.transposed(),Vector3.ZERO)
+	var box := AABB()
+	_corners.clear()
+	for mi: MeshInstance3D in _full_meshes:
+		if not is_instance_valid(mi) or not mi.is_visible_in_tree() or not mi.mesh: continue
+		if mi.has_meta("ghost"): continue
+		if body and (String(mi.name) in TAIL or String(mi.get_parent().name) in TAIL or mi.name.begins_with("PS")): continue
+		var to_view := inverse*mi.global_transform
+		var local := mi.get_aabb()
+		for i in 8: _corners.append(to_view*local.get_endpoint(i))
+		var b := to_view*local
+		box = b if not box.has_volume() else box.merge(b)
+	return box
 
 
 ## The lid, blade terminals and relays all lift normal to the socket
@@ -1011,6 +1113,8 @@ func _show_hint() -> void:
 		elif t>=.70: stage="Turbine shaft and thrust pack"
 		elif t>=.59: stage="Cover seal and backplate"
 		spread_hint.emit(stage)
+	elif inspection in ["CarrierView","IntermediateDrive"] and _has_parts():
+		spread_hint.emit(preload("res://scripts/parts/inspection_spread.gd").press_phase(_inspected_model._exploded))
 	elif inspection=="T850" and _has_parts():
 		spread_hint.emit(preload("res://scripts/parts/t850_inspection.gd").phase(_inspected_model._exploded))
 	else:
@@ -1032,7 +1136,7 @@ func _overview() -> void:
 func _pick_part(at: Vector2) -> void:
 	tapped_mesh = null
 	part_tapped.emit(at)
-	if not _has_parts(): return
+	if not _has_parts() or metering: return
 	if _detail_zoom:
 		_overview()
 		return
@@ -1181,7 +1285,7 @@ func _apply() -> void:
 	if inspection=="TPair":
 		# Sight perpendicular to the plane of the actual two shaft axes.
 		# Rotating the viewing frame also keeps orbit dragging continuous.
-		var pair_axis:Vector3 = preload("res://scripts/parts/t850_gears.gd").OUT
+		var pair_axis := _pair_axis()
 		var plane := Basis(Vector3.RIGHT,atan2(pair_axis.z,pair_axis.y))
 		global_position = _target + plane*offset
 		look_at(_target,plane.y)

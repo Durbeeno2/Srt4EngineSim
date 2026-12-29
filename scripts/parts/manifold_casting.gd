@@ -1,63 +1,26 @@
-## TD04LR one-piece hot side. Owner photos, refs/22-turbo-manifold, bare casting views 1 and 3. Bake the joined shell once with tools/cast_manifold.py
-## and tools/pack_cast.gd. The machined faces are kept at full resolution.
+## TD04LR one-piece hot side: exhaust manifold and turbine housing in one casting, measured
+## on the part (cast skin, machined faces, bores, threads, throat and pilot). The passages
+## behind its openings and one strip of wall above the outlet flange are estimates.
 extends RefCounted
 
-const SHELL := preload("res://assets/turbofold.res")
-
-
-# The registration gives the diamond face and pad locations. Fit the
-# inside of the casting between the two ears to the open poppet envelope.
-# Preserve the full-depth screw lands and the flat elbow joint at +5 mm.
-static func _outlet_land() -> ArrayMesh:
-	var faces := TurboParts._exhaust_flange(10,true).get_faces()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	for point in faces:
-		if point.z < 0:
-			var angle := rad_to_deg(atan2(point.y,point.x))
-			var relief := smoothstep(19,32,angle)*(1.0-smoothstep(67,85,angle))
-			point.z += relief*4.5*MeshKit.MM
-		st.add_vertex(point)
-	return MeshKit._finish(st)
+const CASTING := preload("res://assets/manifold.res")
+## Clamp joint: end of the housing's lip, the groove behind it, and the lip's radius.
+const LIP_X := 132.15
+const GROOVE_X := 127.4
+const LIP_R := 35.1
 
 
 static func build() -> ArrayMesh:
-	var mesh := SHELL.duplicate() as ArrayMesh
-	var parts := BlockHead.manifold_pads(false,false)
-	# Stepped cartridge pilot. The heat shield registers on the outer shoulder.
-	var pilot := PackedVector2Array([Vector2(26.1,6),Vector2(39,6),Vector2(39,9),
-		Vector2(42,10),Vector2(42,11),Vector2(31,11),Vector2(31,9),
-		Vector2(26.1,9),Vector2(26.1,6)])
-	parts.append([MeshKit.lathe(pilot,96,false),Transform3D(RotatingParts.y_to_x(),TurboParts.turbine_center()*MeshKit.MM)])
-	var face := TurboParts.TURBINE_OUTLET_FACE
-	var axis := TurboParts.TURBINE_OUTLET_AXIS
-	parts.append([_outlet_land(),
-		Transform3D(InductionParts._basis_along(axis),(face-axis*5)*MeshKit.MM)])
-	# The inward face of the closed poppet lies 5.8 mm ahead of the
-	# spindle. Register the turned lip there, keeping the bypass open.
-	var seat := PackedVector2Array([Vector2(9.5,-4),Vector2(13.8,-4),
-		Vector2(13.8,-1),Vector2(12,0),Vector2(9.9,0),Vector2(9.5,-.4),Vector2(9.5,-4)])
-	var port := TurboParts.WG_SHAFT + Vector3(-17,-17,-5.8)
-	parts.append([MeshKit.lathe(seat,48,false),
-		Transform3D(Basis(Vector3.RIGHT,PI/2),port*MeshKit.MM)])
-	var trim := MeshKit.merge(parts)
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,trim.surface_get_arrays(0))
-	return mesh
+	return CASTING
 
 
-static func register_ring() -> ArrayMesh:
-	var profile := PackedVector2Array([Vector2(26,9),Vector2(30.9,9),Vector2(30.9,11),
-		Vector2(42,11),Vector2(42,12),Vector2(26,12),Vector2(26,9)])
-	return MeshKit.merge([[MeshKit.lathe(profile,96,false),
-		Transform3D(RotatingParts.y_to_x(),TurboParts.turbine_center()*MeshKit.MM)]])
-
-
+const BAND_CLOCK := .96
+## V clamp over the housing's lip and the flange of the centre housing. The factory treats
+## the turbocharger and manifold as one assembly (PL 11-5). Opening this band is an
+## inspection animation, not a service procedure.
 static func band() -> ArrayMesh:
-	# PL 11-5 treats the turbo and manifold as an assembly. Opening this
-	# band is an inspection animation, not a factory service procedure.
 	var rest := _band_pose(0)
-	var open := _band_pose(3)
+	var open := _band_pose(4.6)
 	open[Mesh.ARRAY_INDEX]=null
 	var mesh := ArrayMesh.new()
 	mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
@@ -68,13 +31,13 @@ static func band() -> ArrayMesh:
 
 static func _band_pose(spread:float) -> Array:
 	var parts := []
-	var centre := TurboParts.turbine_center()+Vector3.RIGHT*11.5
-	# V section wraps both tapers. Ends fold around the cross pins on top.
-	# The loose lips must clear the 42 mm shoulders. Preserve developed
-	# length at mid-section by opening the gap rather than scaling metal.
-	var gap := PI-(PI-.145)*42.5/(42.5+spread)
-	var section := PackedVector2Array([Vector2(39.6,-5),Vector2(41,-6),Vector2(45,-3),
-		Vector2(45,3),Vector2(41,6),Vector2(39.6,5),Vector2(42.2,2),Vector2(42.2,-2)])
+	var centre := Vector3(LIP_X,TurboParts.CENTER.y,TurboParts.CENTER.z)
+	# The V wraps both tapers, its ends fold round the cross pins on top. Keep the
+	# developed length at mid-section when the gap opens instead of stretching metal.
+	var mean := 36.4
+	var gap := PI-(PI-.17)*mean/(mean+spread)
+	var section := PackedVector2Array([Vector2(33.4,-5.6),Vector2(34.4,-6.6),Vector2(38.0,-4.2),
+		Vector2(38.0,3.2),Vector2(35.5,4.5),Vector2(34.5,3.8),Vector2(36.2,2.5),Vector2(36.2,-3.4)]) # short lip beside the centre housing
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var last := PackedVector3Array()
@@ -86,15 +49,15 @@ static func _band_pose(spread:float) -> Array:
 		if i>0: BlockHead._strip(st,last,ring)
 		last=ring
 	parts.append([MeshKit._finish(st),Transform3D.IDENTITY])
-	var end := Vector3(0,cos(gap),sin(gap))*(42.5+spread)
-	var rest := Vector3(0,cos(.145),sin(.145))*42.5
+	var end := Vector3(0,cos(gap),sin(gap))*(mean+spread)
+	var rest := Vector3(0,cos(.17),sin(.17))*mean
 	var shift := end-rest
 	for s in [-1,1]:
-		var pin := centre+Vector3(0,48+shift.y,(8+shift.z)*s)
-		TurboParts._piece(parts,pin,Vector3.RIGHT,5.6,13)
-		# refs/22-turbo-manifold/08. The two returns stand on the
-		# outside of the band, clear of the 42 mm pilot shoulders.
-		TurboParts._piece(parts,pin-Vector3.UP*2.4,Vector3.UP,5.4,6.8)
-	TurboParts._piece(parts,centre+shift+Vector3(0,48,1),Vector3.BACK,2.8,36)
-	TurboParts._piece(parts,centre+shift+Vector3(0,48,16),Vector3.BACK,5.2,6,6)
-	return MeshKit.merge(parts).surface_get_arrays(0)
+		var pin := centre+Vector3(0,42.6+shift.y,(8+shift.z)*s)
+		TurboParts._piece(parts,pin,Vector3.RIGHT,5.2,12)
+		TurboParts._piece(parts,pin-Vector3.UP*2.4,Vector3.UP,5.0,6.8)
+	TurboParts._piece(parts,centre+shift+Vector3(0,42.6,1),Vector3.BACK,2.8,34)
+	TurboParts._piece(parts,centre+shift+Vector3(0,42.6,15.6),Vector3.BACK,5.2,5.4,6)
+	# The loose turbo from above: the bolt lies high on the firewall side.
+	var turn := Transform3D(Basis(Vector3.RIGHT,BAND_CLOCK),centre*MeshKit.MM)*Transform3D(Basis.IDENTITY,-centre*MeshKit.MM)
+	return MeshKit.merge([[MeshKit.merge(parts),turn]]).surface_get_arrays(0)

@@ -28,13 +28,13 @@ static func piston_mm(local_deg: float) -> float:
 	var th := deg_to_rad(fposmod(local_deg, 720.0))
 	var r := EngineSpecs.CRANK_THROW
 	var l := EngineSpecs.ROD_LENGTH
-	return EngineSpecs.TDC_PIN_Y - r * cos(th) - sqrt(l * l - pow(r * sin(th) - EngineSpecs.PIN_Z, 2.0))
+	return EngineSpecs.TDC_PIN_Y - r * cos(th) - sqrt(l * l - pow(r * sin(th) - EngineSpecs.TURN*EngineSpecs.PIN_Z, 2.0))
 
 
 ## Rod swing from the bore axis, positive toward the advancing throw.
 static func rod_angle_deg(local_deg: float) -> float:
 	var th := deg_to_rad(fposmod(local_deg, 720.0))
-	return rad_to_deg(asin((EngineSpecs.CRANK_THROW * sin(th)-EngineSpecs.PIN_Z) / EngineSpecs.ROD_LENGTH))
+	return rad_to_deg(asin((EngineSpecs.CRANK_THROW * sin(th)-EngineSpecs.TURN*EngineSpecs.PIN_Z) / EngineSpecs.ROD_LENGTH))
 
 
 ## Lift (mm) of one valve from the SPEC profile, centred on `centre` for `duration` crank degrees.

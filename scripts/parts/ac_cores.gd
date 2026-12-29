@@ -1,21 +1,23 @@
 ## PL 2004 VIN S, group 24 discharge/liquid line service and EDV plumbing diagram.
 ## Mopar 5103023AA condenser, late 5139813AA evaporator (from 13 Nov 2003).
-## Active dimensions rounded from OSC 4969 and GPD 4711733.
-## Headers, folds and tabs are visual fits to Neon replacement cores including
-## EV939613PFC. Body coordinates and port spacing are assembly estimates in mm.
+## Outer width 630, height 332 and depth 16 mm from OSC 4969 and GPD 4711733. Headers,
+## ports, lower brackets and their screws are measured in the front view PL 7-25 Fig. 15,
+## about 5 mm. The upper pins and all gauges are estimates.
 extends RefCounted
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
-const COND_IN := Vector3(-372,27,-469)
-const COND_OUT := Vector3(-372,115,-469)
+const COND_IN := Vector3(-353,65,-469)
+const COND_OUT := Vector3(-353,148.5,-469)
+const HEADER := 305.7
+const HEADER_R := 9.3
 const COND_IN_BOLT := COND_IN + Vector3.UP*18
 const COND_OUT_BOLT := COND_OUT + Vector3.DOWN*18
 const EVAP_IN := Vector3(-160,217,510)
 const EVAP_OUT := Vector3(-160,243,510)
 const EVAP_BOLTS := [EVAP_IN+Vector3(12,13,0),EVAP_IN+Vector3(-12,13,0)]
 
-const COND := Vector3(0,112,-505)
+const COND := Vector3(0,119,-505)
 const EVAP := Vector3(-306,80,578)
 const STACK := 232.0 # between two 1.5 mm end sheets
 const PLATES := 24
@@ -31,7 +33,7 @@ static func build() -> Dictionary:
 	var evaporator := []
 	var mounts := []
 	var seals := []
-	var front_fins := _matrix(condenser,COND,Basis.IDENTITY,Vector3(630,332,16),31,2.2)
+	var front_fins := _matrix(condenser,COND,Basis.IDENTITY,Vector3(2*(HEADER-HEADER_R)+2,332,16),31,2.2)
 	var rear_fins := _matrix(evaporator,EVAP,UPRIGHT,Vector3(198,STACK,60),PLATES,STAMP)
 	_condenser(condenser,mounts)
 	_evaporator(evaporator,seals)
@@ -99,10 +101,11 @@ static func _matrix(parts:Array, c:Vector3, rot:Basis, size:Vector3, count:int, 
 
 static func _condenser(parts:Array, mounts:Array) -> void:
 	for sign_x:float in [-1.,1.]:
-		var rail := COND+Vector3.RIGHT*(325*sign_x)
-		parts.append(F.turn([[0,-167],[8,-167],[8,-168],[10,-168],[10.7,-167],
-			[10.7,-165],[10,-165],[10,165],[10.7,165],[10.7,167],[10,168],
-			[8,168],[8,167],[0,167]],rail,Basis.IDENTITY,20))
+		var rail := COND+Vector3.RIGHT*(HEADER*sign_x)
+		var r := HEADER_R
+		parts.append(F.turn([[0,-167],[r-2,-167],[r-2,-168],[r,-168],[r+.6,-167],
+			[r+.6,-165],[r,-165],[r,165],[r+.6,165],[r+.6,167],[r,168],
+			[r-2,168],[r-2,167],[0,167]],rail,Basis.IDENTITY,20))
 		_brackets(mounts,rail,sign_x)
 	for inlet in [true,false]:
 		var face := COND_IN if inlet else COND_OUT
@@ -116,27 +119,27 @@ static func _condenser(parts:Array, mounts:Array) -> void:
 		_seat(parts,face,Vector3.FORWARD,bore)
 		var stem := face+Vector3.FORWARD*16
 		var elbow := Vector3(face.x+16,face.y,COND.z)
-		var path := PackedVector3Array([Vector3(-325,face.y,COND.z),elbow])
+		var path := PackedVector3Array([Vector3(-HEADER,face.y,COND.z),elbow])
 		K.append_bend(path,elbow+Vector3.LEFT*8.84,stem+Vector3.FORWARD*12.84,stem+Vector3.FORWARD*4)
 		path.append(stem)
 		_neck(parts,path,bore)
 
 
-## Stamped upper attachment ears, slotted for adjustment, and bent lower feet.
+## The lower corners sit on stamped plates with two screws each, and one more screw holds the
+## foot of every plate to the radiator. Pins on top of both headers enter the clips of its tank.
 static func _brackets(parts:Array, rail:Vector3, s:float) -> void:
-	var slot := K.rounded_rect(9,15,4.4,4)
-	var hanger := BlockHead._drilled(K.rounded_rect(26,34,2,3),[slot],2)
-	var foot := BlockHead._drilled(K.rounded_rect(38,24,3,3),[K.circle(4.6)],2)
-	var upper := rail+Vector3(-s*13,166,0)
-	parts.append(F.piece(hanger,upper+Vector3(0,35,22)))
-	parts.append([K.box(Vector3(26,2,31),upper+Vector3(0,17,7.5))])
-	parts.append([K.box(Vector3(16,16,2),upper+Vector3(-s*5,8.1,-7))])
-	parts.append([K.box(Vector3(2,48,14),rail+Vector3(s*11.1,128,0))])
-	var lower := rail+Vector3(s*11.1,-115,0)
-	parts.append([K.box(Vector3(2,38,22),lower)])
-	parts.append([K.box(Vector3(26,38,2),lower+Vector3(s*14,0,-10))])
-	parts.append([K.box(Vector3(2,117,22),lower+Vector3(s*28,-39.5,0))])
-	parts.append(F.piece(foot,lower+Vector3(s*10,-99,0),F.FLAT))
+	var edge := rail.x+s*HEADER_R
+	var z := COND.z-HEADER_R-1.6
+	var plate := Vector3(edge-s*16,COND.y-126,z)
+	var window := K.circle(7.6,Vector2(s*2.5,-16)) if s<0 else K.circle(3.6,Vector2(s*2,-32))
+	parts.append(F.piece(BlockHead._drilled(K.rounded_rect(32,70,3),[window],2),plate))
+	parts.append(F.plate(24,26,3,2,Vector3(edge-s*26,COND.y-173,z)))
+	parts.append([K.box(Vector3(2,70,20),Vector3(edge+s*.6,COND.y-126,z+9))])
+	var heads := [Vector2(edge-s*18,COND.y-104.5),Vector2(edge-s*18,COND.y-120.6),Vector2(edge-s*26.5,COND.y-177.5)]
+	for q:Vector2 in heads:
+		parts.append(F.turn([[0,0],[6.6,0],[6.6,1.2],[5,1.8],[0,1.8]],Vector3(q.x,q.y,z-1),Basis(Vector3.RIGHT,-PI*.5),20))
+		parts.append(F.turn([[0,1.7],[4.9,1.7],[4.9,5],[4.4,5.5],[0,5.5]],Vector3(q.x,q.y,z-1),Basis(Vector3.RIGHT,-PI*.5),6))
+	parts.append(F.turn([[0,0],[4,0],[4,26],[6.5,26],[6.5,29],[4.5,30],[0,30]],rail+Vector3.UP*166,Basis.IDENTITY,16))
 
 
 ## Each stamped pair forms a flared chamber in both banks of the plate stack.

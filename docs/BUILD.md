@@ -14,6 +14,8 @@ godot --headless --fixed-fps 60 --path . --script res://tests/test_sim.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/test_ui.gd
 ```
 
+`tools/ci/test.ps1` runs all of them in the order of the build server.
+
 Phones and computers use different layouts. Add `-- --touch` on a computer to see the phone layout, or `-- --touch-dp=800` for a tablet with a short edge of 800 dp.
 
 ```sh
@@ -89,13 +91,19 @@ Back up your own signing material privately. Keep it out of Git, build logs and 
 
 ## Optional mesh work
 
-Runtime builds use the committed files under assets. The offline generators in tools use Python 3, NumPy and fast-simplification. Run from the project root. For example, to regenerate the manifold, run the following and review the resulting mesh before committing it.
+Runtime builds use the committed files under assets. The offline generators in tools use Python 3, NumPy and fast-simplification. Run from the project root. For example, to regenerate the compressor housing, run the following and review the resulting mesh before committing it.
 
 ```sh
-python tools/cast_manifold.py
-godot --headless --path . --script res://tools/pack_cast.gd -- cast
 python tools/cast_compressor.py
 godot --headless --path . --script res://tools/pack_cast.gd -- compressor
+```
+
+Block, head, pan, manifolds and most other castings were fitted to measurements that are not part of this repository. They ship as finished meshes.
+
+`docs/PART_NUMBERS.md` is written from the model. Refresh it after changing a part name, number or bolt.
+
+```sh
+godot --headless --path . --script res://tools/list_parts.gd -- docs/PART_NUMBERS.md
 ```
 
 To refresh assembled shading after a geometry change, run the following in PowerShell. The final step needs a graphical renderer for texture readback.

@@ -34,17 +34,21 @@ func step(dt:float,rpm:float,pcm:PCM,air:Air,liquid:Liquid,f:Dictionary) -> void
 	_cycle=fposmod(_cycle+dt*rpm/120.,10.)
 	var current:=floori(_cycle*4.)
 	firing_cyl=S.FIRING_ORDER[current%4]-1 if current!=previous else -1
-	var open_fraction:=maxf(0.,pcm.pulse_ms-pcm.dead_ms)*.001/period
+	# The PCM allows for its own supply voltage. A drop between the relay
+	# and the injectors delays them further and leans every cylinder.
+	var late:=0.
+	if pcm.loom.has("injector_v"): late=clampf(.135*(pcm.battery_v-float(pcm.loom.injector_v)),0.,2.5)
+	var open_fraction:=maxf(0.,pcm.pulse_ms-pcm.dead_ms-late)*.001/period
 	injector_dp=maxf(0.,liquid.rail_kpa+air.baro-air.manifold.kpa())
 	var per_valve:=PCM.INJECTOR_GS*sqrt(injector_dp/Liquid.RAIL_KPA)*open_fraction
 	var wanted:=0.0
 	for i in 4:
-		var enabled:bool=(pcm.injector_feedback&(1<<i))!=0
+		var enabled:bool=(pcm.injector_feedback&(1<<i))!=0 and pcm.forced.get("cut",-1)!=i
 		_delivery[i]=per_valve if enabled else 0.0
 		if i==1 and f.has("clog"): _delivery[i]*=.12
 		compression[i]=.31 if i==2 and f.has("compression") else 1.0
 		wanted+=_delivery[i]
-	liquid.fuel(dt,wanted,pcm.pump_relay,pcm.battery_v,f,air.purge_air_gs)
+	liquid.fuel(dt,wanted,pcm.pump_relay and pcm.pump_feedback,pcm.loom.get("pump_v",pcm.battery_v),f,air.purge_air_gs)
 	var total:=liquid.fuel_gs+liquid.vapor_gs
 	var available:=liquid.fuel_gs/wanted if wanted>0 else 0.
 	var burned:=0.0

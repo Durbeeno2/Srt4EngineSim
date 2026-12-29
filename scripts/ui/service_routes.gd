@@ -11,6 +11,8 @@ const Water = preload("res://scripts/parts/water_pump.gd")
 const Feed = preload("res://scripts/parts/fuel_feed.gd")
 const Fuel = preload("res://scripts/parts/fuel_system.gd")
 const Cooler = preload("res://scripts/parts/oil_cooler_lines.gd")
+const Pump = preload("res://scripts/parts/oil_pump.gd")
+const Pan = preload("res://scripts/parts/oil_pan.gd")
 const COLORS := {"Oil":Color("#ffbc46"),"Coolant":Color("#4cdcff"),"Vacuum":Color("#b6ff91"),
 	"Boost":Color("#ff7294"),"Fuel":Color("#43e4ab"),"Exhaust":Color("#efabff")}
 
@@ -41,14 +43,19 @@ static func build() -> Dictionary:
 
 
 static func _oil(r:Dictionary) -> void:
-	var main:=PackedVector3Array([Vector3(-12,-179,-36),Vector3(-39,-168,-9),Vector3(-96,-168,13),
-		Vector3(-166,-168,13),Vector3(-197,-137,13),BlockHead.PICKUP_SEAT,Vector3(-219,0,0),
-		Vector3(-190,-54,78),BlockHead.OIL_ADAPTER_MOUNT,BlockHead.OIL_SEAT,BlockHead.OIL_SEAT+Vector3.BACK*45,
-		BlockHead.OIL_SEAT+Vector3.UP*20,Vector3(-128,38,74),Vector3(162,38,74)])
+	# Strainer, pickup, rotors, pressure column, pan gallery, filter, then
+	# back up through the pump to the gallery boss. Hidden drillings are shown
+	# as straight runs.
+	var main:=PackedVector3Array([Pan.BELL,Vector3(-74,-145,-85),Vector3(-186,-144,-85),Vector3(-236,-130,-54),
+		Pump.PICKUP,Vector3(-227,-20,-20),Vector3(-232,30,40),Vector3(-250,0,49.6),Vector3(-255.3,-60,50.2),
+		Vector3(-256,-150,52),Vector3(-250,-158,82),BlockHead.OIL_ADAPTER_MOUNT,BlockHead.OIL_SEAT,
+		BlockHead.OIL_SEAT+Vector3.BACK*45,BlockHead.OIL_SEAT+Vector3.UP*20,Vector3(-248,-122,86),Vector3(-247,-60,85.4),
+		Vector3(-238,33,69),Vector3(-226,Pump.DISCHARGE.y,-Pump.DISCHARGE.x),Vector3(-205,Pump.DISCHARGE.y,-Pump.DISCHARGE.x),
+		Vector3(162,Pump.DISCHARGE.y,-Pump.DISCHARGE.x)])
 	_add(r,"Oil","gallery",40.,main)
 	var feed:=TurboParts.oil_path()
 	feed.append(TurboParts.OIL_PORT)
-	feed.append(Vector3(TurboParts.OIL_PORT.x,38,74))
+	feed.append(Vector3(TurboParts.OIL_PORT.x,Pump.DISCHARGE.y,-Pump.DISCHARGE.x))
 	feed.reverse()
 	var center:=TurboParts.CENTER
 	feed.append(center+Vector3.UP*21.)
@@ -65,8 +72,8 @@ static func _oil(r:Dictionary) -> void:
 
 static func _coolant(r:Dictionary) -> void:
 	var rad:=Rad.route(true)
-	rad.append(Rad.Core.INLET-Vector3.UP*70)
-	rad.append(Rad.Core.OUTLET+Vector3.UP*70)
+	rad.append(Rad.CarFit.FRONT*(Rad.Core.INLET-Vector3.UP*70))
+	rad.append(Rad.CarFit.FRONT*(Rad.Core.OUTLET+Vector3.UP*70))
 	var lower:=Rad.route(false)
 	lower.reverse()
 	rad.append_array(lower)
@@ -101,15 +108,13 @@ static func _coolant(r:Dictionary) -> void:
 
 static func _air(r:Dictionary) -> void:
 	var air:=PackedVector3Array()
-	for pt in InductionParts.airbox_outlet_path():
-		if pt.y<InductionParts.INLET_CUFF_START.y: air.append(pt)
-	air.append_array(InductionParts.inlet_pipe_path())
+	air.append_array(InductionParts.clean_air_path())
 	air.append(TurboParts.compressor_center())
 	air.append(TurboParts.COMPRESSOR_OUTLET_LIP)
 	_add(r,"Boost","compressor",200.,air)
-	var charge:=InductionParts.hot_pipe_path()
-	charge.append(InductionParts.IC_CENTER)
-	charge.append_array(InductionParts.cold_pipe_path())
+	var charge:=InductionParts.Hoses.hot_path()
+	charge.append(InductionParts.Cooler.PLACE)
+	charge.append_array(InductionParts.Hoses.cold_path())
 	charge.append(InductionParts.TB_FACE)
 	_add(r,"Boost","throttle",200.,charge)
 	_add(r,"Boost","recirc",95.,PackedVector3Array([TurboParts.COMPRESSOR_OUTLET_LIP,
@@ -129,8 +134,7 @@ static func _air(r:Dictionary) -> void:
 	hot.append(TurboParts.turbine_center())
 	hot.append_array(TurboParts.turbine_discharge_path())
 	_add(r,"Exhaust","turbine",180.,hot)
-	for pts in TurboParts.primary_paths():
-		_add(r,"Exhaust","exhaust",220.,pts.slice(0,5))
+	for c in 4: _add(r,"Exhaust","exhaust",220.,TurboParts.runner_path(c))
 	var gate:=TurboParts.exhaust_flow_paths()["wastegate"] as Curve3D
 	var bypass:=PackedVector3Array()
 	for i in 6: bypass.append(gate.get_point_position(i)*1000.)

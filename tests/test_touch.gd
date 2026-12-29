@@ -51,11 +51,12 @@ func fits(b:Button) -> bool:
 ## Floating groups that must stay apart.
 func groups() -> Dictionary:
 	var out:={}
-	for pair in [["specs button",hud._left_tab],["lab button",hud._lab_button],["start",hud._start_btn],["gate",pad.gate],
+	for pair in [["eye",pad.eye],["specs button",hud._left_tab],["lab button",hud._lab_button],["pan",hud._pan_button],["reset",hud._reset_button],["start",hud._start_btn],["gate",pad.gate],
 			["gas",pad.gas],["brake",pad.brake],["clutch",pad.clutch],["strip",pad.playback],["bench",pad.bench],
 			["drawer",hud._right_panel],["specs",hud._left_panel],["dials",hud._cluster_back],["boost",hud.boost_gauge]]:
 		if pair[1].is_visible_in_tree(): out[pair[0]]=pair[1].get_global_rect()
-	for page in pad.rail: out["rail "+page]=pad.rail[page].get_global_rect()
+	for page in pad.rail:
+		if pad.rail[page].visible: out["rail "+page]=pad.rail[page].get_global_rect()
 	return out
 
 
@@ -75,6 +76,13 @@ func inspect_layout(label:String) -> void:
 		check(fits(b),"%s: %s text %s is cut"%[label,b.name,b.text])
 	for s:Slider in hud._root.find_children("*","Slider",true,false):
 		if s.is_visible_in_tree(): check(s.size.y>=44.*u and s.size.x>=110.*u,"%s: %s is %.0f x %.0f dp"%[label,s.name,s.size.x/u,s.size.y/u])
+
+
+## Everything the controls cover while driving, as a share of the screen.
+func covered() -> float:
+	var sum:=0.
+	for r:Rect2 in groups().values(): sum+=r.get_area()
+	return sum/root.get_visible_rect().get_area()
 
 
 func _run() -> void:
@@ -102,6 +110,34 @@ func _run() -> void:
 		u=InputProfile.dp(root)
 		var label:="%dx%d"%[shape[0].x,shape[0].y]
 		inspect_layout(label+" run")
+		if not pad._wide(): check(covered()<.34,"%s: driving controls cover %d%% of the screen"%[label,roundi(covered()*100)])
+		var middle:Vector2=root.get_visible_rect().get_center()
+		if shape[1]<560.: check(absf(cam.unproject_position(cam._target).x-middle.x)<8.,label+": the engine is in the middle of the screen")
+		for group in groups(): check(not groups()[group].has_point(middle),label+": "+group+" lies over the engine")
+		pad._rate()
+		await settle(3)
+		inspect_layout(label+" speeds")
+		check(hud._slowmo_buttons.all(func(b): return b.visible),label+": all four speeds are offered")
+		hud._slowmo_buttons[1].pressed.emit()
+		await settle(3)
+		check(is_equal_approx(sim.slowmo,.25) and hud._slowmo_buttons.filter(func(b): return b.visible).size()==1,label+": the strip closes on the chosen speed")
+		hud._on_slowmo(1.)
+		var before:float=cam.dist
+		pad.clear()
+		await settle(20)
+		var left:Array=[]
+		for c:Control in hud._root.find_children("*","Button",true,false):
+			if c.is_visible_in_tree(): left.append(c.name)
+		check(pad.bare and left==[&"HideControls"] and not pad.drive.visible,label+": only the eye stays "+str(left))
+		check(cam.dist<before,label+": the engine grows when the controls are away")
+		pad.clear()
+		await settle(20)
+		check(not pad.bare and pad.drive.visible,label+": the controls come back")
+		pad.readout.set_pressed(not pad.dials)
+		await settle(16)
+		inspect_layout(label+" dials")
+		pad.readout.set_pressed(not pad.dials)
+		await settle(4)
 		sim.paused=true
 		await settle(16)
 		inspect_layout(label+" paused")
@@ -186,7 +222,42 @@ func _run() -> void:
 	check(is_equal_approx(sim.throttle,.4),"steady throttle holds")
 	pad.steady.value=0.
 
+	# A chosen part takes the screen. The list steps aside on a phone.
+	pad.open("Inspect")
+	hud._inspect("Turbo")
+	await settle(10)
+	check(not hud._right_panel.visible and pad.bench.visible and cam.inspection=="Turbo","the list closes and the slider stays")
+	hud._reset_button.pressed.emit()
+	await settle(3)
+	check(cam.inspection=="","reset returns to the whole engine")
+	# One finger pans when PAN is lit. Two fingers always do.
+	hud._pan_button.button_pressed=true
+	var aim:Vector3=cam._target
+	var centre:Vector2=root.get_visible_rect().get_center()
+	finger(centre,true,0)
+	slide(centre,centre+Vector2(90,0),0)
+	finger(centre+Vector2(90,0),false,0)
+	await settle(2)
+	check(cam._target.distance_to(aim)>.02,"one finger pans in pan mode")
+	hud._pan_button.button_pressed=false
+	aim=cam._target
+	finger(centre-Vector2(100,0),true,0)
+	finger(centre+Vector2(100,0),true,1)
+	slide(centre-Vector2(100,0),centre-Vector2(100,80),0)
+	slide(centre+Vector2(100,0),centre+Vector2(100,-80),1)
+	finger(centre-Vector2(100,80),false,0)
+	finger(centre+Vector2(100,-80),false,1)
+	await settle(2)
+	check(cam._target.distance_to(aim)>.02,"two fingers pan")
+	hud._reset_button.pressed.emit()
+	pad.open("Run")
+	await settle(3)
+
 	# Back closes one thing at a time and never quits on the first press.
+	pad.clear(1)
+	await settle(2)
+	pad._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	check(not pad.bare,"back brings the controls up first")
 	pad.specs()
 	await settle(2)
 	pad._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
@@ -214,7 +285,7 @@ func _run() -> void:
 		var dp:float=lab.scale.x/InputProfile.dp(root)
 		check(view.grow(1).encloses(Rect2(lab.position,lab.extent*lab.scale)),"lab fits %s"%shape[0])
 		check(lab.beside==(shape[1]<560.),"lab arrangement on %s"%shape[0])
-		for i in 6:
+		for i in lab.pages.size():
 			lab.select(i)
 			await settle(2)
 			for surface in [lab,lab.pages[i]]:

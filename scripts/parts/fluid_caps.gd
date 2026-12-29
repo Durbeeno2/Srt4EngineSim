@@ -9,7 +9,7 @@ const PS_FACE := 9.4
 ## Six broad lands separated by concave finger pockets. Each section gives
 ## the outside radius, height and pocket depth. The inner wall follows the
 ## pockets up to the underside of the crown. The flat print land stays round.
-static func _grip(sections: Array, half_angle: float) -> ArrayMesh:
+static func _grip(sections: Array, half_angle: float, turn := 0.0) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var prev := PackedVector3Array()
@@ -17,7 +17,7 @@ static func _grip(sections: Array, half_angle: float) -> ArrayMesh:
 		var ring := PackedVector3Array()
 		for i in 120:
 			var a := TAU*i/120
-			var t := absf(wrapf(a,0,PI/3)-PI/6)/half_angle
+			var t := absf(wrapf(a+turn,0,PI/3)-PI/6)/half_angle
 			var cut := (1.0-minf(t*t,1.0))*(1.0-smoothstep(.80,1.06,t))
 			var r: float = section[0]-section[2]*cut
 			ring.append(Vector3(r*cos(a),section[1],r*sin(a)))
@@ -102,9 +102,11 @@ static func _oil_print() -> ArrayMesh:
 ## rear product photos show the raised wheel, lettering, baffles and blade.
 ## Indicator length and range marks are visual estimates, not calibration.
 static func steering() -> Dictionary:
-	var shell := _grip([[16.2,1.5,0],[17.45,1.5,0],[17.45,6,0],[23.2,6,3],
-		[23.2,-.45,3],[23.6,-.8,3],[24.6,-.8,3],[25,-.35,3],[25,7.9,3],
-		[24.65,8.6,3],[24,8.95,3],[20.4,8.95,0],[19.95,PS_FACE,0],[19.2,PS_FACE,0]],.30)
+	# The skirt flares from 45 mm at the face to 52.5 mm at its lower edge. Two of the
+	# six lands point straight forward and back (00-engine-out/07 and 00-engine-bay/05).
+	var shell := _grip([[16.2,1.5,0],[17.45,1.5,0],[17.45,6,0],[21.6,6,2.4],
+		[24.4,-.45,3],[24.8,-.8,3],[25.8,-.8,3],[26.2,-.35,3],[23.4,7.7,2.7],
+		[23,8.5,2.6],[22.4,8.95,2.5],[20.4,8.95,0],[19.95,PS_FACE,0],[19.2,PS_FACE,0]],.30,PI/6)
 	var core := MeshKit.lathe(PackedVector2Array([Vector2(0,-32),Vector2(5,-29),
 		Vector2(5,-23),Vector2(8.65,-22.8),Vector2(8.65,-22.1),Vector2(5,-21.7),
 		Vector2(5,-15),Vector2(11.6,-14.2),Vector2(11.6,-13.3),Vector2(5,-12.9),

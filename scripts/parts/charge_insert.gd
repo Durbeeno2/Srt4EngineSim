@@ -1,23 +1,26 @@
-## 2004 PL VIN S, charge air cooler to throttle body Figs. 15 & 27.
-## refs/30-charge-pipes/08, Modern Performance 220273 (installed and
-## loose) and 701162 connector views. Scaled to the existing hose diameter.
-## Locations and dimensions are photo fits, not factory tolerances.
+## Moulded insert of the cold charge hose 5278973AF, PL 14-46 and 11-10 Figs. 15 and 27.
+## Measured on the loose hose in refs/30-charge-pipes/08: rings 90 mm apart, sensor nearer to the
+## throttle, pressure fitting 29 mm further down. Plug views: Modern Performance 220273, 701162.
 extends RefCounted
 
-const I = preload("res://scripts/parts/induction.gd")
+const H = preload("res://scripts/parts/charge_hoses.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
+const Line = preload("res://scripts/parts/line_kit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 const PLASTIC := Color("#272a2d")
 const RUBBER := Color("#38393c")
 const TIN := Color("#b9b6ab")
 const AXIAL := F.FLAT
+## The sensor's socket stands this much above the seat drawn below, and its plug with it.
+const LIFT := 3.8
+## Length of the pressure fitting and the place of the sensor's wires above the insert.
+const TAP_LENGTH := 20.1
+const WIRES := 41.2+LIFT
 
 
 ## Local +Y goes out of the insert. The red lock faces up the hose.
 static func _frame() -> Basis:
-	var normal := I.COLD_INSERT_AXIS.normalized()
-	var side := I._basis_along(normal).x
-	return Basis(normal.cross(side),side,-normal)
+	return Basis(H.SIDE.cross(H.AXIS),H.SIDE,H.AXIS)
 
 
 static func pull(key:String) -> Vector3:
@@ -46,57 +49,63 @@ static func release(group:Node3D, port:Vector3, t:float) -> void:
 
 
 static func _insert(out:Dictionary) -> void:
-	var side := _frame().y
-	var bore := I._basis_along(I.COLD_INSERT_AXIS)*Basis(Vector3.RIGHT,PI/2)
-	var end := I.COLD_INSERT_LENGTH
-	var sleeve := F.turn([[30.9,0],[31.9,0],[32.6,1],[32.6,9.2],[32.1,10.2],
-		[32.1,end-10.2],[32.6,end-9.2],[32.6,end-1],[31.9,end],[30.9,end]],
-		I.COLD_INSERT_START,bore,48)
-	var cuts := [[I.cold_tap(),side,1.65,-7,6],[I.cold_iat(),side,6.75,-7,6]]
+	var side := H.SIDE
+	var along := Basis(Quaternion(Vector3.UP,H.AXIS))
+	# Bore, the two ends inside the hoses, a pair of stop ribs next to each and the smooth middle.
+	var sleeve := F.turn([[27.4,-59],[28.7,-59],[29.35,-57.5],[29.35,-33],[34.2,-33],[34.5,-32.4],[34.5,-29],[34,-28.5],[32,-28.4],[32,-27],
+		[33,-26.9],[33.4,-26.4],[33.4,-23.6],[33,-23.1],[30.4,-22.8],[29.9,-22],[29.9,30.4],[30.4,31],[33,31.1],[33.4,31.6],[33.4,34.2],[33,34.6],
+		[32,34.7],[32,35.7],[34,35.8],[34.5,36.3],[34.5,37.9],[34.2,38.5],[29.35,38.5],[29.35,63.5],[28.7,65],[27.4,65],[27.4,-59]],H.MIDDLE,along,64)
+	var cuts := [[H.tap_seat(),side,1.9,-7,6],[H.sensor_seat(),side,6.75,-7,6]]
 	out["ChargeInsert"] = [F.port_shell(K.merge([sleeve]),cuts),PLASTIC,.07]
 	var rings := []
-	for s in [0.0,end-9.0]:
-		rings.append(F.turn([[32.4,0],[34,0],[34.75,.65],[34.75,1.35],[34.4,1.75],
-			[34.4,7.25],[34.75,7.65],[34.75,8.35],[34,9],[32.4,9],[32.4,0]],
-			I.COLD_INSERT_START+bore.y*s,bore,48))
+	for s:float in H.RINGS:
+		rings.append(F.turn([[35.02,-8.4],[37.4,-8.4],[40.2,-5.6],[41,-4.3],[41,4.3],[40.2,5.6],[37.4,8.4],[35.02,8.4],[35.02,-8.4]],H.MIDDLE+H.AXIS*s,along,64))
 	out["ChargeFerrules"] = [K.merge(rings),Color("#1c2023"),.34]
-	# Hollow take-off under the temperature sensor. The pressure transducer
-	# itself is remote, connected through the red #1 solenoid.
-	var tap := F.turn([[1.65,-.45],[4.7,-.45],[4.7,1.8],[3.7,2.7],[2.85,3.1],
-		[2.85,10.3],[3.3,10.8],[3.3,11.6],[2.75,13],[1.65,13],[1.65,-.45]],
-		I.cold_tap(),_frame(),24)
+	# Fitting below the temperature sensor. The pressure transducer itself is remote,
+	# connected through the red hose of solenoid 1.
+	var tap := F.turn([[1.9,-.45],[5.2,-.45],[5.2,.5],[4,1.1],[3.4,1.9],[3.4,16.8],[3.75,17.5],[3.75,18.9],[3.2,TAP_LENGTH],[1.9,TAP_LENGTH],[1.9,-.45]],
+		H.tap_seat(),_frame(),28)
 	out["ChargePressureTap"] = [K.merge([tap]),PLASTIC,.08]
 
 
-## The last nine samples are the hose end and belong to the solenoid
-## harness. A rolled lip sits over the barb and the neck grips the red line.
+## The last 18 mm of the red line carry the rubber elbow, pushed 8 mm further over the barb.
+## A rolled lip sits over the barb and the neck grips the line.
 static func tip_boot(points:PackedVector3Array) -> ArrayMesh:
-	var path := points.slice(-9)
-	path.reverse()
+	var run := Line.flip(points)
+	var path := PackedVector3Array([run[0]+run[1].direction_to(run[0])*8])
+	path.append_array(run)
+	path = Line.even(path,0,26,2.6)
 	var start := path[0]
 	var end := path[-1]
 	var axis := path[-2].direction_to(end)
-	var collar := F.turn([[2.85,0],[4.7,0],[5.1,.45],[5.1,1.55],[4.75,1.95],
-		[4.75,3.5],[4.4,4.13],[2.85,4.13],[2.85,0]],start,_frame(),24)
+	var collar := F.turn([[3.45,0],[5.3,0],[5.7,.45],[5.7,1.55],[5.35,1.95],
+		[5.35,3.5],[5.05,4.13],[3.45,4.13],[3.45,0]],start,_frame(),24)
 	var neck := F.turn([[2,0],[4.17,0],[4.5,.35],[4.5,1.25],[4.12,1.7],
 		[3.45,2.65],[2.1,2.65],[2,2.45],[2,0]],end-axis*.35,
-		I._basis_along(axis)*Basis(Vector3.RIGHT,PI/2),24)
-	path = path.slice(3)
-	var tube := K.tube(path,PackedFloat32Array([4.45,4.58,4.6,4.55,4.4,4.15]),24,false)
+		Basis(Quaternion(Vector3.UP,axis)),24)
+	path = path.slice(1)
+	# Stretched over the fitting's barb, then down to the size of the line.
+	var radii := PackedFloat32Array()
+	var bore := PackedFloat32Array()
+	for k in path.size():
+		var d := float(k)/(path.size()-1)
+		radii.append(lerpf(5.2,4.15,smoothstep(.35,.7,d)))
+		bore.append(lerpf(3.45,2.6,smoothstep(.35,.7,d)))
+	var tube := K.tube(path,radii,24,false)
 	path.reverse()
-	return K.merge([collar,F.piece(tube),F.piece(K.tube(path,2.6,24,false)),neck])
+	bore.reverse()
+	return K.merge([collar,F.piece(tube),F.piece(K.tube(path,bore,24,false)),neck])
 
 
 ## The OEM push-in probe has a windowed cage, a blue bead thermistor,
 ## and a flanged barrel retained in rubber. The cage sits inside the bore.
 static func _sensor(out:Dictionary) -> void:
 	var grommet := F.turn([[5.55,-4],[7.75,-4],[8.15,-3.6],[8.15,-2.7],
-		[6.75,-1.5],[6.75,1.05],[8.5,1.05],[8.7,1.5],[8.7,2.1],[8.2,2.6],
-		[5.55,2.6],[5.55,-4]])
+		[6.75,-1.5],[6.75,.25],[10.6,.25],[10.8,.7],[10.2,2.4],[8.9,4.2],[7.7,5.2],
+		[5.55,5.2],[5.55,-4]])
 	out["IATGrommet"] = [[grommet],RUBBER,.0]
 	var body := [F.turn([[0,-9.5],[5.45,-9.5],[6.15,-8.3],[6.15,-7.8],
-		[5.55,-7.45],[5.55,2.6],[8.65,2.6],[8.85,3.05],[8.85,4],[8.15,4.55],
-		[6.45,4.55],[6.45,9.2],[0,9.2]])]
+		[5.55,-7.45],[5.55,5.2],[6.6,5.2],[6.6,6],[4.7,6.6],[4.7,9.2+LIFT],[0,9.2+LIFT]])]
 	var pins := []
 	for s in [-1.0,1.0]:
 		body.append(F.plate(1.15,3.35,.5,11,Vector3(2.35*s,-14.85,0),AXIAL))
@@ -111,9 +120,9 @@ static func _sensor(out:Dictionary) -> void:
 	var bead := F.turn([[0,-19],[.85,-18.7],[1.2,-18],[1.2,-16.9],[.9,-16],[0,-15.7]],
 		Vector3.ZERO,Basis.IDENTITY,16)
 	out["IATProbe"] = [[bead],Color("#489bc4"),.06]
-	F.socket(body,pins,Vector3.UP*10,Basis.IDENTITY,2)
+	F.socket(body,pins,Vector3.UP*(10+LIFT),Basis.IDENTITY,2)
 	for s in [-1.0,1.0]:
-		body.append(F.plate(.95,1.45,.35,5.8,Vector3(5.15*s,22,-6.2),AXIAL))
+		body.append(F.plate(.95,1.45,.35,5.8,Vector3(5.15*s,22+LIFT,-6.2),AXIAL))
 	out["IATSensor"] = [body,PLASTIC,.06]
 	out["IATContacts"] = [pins,TIN,.71]
 
@@ -171,12 +180,14 @@ static func _plug(out:Dictionary) -> void:
 static func build() -> Dictionary:
 	var parts := {}
 	_sensor(parts)
+	var fixed := parts.keys()
 	_plug(parts)
-	var mount := Transform3D(_frame(),I.cold_iat()*K.MM)
+	var mount := Transform3D(_frame(),H.sensor_seat()*K.MM)
 	for key in parts:
+		var place := mount if key in fixed else mount.translated_local(Vector3.UP*LIFT*K.MM)
 		var pieces:Array = parts[key][0]
 		for piece in pieces:
-			piece[1] = mount*piece[1]
+			piece[1] = place*piece[1]
 		parts[key][0] = K.merge(pieces)
 	_insert(parts)
 	return parts

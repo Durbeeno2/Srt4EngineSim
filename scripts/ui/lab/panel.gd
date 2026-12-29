@@ -5,15 +5,17 @@ extends "res://scripts/ui/lab/surface.gd"
 const VIEWS := [
 	preload("res://scripts/ui/lab/live.gd"), preload("res://scripts/ui/lab/flows.gd"),
 	preload("res://scripts/ui/lab/scope.gd"), preload("res://scripts/ui/lab/faults.gd"),
-	preload("res://scripts/ui/lab/codes.gd"), preload("res://scripts/ui/lab/rig.gd")]
-const TABS := ["Live data","Flow","Scope","Faults","Codes","Test rig"]
+	preload("res://scripts/ui/lab/codes.gd"), preload("res://scripts/ui/lab/rig.gd"),
+	preload("res://scripts/ui/lab/circuits.gd")]
+const TABS := ["Live data","Flow","Scope","Faults","Codes","Test rig","Wiring"]
 const PROMPTS := [
 	"The sensors page pairs physical values with the signals the controller uses.",
 	"Each arrow follows a calculated flow. Switch circuits to compare the branches.",
 	"Hold the trace and drag across a plot to read all channels at the same time.",
 	"Apply faults separately or together. Some mechanical faults never set a code.",
 	"Check the test conditions before clearing. A key cycle starts a new trip.",
-	"The rig holds speed in neutral. Its road signal drives air cooling and monitors only."]
+	"The rig holds speed in neutral. Its road signal drives air cooling and monitors only.",
+	"Touch a cavity, then place a lead on it. Wire colors and cavities follow the 2004 wiring diagrams."]
 const DIMENSIONS := Vector2(1840,1000)
 ## A phone is wider than the rack. Tabs beside the page and a narrow
 ## control column let every page draw a fifth larger.
@@ -27,10 +29,11 @@ var pages:Dictionary={}
 var _tip:=""
 var _tip_until:=0
 var _return_to_back:=false
+var waves:Object # Pressure waves behind the engine sound
 
 
 func build() -> void:
-	for i in TABS.size(): button("Tab"+str(i),TABS[i],0,0,195,74,select.bind(i),28)
+	for i in TABS.size(): button("Tab"+str(i),TABS[i],0,0,170,74,select.bind(i),26)
 	button("Close","Back to engine",0,0,284,74,leave.bind(""),28)
 	button("Key","Key off",0,0,185,64,_key)
 	button("Start","Crank",0,0,224,64,_start)
@@ -69,14 +72,14 @@ func arrange(phone:bool) -> void:
 	size=extent
 	var at:={}
 	if phone:
-		for i in TABS.size(): at["Tab"+str(i)]=Rect2(0,i*118,170,110)
+		for i in TABS.size(): at["Tab"+str(i)]=Rect2(0,i*102,170,94)
 		at.Close=Rect2(0,716,170,110)
 		at.merge({"Key":Rect2(1552,100,112,90),"Start":Rect2(1670,100,112,90),"Throttle":Rect2(1556,226,222,84),
 			"Unload":Rect2(1552,418,230,78),"Pause":Rect2(1552,536,96,90),
 			"Normal":Rect2(1654,536,61,90),"Fast":Rect2(1721,536,61,90),"Alerts":Rect2(1552,636,230,90)})
 		for i in 3: at["Hold"+str(i)]=Rect2(1552+i*78.,318,74,90)
 	else:
-		for i in TABS.size(): at["Tab"+str(i)]=Rect2(293+i*208,12,195,74)
+		for i in TABS.size(): at["Tab"+str(i)]=Rect2(293+i*179,12,170,74)
 		at.Close=Rect2(1556,12,284,74)
 		at.merge({"Key":Rect2(1394,334,185,64),"Start":Rect2(1590,334,224,64),"Throttle":Rect2(1394,459,420,60),
 			"Unload":Rect2(1394,610,420,59),"Pause":Rect2(1394,744,191,64),
@@ -110,6 +113,7 @@ func select(index:int) -> void:
 		child.position=_page_origin()
 		child.size=Vector2(BODY_WIDTH,BODY_HEIGHT)
 		child.sim=sim
+		if "waves" in child: child.waves=waves
 		child.message.connect(notice)
 		child.navigate.connect(select)
 		child.inspect.connect(leave)
@@ -131,6 +135,8 @@ func enter() -> void:
 
 
 func leave(part:String) -> void:
+	for child in pages.values():
+		if child.has_method("stop"): child.stop()
 	get_tree().quit_on_go_back=_return_to_back
 	sim.time_rate=1.
 	sim.liquid.thermal_rate=1.
@@ -148,7 +154,7 @@ func _input(event:InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		leave("")
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode>=KEY_1 and event.keycode<=KEY_6:
+		if event.keycode>=KEY_1 and event.keycode<=KEY_7:
 			select(event.keycode-KEY_1)
 			get_viewport().set_input_as_handled()
 
@@ -246,7 +252,7 @@ func _draw_phone() -> void:
 	heading("Speed",1556,516,110)
 	word(clock(sim.elapsed),1666,516,114,21,MUTED,true,2)
 	heading("Trip %d"%sim.obd.trip,1556,756,110)
-	word("%d fault%s"%[sim.faults.size(),"" if sim.faults.size()==1 else "s"],1662,756,118,22,ORANGE if sim.faults.size() else MUTED,true,2)
+	word("%d fault%s"%[sim.fault_count(),"" if sim.fault_count()==1 else "s"],1662,756,118,22,ORANGE if sim.fault_count() else MUTED,true,2)
 	word("Heat ×%.0f"%sim.liquid.thermal_rate,1556,794,224,21,YELLOW if sim.liquid.thermal_rate>1. else MUTED,true)
 
 
@@ -276,5 +282,5 @@ func _draw() -> void:
 	word(clock(sim.elapsed),1668,710,144,23,MUTED,true,2)
 	rule(0,936,1840)
 	word(_tip if _tip!="" else PROMPTS[page],4,969,1380,23,ORANGE if _tip!="" else MUTED)
-	var state:="TRIP %02d   /   HEAT ×%d   /   %d FAULT%s"%[sim.obd.trip,sim.liquid.thermal_rate,sim.faults.size(),"" if sim.faults.size()==1 else "S"]
-	word(state,1400,969,436,22,ORANGE if sim.faults.size() else MUTED,true,2)
+	var state:="TRIP %02d   /   HEAT ×%d   /   %d FAULT%s"%[sim.obd.trip,sim.liquid.thermal_rate,sim.fault_count(),"" if sim.fault_count()==1 else "S"]
+	word(state,1400,969,436,22,ORANGE if sim.fault_count() else MUTED,true,2)

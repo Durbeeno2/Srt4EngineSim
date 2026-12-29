@@ -1,53 +1,82 @@
-## 2004 PL 21-83 and Figs. 121, 147, 203–204. EDV DDR 2004 catalog
-## pp. 251/253 and Modern Performance 04-05 T850 input/output diagrams.
-## Axes are parallel to +X. The factory ratios constrain the pitch circles.
-## Used gearset eBay 393083201803 and 404483473705, second 393083187452,
-## MP 1901/5534 idler plate and the Autowerks T850 cluster photo. End view,
-## external shoulders and idler seat compared against user photos 9460–62. Tooth
-## counts combine photo estimates and ratio fits. All profiles are fitted.
+## 2004 PL 21-53 Fig. 1, 21-104 Fig. 121, 21-111 Fig. 147, 21-127 Figs. 203
+## and 204. The three sections are drawn to scale, so every radius and
+## station below is measured from them. The 86.09 mm between the input and
+## intermediate axes sets the scale. The 23.8 mm input spline and the two
+## 30 mm bearing bores then come out within 2 %. Owner photos 1000639460–62
+## confirm the outlines, the hex of the fifth gear nut and the end view.
+## Tooth counts combine photo counts with the PL 21-83 ratios. Helix angles,
+## tooth forms and the angular position of slots and drillings are fitted.
+## Axes are parallel to +X, millimetres in the unmirrored engine frame.
 extends RefCounted
 
 const K = preload("res://scripts/parts/mesh_kit.gd")
+const Fit = preload("res://scripts/parts/t850_fit.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 const IN := Vector3.ZERO
-const OUT := Vector3(0,-44,74)
-const IDLER := Vector3(0,-54.59603,-32.85592)
+const OUT := Vector3(0,-50.465,69.752)
+const IDLER := Vector3(0,-51.42637,-37.62401)
 const IDLER_TEETH := 39
-const IDLER_LOCK_X := 481.8
+const IDLER_LOCK_X := 522.5
+# The lock screw of the idler shaft leans this much out of the horizontal,
+# 1000639458 and 59.
+const LOCK_LEAN := .0899
 const ALONG := Basis(Vector3.DOWN,Vector3.RIGHT,Vector3.BACK)
+const SECTION := Basis(Vector3.UP,Vector3.BACK,Vector3.RIGHT)
 const STEEL := Color("#a2a7aa")
 const GROUND := Color("#d6d7cd")
 const DARK := Color("#575e64")
 const BRONZE := Color("#d19c4d")
 const BLACK := Color("#272c30")
-const STATIONS := [359,403,423,465,484]
+# Mesh planes of the five pairs, reverse, and the synchronizer centers.
+const STATIONS := [374.1,426.2,447.4,505.2,524.1]
+const REVERSE_X := 576.5
+const HUBS := [398.7,476.8,551.9]
 # Nine loose wheels in the takeout photo read approximately 39/45/45/30/38
 # and 37/52/34/62 teeth. Complementary counts use PL 21-83 to two decimals.
 const PAIRS := [[17,62],[22,45],[30,41],[38,37],[45,34]]
 const HELICES := [.43,.52,.59,.59,.51]
-const SECTION := Basis(Vector3.UP,Vector3.BACK,Vector3.RIGHT)
-const HUBS := [381,444,505]
-const HUB_OD := [82,68,64]
+# Start and end of the teeth on the input and on the driven wheel.
+const FACES := [[[361.6,384.0],[363.2,385.1]],[[416.4,437.1],[415.9,435.9]],
+	[[438.0,458.0],[437.9,456.4]],[[497.3,514.2],[497.4,513.7]],[[515.4,531.7],[515.6,533.5]]]
+# Cross drillings: station, outer radius and drill radius.
+const OIL_IN := [[448.0,24.0,2.55],[478.1,24.2,2.55],[504.6,22.2,2.55]]
+const OIL_OUT := [[376.4,24.3,1.5],[400.4,22.8,2.0],[423.4,21.2,2.35],[528.9,17.85,2.7],[553.6,18.4,2.5],[574.0,16.5,1.4]]
+const GALLERY := 5.0
+# Sealed end bearings. The input bearing measures as a 6306, 72 × 30 × 19.
+const END_FACE := 605.7
+const END_BORE := 15.0*Fit.TRUE
+const END_R := [36.0*Fit.TRUE,33.0]
+const END_W := [19.0*Fit.TRUE,17.0]
+const END_CLIP_X := 602.2
+# Final drive, PL 21-53 Fig. 1: from the intermediate shaft to the axle.
+const FINAL_X := 326.0
+const FINAL_DIR := Vector2(44.165,125.448)
+const FINAL_GAP := 132.995
+# Common synchronizer dimensions from Figs. 121, 147, 203 and 204.
+const DOGS := 36
+const SPLINE_R := 47.0
+const SLEEVE_R := 56.0
+const GROOVE_R := 50.4
+const GROOVE_W := 8.4
+const SLEEVE_W := 22.2
 
 
-static func _put(out:Dictionary,key:String,parts:Array,c:Color,d:Vector3,metal:=.73) -> void:
-	out[key]=[K.merge(parts),c,metal,d*K.MM]
+static func _put(out:Dictionary,key:String,parts:Array,c:Color,metal:=.73) -> void:
+	out[key]=[K.merge(parts),c,metal,Vector3.ZERO]
 
 
 static func _p(axis:Vector3,x:float) -> Vector3:
 	return axis+Vector3.RIGHT*x
 
 
-static func _pull(axis:Vector3,x:float) -> Vector3:
-	var lane := Vector3(0,54,-37) if axis==IN else Vector3(0,-48,52)
-	if axis==IDLER: lane=Vector3(0,-129,-63)
-	return lane+Vector3.RIGHT*((x-342)*.81)
+## Turned part. The profile lists radius and engine station.
+static func _turned(axis:Vector3,profile:Array,segments:=64) -> Array:
+	return F.turn(profile,axis,ALONG,segments)
 
 
-static func _ring(p:Vector3,r:float,R:float,w:float,segments:=40) -> Array:
-	var b := minf(.54,minf((R-r)*.28,w*.18))
-	var h := w*.5
-	return F.turn([[r,-h],[R-b,-h],[R,-h+b],[R,h-b],[R-b,h],[r,h],[r,-h]],p,ALONG,segments)
+static func _ring(axis:Vector3,r:float,R:float,a:float,b:float,segments:=48) -> Array:
+	var c := minf(.5,minf((R-r)*.28,(b-a)*.2))
+	return _turned(axis,[[r,a],[R-c,a],[R,a+c],[R,b-c],[R-c,b],[r,b],[r,a]],segments)
 
 
 static func _join(st:SurfaceTool,a:PackedVector3Array,b:PackedVector3Array) -> void:
@@ -82,8 +111,10 @@ static func _tooth(n:int,r:float,root:float,tip:float,lash:float) -> Array:
 	return result
 
 
+## Toothed annulus. [param p] is the point of mesh, [param mid] moves the
+## face along the axis without changing the helix there.
 static func _rim(p:Vector3,n:int,r:float,bore:float,w:float,slope:float,phase:float,
-		height:=0.82,lash:=.012,max_passes:=6) -> Array:
+		height:=0.82,lash:=.012,max_passes:=6,mid:=0.0) -> Array:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
@@ -105,6 +136,7 @@ static func _rim(p:Vector3,n:int,r:float,bore:float,w:float,slope:float,phase:fl
 		var x := lerpf(-h+bev,h-bev,(pass_id-1.0)/passes)
 		var edge := pass_id==0 or pass_id==passes+2
 		if edge: x = -h if pass_id==0 else h
+		x += mid
 		var points := PackedVector3Array()
 		var bore_points := PackedVector3Array()
 		for i in n:
@@ -126,75 +158,107 @@ static func _rim(p:Vector3,n:int,r:float,bore:float,w:float,slope:float,phase:fl
 	return F.piece(K._finish(st))
 
 
-static func _clip(p:Vector3,r:float,clock:float,depth:=1.24) -> Array:
-	var a := K.circle(r+2.3,Vector2.ZERO,56,clock+.12,clock+TAU-.12)
-	var b := K.circle(r,Vector2.ZERO,56,clock+.12,clock+TAU-.12)
-	b.reverse()
-	a.append_array(b)
-	return F.piece(K.extrude(a,depth),p,Basis(Vector3.UP,Vector3.BACK,Vector3.RIGHT))
+## Teeth between two stations around a mesh plane.
+static func _teeth(axis:Vector3,station:float,face:Array,n:int,r:float,bore:float,slope:float,phase:float) -> Array:
+	return _rim(_p(axis,station),n,r,bore,face[1]-face[0],slope,phase,1.0,.014,8,(face[0]+face[1])*.5-station)
 
 
-static func _rollers(p:Vector3,r:float,w:float,n:int,rr:float) -> Array:
-	var parts := []
-	var pin: ArrayMesh = _ring(Vector3.ZERO,.0,rr,w,10)[0]
+static func _clip(axis:Vector3,a:float,b:float,r:float,R:float,clock:float) -> Array:
+	var rim := K.circle(R,Vector2.ZERO,56,clock+.12,clock+TAU-.12)
+	var inner := K.circle(r,Vector2.ZERO,56,clock+.12,clock+TAU-.12)
+	inner.reverse()
+	rim.append_array(inner)
+	return F.piece(K.extrude(rim,b-a),_p(axis,(a+b)*.5),SECTION)
+
+
+## A row of rollers between two stations, drawn as plain prisms. Forty-odd
+## needles per bearing would otherwise cost more than the gear around them.
+static func _pins(axis:Vector3,a:float,b:float,pitch:float,rr:float,n:int,sides:=8) -> Array:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in n:
-		var radial := Vector3.UP.rotated(Vector3.RIGHT,TAU*i/n)
-		# pin is the bare lathe mesh. Restore the shaft axis when placing it.
-		parts.append(F.piece(pin,p+r*radial,ALONG))
-	for s in [-1,1]:
-		parts.append(_ring(p+Vector3.RIGHT*s*(w*.5+.40),r-rr*.8,r+rr*.8,.77,24))
+		var c := axis+Vector3.UP.rotated(Vector3.RIGHT,TAU*i/n)*pitch
+		var near := PackedVector3Array()
+		var far := PackedVector3Array()
+		for j in sides:
+			var o := c+Vector3.UP.rotated(Vector3.RIGHT,TAU*j/sides)*rr
+			near.append((o+Vector3.RIGHT*a)*K.MM)
+			far.append((o+Vector3.RIGHT*b)*K.MM)
+		st.set_smooth_group(1)
+		_join(st,near,far)
+		st.set_smooth_group(-1)
+		for j in range(1,sides-1):
+			for v in [near[0],near[j],near[j+1],far[0],far[j+1],far[j]]: st.add_vertex(v)
+	return F.piece(K._finish(st))
+
+
+## Caged needle bearing: rows of rollers with the cage between and beside.
+static func _needles(axis:Vector3,a:float,b:float,r:float,R:float,rr:float,n:int,rows:=1) -> Array:
+	var parts := []
+	var land := 1.6
+	var row := (b-a-land*(rows+1))/rows
+	for i in rows+1:
+		var x := a+i*(row+land)
+		parts.append(_ring(axis,r+.12,R-.12,x,x+land,40))
+	for i in rows:
+		var x := a+land+i*(row+land)
+		parts.append(_pins(axis,x+.1,x+row-.1,(r+R)*.5,rr,n))
 	return parts
 
 
-# PL 21-71 Figs. 43/44, 21-103. The input runs directly in a
-# case-mounted needle bearing. Only the intermediate has a pressed
-# front inner race and journal snap ring (PL 21-119/120).
+# Input bearing 5069049AA, Fig. 1 item 25 and the case drawing of the parts book. The drawn
+# shell of the rollers, its flange and the guide tube of the release bearing are one piece
+# with a lip seal in front of the rollers. The input shaft runs on the rollers.
 static func _input_needles(out:Dictionary) -> void:
-	var p:=_p(IN,326.08)
-	var d:=_pull(IN,326.08)
-	_put(out,"TInputFrontBearing",[F.turn([[13.65,-10],[26.3,-10],[27,-9.2],
-		[27,9.2],[26.3,10],[13.65,10],[13.65,8.45],[17.24,8.45],
-		[17.24,-8.45],[13.65,-8.45],[13.65,-10]],p,ALONG,72)],STEEL,d)
-	_put(out,"TInputFrontBearingRollers",_rollers(p,15.11,15.25,20,2.03),GROUND,d)
+	var cage:=[_ring(IN,14.6,20.7,343.0,344.2),_ring(IN,14.6,20.7,357.5,358.2)]
+	for i in 12:
+		var b:=Basis(Vector3.RIGHT,TAU*(i+.5)/12)
+		cage.append(F.piece(K.box(Vector3(13.4,3.0,.5)),IN+Vector3.RIGHT*350.85+b.y*18.4,b))
+	_put(out,"TInputFrontBearing",[_turned(IN,[[12.4,283.5],[14.6,283.5],[15.5,283.9],[15.9,284.9],[15.9,331.9],[16.1,332.6],[16.8,332.95],
+		[26.0,332.95],[26.6,333.55],[26.6,335.5],[26.0,336.1],[24.6,336.15],[23.6,337.2],[23.6,359.0],[23.1,359.5],[14.2,359.5],[14.2,358.3],
+		[21.95,358.3],[21.95,334.6],[16.2,334.6],[14.9,334.1],[14.25,332.8],[14.25,285.6],[13.9,285.15],[12.4,285.15],[12.4,283.5]],72)],GROUND)
+	_put(out,"TInputFrontBearingSeal",[_turned(IN,[[14.4,335.0],[21.9,335.0],[21.9,342.0],[20.4,342.0],[20.4,336.9],[16.2,336.9],[15.4,341.0],
+		[14.0,341.9],[13.2,341.2],[13.5,339.5],[14.2,337.5],[14.4,335.0]],72)],Color("#262626"),.12)
+	_put(out,"TInputFrontBearingCage",cage,STEEL)
+	_put(out,"TInputFrontBearingRollers",[_pins(IN,344.4,357.4,17.65,4.2,12,14)],GROUND)
 
 
-const END_X:=547.10
-const END_CLIP_X:=551.12
-
-
-static func _bearing(out:Dictionary,key:String,axis:Vector3,sealed:bool) -> void:
-	var x:=END_X if sealed else 342.0
-	var p := _p(axis,x)
-	var d := _pull(axis,x)
-	var outer := 30.0 if sealed and axis==IN else 27.0
-	var land := 16.85 if sealed and axis==IN else 16.1
-	var track := outer-3.1
-	var roller := (track-land)*.5-.08
-	var mid := .5*(land+track)
-	var race := [[track,-4.7],[track+.35,-5],[outer-1,-5],[outer,-4]]
-	if sealed:
-		# The case clip engages the outside of the bearing, independently
-		# of the inner snap ring on the end of the shaft. Figs. 56 and 61.
-		race.append_array([[outer,3.49],[outer-.94,3.49],[outer-.94,4.55],[outer,4.55]])
-		var od_clip:=_clip(_p(axis,END_CLIP_X),outer-.74,.65,.93)
-		_put(out,("TInput" if axis==IN else "TIntermediate")+"EndCirclip",[od_clip],DARK,d+Vector3.RIGHT*23)
-		# Two recessed seal lips, with the polished race visible on both faces.
-		var seals := []
-		for side in [-1,1]:
-			var b := ALONG if side==1 else Basis(Vector3.UP,Vector3.LEFT,Vector3.BACK)
-			seals.append(F.turn([[land+.08,3.91],[track-.08,3.91],[track-.08,4.56],
-				[track-.58,4.68],[track-.88,4.47],[land+.85,4.47],
-				[land+.56,4.75],[land+.19,4.75],[land+.08,4.5],[land+.08,3.91]],p,b,64))
-		_put(out,key+"Seal",seals,Color("#151f2d") if axis==IN else BLACK,d+Vector3.RIGHT*10,.06)
-		_put(out,key+"OilBore",[F.turn([[6.34,539],[6.34,547],[6.06,546.8],
-			[5.97,540.5],[6.34,539]],axis,ALONG,44)],Color("#141519"),d,.08)
-	race.append_array([[outer,4.7],[outer-.28,4.95],[track+.34,4.95],[track,4.52],[track,-4.7]])
-	var inner:=F.turn([[13.07,-4.9],[13.4,-5.2],[land-.5,-5.2],[land,-4.7],
-		[land,4.2],[land-.3,4.55],[land-.3,4.95],[land-.8,5.2],
-		[13.35,5.2],[13.07,4.85],[13.07,-4.9]],p,ALONG,56)
-	_put(out,key,[F.turn(race,p,ALONG,72)],STEEL,d)
-	_put(out,key+"Inner",[inner],STEEL,d)
-	_put(out,key+"Rollers",_rollers(p,mid,5.9 if sealed else 8,13 if roller>4.5 else 15,roller),GROUND,d)
+static func _bearing(out:Dictionary,axis:Vector3) -> void:
+	var i := 0 if axis==IN else 1
+	var key := ("TInput" if i==0 else "TIntermediate")+"EndBearing"
+	var b := END_FACE
+	var a:float = b-END_W[i]
+	var R:float = END_R[i]
+	var land := 20.0 if i==0 else 19.9
+	var track := 30.7 if i==0 else 26.6
+	var ball := 6.2 if i==0 else 4.76
+	var pitch := 25.4 if i==0 else 23.2
+	var mid := (a+b)*.5
+	# Snap ring groove near the outer face, a shallow ball track inside.
+	_put(out,key,[_turned(axis,[[track,a],[R-1.2,a],[R,a+1.2],[R,END_CLIP_X-.75],[R-2.1,END_CLIP_X-.75],
+		[R-2.1,END_CLIP_X+.75],[R,END_CLIP_X+.75],[R,b-.7],[R-.7,b],[track,b],[track,mid+3.6],
+		[track+1.0,mid+1.6],[track+1.0,mid-1.6],[track,mid-3.6],[track,a]],80)],STEEL)
+	_put(out,key+"Inner",[_turned(axis,[[END_BORE+.02,a+.4],[END_BORE+.5,a],[land,a],[land,mid-3.6],[land-.9,mid-1.6],
+		[land-.9,mid+1.6],[land,mid+3.6],[land,b],[END_BORE+.5,b],[END_BORE+.02,b-.4],[END_BORE+.02,a+.4]],64)],STEEL)
+	var balls := []
+	var n := 8 if i==0 else 10
+	var arc := []
+	for j in 9: arc.append([ball*sin(j*PI/8),-ball*cos(j*PI/8)])
+	arc[0][0]=0.0
+	arc[8][0]=0.0
+	for j in n:
+		balls.append(F.turn(arc,_p(axis,mid)+Vector3.UP.rotated(Vector3.RIGHT,TAU*j/n)*pitch,ALONG,14))
+	for s in [-1,1]:
+		balls.append(_ring(axis,pitch-1.7,pitch+1.7,mid+s*ball*.62-.35,mid+s*ball*.62+.35,40))
+	_put(out,key+"Rollers",balls,GROUND)
+	var seals := []
+	for s in [-1.0,1.0]:
+		var x:float = (b if s>0 else a)-s*1.1
+		seals.append(_turned(axis,[[land+.06,x-.45],[track-.06,x-.45],[track-.06,x+.45],[land+.06,x+.45],[land+.06,x-.45]],64))
+	_put(out,key+"Seal",seals,Color("#151f2d") if i==0 else BLACK,.06)
+	# The case ring sits in that groove and bears on the end cover.
+	# Figs. 31, 56 and 61. The shaft ring is separate, Figs. 122 and 199.
+	_put(out,("TInput" if i==0 else "TIntermediate")+"EndCirclip",[_clip(axis,END_CLIP_X-.62,END_CLIP_X+.62,R-1.95,R+2.7,.93)],DARK)
 
 
 # Sachs K70344-01 and MU72182-1. Share one 17-way clocking and
@@ -204,7 +268,7 @@ const SPLINES:=17
 const INPUT_MAJOR:=23.8
 
 
-static func clutch_spline(hub:bool) -> ArrayMesh:
+static func clutch_spline(hub:bool,length:=20.0,size:=1.0) -> ArrayMesh:
 	var profile:=PackedVector2Array()
 	var rim:=PackedVector2Array()
 	var flank:=.29 if hub else .26
@@ -213,30 +277,30 @@ static func clutch_spline(hub:bool) -> ArrayMesh:
 		for f:float in [-.5,-flank,-top,top,flank]:
 			var dir:=Vector2.from_angle((i+f)*TAU/SPLINES)
 			var r:=INPUT_MAJOR*.5 if absf(f)<=top else 10.65
-			profile.append(dir*(r+(.18 if hub else 0.0)))
-			rim.append(dir*(19.2 if hub else 10.46))
-	return K.frame_plate(rim,profile,20) if hub else K.frame_plate(profile,rim,29)
+			profile.append(dir*(r+(.18 if hub else 0.0))*size)
+			rim.append(dir*(19.2 if hub else 10.3)*size)
+	return K.frame_plate(rim,profile,length) if hub else K.frame_plate(profile,rim,length)
 
 
-# PL 21-104 Fig. 121 / 21-111 Fig. 147. Cross-drill from each
-# supported loose gear and synchro hub to the longitudinal oil gallery.
-# Match port_shell's tangent polygon at each curved mouth. Radial
-# clocking and drill diameters are model fits to the sections.
-static func _oil_ways(journal:Array,axis:Vector3,stations:Array) -> Array:
+# Drill each supported loose gear and synchro hub to the oil gallery.
+# Match port_shell's tangent polygon at each curved mouth. Stations and
+# diameters are read from Figs. 121 and 147. The clocking is fitted.
+static func _oil_ways(journal:Array,axis:Vector3,drills:Array) -> Array:
 	var tube:=K.merge([journal])
 	var walls:=[]
-	var radius:=1.5/cos(PI/28)
-	for station in stations:
-		var at:=_p(axis,station)
-		tube=F.port_shell(tube,[[at,Vector3.UP,1.5,-14,14]])
+	for drill in drills:
+		var at:=_p(axis,drill[0])
+		var outside:float=drill[1]
+		var radius:float=drill[2]/cos(PI/28)
+		tube=F.port_shell(tube,[[at,Vector3.UP,drill[2],-outside-1,outside+1]])
 		for side in [-1,1]:
 			var outer:=PackedVector3Array()
 			var inner:=PackedVector3Array()
 			for i in 28:
 				var radial:=Vector3.RIGHT.rotated(Vector3.UP,(i+.5)*TAU/28)*radius
 				var dz2:=radial.z*radial.z
-				outer.append(at+radial+Vector3.UP*side*sqrt(169-dz2))
-				inner.append(at+radial+Vector3.UP*side*sqrt(9-dz2))
+				outer.append(at+radial+Vector3.UP*side*sqrt(outside*outside-dz2))
+				inner.append(at+radial+Vector3.UP*side*sqrt(GALLERY*GALLERY-dz2))
 			var st:=SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			BlockHead._strip(st,outer,inner)
@@ -246,93 +310,92 @@ static func _oil_ways(journal:Array,axis:Vector3,stations:Array) -> Array:
 
 
 static func _shaft(out:Dictionary) -> void:
-	# Splines stop just behind the clutch boss. Relief, polished bearing
-	# journal and thickened shoulder occupy the long neck ahead of first.
-	var journal := F.turn([[0,245],[9.7,245],[10.52,246.3],[10.52,275.8],
-		[10.45,276.2],[10.45,280],[10.8,281],[12.1,282],[12.4,283],
-		[12.4,308],[12.1,308.6],[12.1,310.2],[13,311],[13,348.7],[14.7,349.3],[15.4,350.2],[15.4,367],
-		[14.2,368],[14.2,392],[15.5,393.5],[15.5,410],[13,412.4],
-		[13,493],[12.7,494],[12.7,502],[13,502.5],[13,552.35],[12.52,552.35],
-		[12.52,553.13],[13,553.13],[12.6,553.32],[8.4,553.32],[7,551.6],[7,548.2],[6.4,547.5],[6.4,538],[3,536],
-		[3,413],[0,411]],IN,ALONG,56)
-	var drive:=_oil_ways(journal,IN,[423,444,465])
-	drive.append(F.piece(clutch_spline(false),_p(IN,261.25),Basis(Vector3.UP,Vector3.BACK,Vector3.RIGHT)))
-	_put(out,"TInputShaft",drive,STEEL,_pull(IN,342))
-	var secondary := F.turn([[3,316],[11.9,316],[13,317],[13,347.3],
-		[12.55,347.3],[12.55,348.7],[13,348.7],[13,552.35],[12.52,552.35],
-		[12.52,553.13],[13,553.13],[12.6,553.32],[9.3,553.32],[8.65,552.5],
-		[8.65,550.2],[7.1,549.7],[6.4,548.9],[6.4,539],[3,537],[3,316]],OUT,ALONG,52)
-	_put(out,"TIntermediateShaft",_oil_ways(secondary,OUT,[359,381,403,484,505,526]),STEEL,_pull(OUT,342))
-	var theta := atan2(131.0,2.0)
-	_put(out,"TIntermediatePinion",[_rim(_p(OUT,326),17,sqrt(17165.0)*17/77,13,18,.32,theta)],
-		GROUND,_pull(OUT,342))
+	# First, second and the reverse pinion are cut on the input shaft.
+	var journal := _turned(IN,[[0,238.5],[9.7,238.5],[10.38,239.6],[10.38,283.0],[10.3,283.4],[10.3,286],
+		[11.9,294.5],[12.0,296],[12.0,329],[13.35,333],[13.35,361.3],[15.9,361.7],[15.9,383.9],[16.1,384.4],
+		[16.1,411],[17.2,414],[20,416.2],[25.1,416.5],[25.1,437.15],[24.0,437.2],[24.0,466.6],
+		[24.2,466.7],[24.2,486.2],[22.2,486.25],[22.2,532.5],[20.0,532.7],[20.0,554.2],
+		[14.7,554.5],[14.7,585.5],[END_BORE,585.6],[END_BORE,605.85],[13.65,605.9],[13.65,607.6],[END_BORE,607.65],
+		[END_BORE,609.5],[14.0,610.9],[10.3,610.9],[7.3,602.8],[6.0,600.1],[6.0,585],[5.0,584.2],[5.0,438],[0,434.9]],72)
+	var drive := _oil_ways(journal,IN,OIL_IN)
+	drive.append(F.piece(clutch_spline(false,43.2,Fit.TRUE),_p(IN,261.4),SECTION))
+	_put(out,"TInputShaft",drive,STEEL)
+	# The final drive pinion is cut on the intermediate shaft. PL 21-111.
+	var secondary := _turned(OUT,[[5,313.5],[8,308.5],[24.6,308.45],[24.6,343.4],[24.7,343.5],[24.7,363.15],
+		[23.3,363.2],[23.3,364.8],[24.3,364.85],[24.3,388.3],[22.8,388.4],[22.8,408.75],[20.5,408.8],[20.5,410.4],
+		[21.2,410.45],[21.2,435.8],[20.9,435.9],[20.9,447.6],[19.1,449],[19.1,504],[17.9,505.5],[17.9,514.3],
+		[16.8,514.4],[16.8,515.8],[17.85,515.9],[17.85,541.6],[18.4,541.7],[18.4,561.8],[15.6,561.9],[15.6,564],
+		[16.5,564.1],[16.5,584.4],[END_BORE,584.5],[END_BORE,605.85],[13.4,605.9],[13.4,607.5],[END_BORE,607.55],[END_BORE,609],[14,610.3],
+		[10,610.3],[7.5,605],[5.8,600.5],[5.8,588],[5,587.2],[5,313.5]],72)
+	_put(out,"TIntermediateShaft",_oil_ways(secondary,OUT,OIL_OUT),STEEL)
+	_put(out,"TIntermediatePinion",[_teeth(OUT,FINAL_X,[308.5,343.4],17,FINAL_GAP*17/77,24.5,.32,FINAL_DIR.angle())],GROUND)
 	for axis in [IN,OUT]:
-		var name := "TInput" if axis==IN else "TIntermediate"
-		_bearing(out,name+"EndBearing",axis,true)
-		_put(out,name+"ShaftSnapRing",[_clip(_p(axis,552.74),12.65,.6,.70)],DARK,_pull(axis,556))
+		_bearing(out,axis)
+		_put(out,("TInput" if axis==IN else "TIntermediate")+"ShaftSnapRing",[_clip(axis,605.95,607.45,14.0,16.8,.7)],DARK)
 	_input_needles(out)
-	_bearing(out,"TIntermediateFrontBearing",OUT,false)
-	_put(out,"TIntermediateFrontCirclip",[_clip(_p(OUT,348),12.68,.3)],DARK,_pull(OUT,348))
-	# PL Fig. 147 no. 13 and Fig. 198 no. 4. Thrust washer between
-	# reverse and the sealed bearing, not the bearing's retaining ring.
-	_put(out,"TIntermediateReverseThrust",[_ring(_p(OUT,540.9),13.1,20.25,1.9,48)],GROUND,_pull(OUT,540))
-	var web := [F.turn([[13,-17.1],[28.4,-17.1],[28.4,-15.2],
-		[27.9,-14.6],[26.2,-13.9],[25.1,-12.9],[24.3,-11.5],
-		[23.8,-9.6],[23.8,9.6],[24.3,11.5],[25.1,12.9],[26.2,13.9],
-		[27.9,14.6],[28.4,15.2],[28.4,17.1],[13,17.1],[13,-17.1]],_p(OUT,444),ALONG,64)]
-	_put(out,"TIntermediateClusterWeb",web,STEEL,_pull(OUT,444))
-	_put(out,"TIntermediateClusterSnapRing",[_clip(_p(OUT,473.5),13,1.4)],DARK,_pull(OUT,474)+Vector3.BACK*26)
-	_put(out,"TInputThirdThrust",[_ring(_p(IN,413),13,21,1.6)],GROUND,_pull(IN,412))
-	_put(out,"TIntermediateFirstThrust",[_ring(_p(OUT,349.8),13,23,1.4)],GROUND,_pull(OUT,350))
-	_put(out,"TIntermediateFifthThrust",[_ring(_p(OUT,475),13,20,1)],GROUND,_pull(OUT,475))
-	var nut := [F.piece(BlockHead._drilled(K.circle(20,Vector2.ZERO,6),
-		[K.circle(13.08,Vector2.ZERO,40)],9),_p(IN,498),SECTION),_ring(_p(IN,493),13.08,22,1,48)]
-	# Four punch impressions on the formed collar (PL Fig. 146).
-	var lip:=[K.circle(13.08,Vector2.ZERO,52)]
+	_front_roller(out)
+	_put(out,"TIntermediateFrontCirclip",[_clip(OUT,363.3,364.7,23.4,27.8,.3)],DARK)
+	# Fig. 147 item 21, outside the snap ring and against first gear.
+	_put(out,"TIntermediateFirstThrust",[_ring(OUT,28.1,30.9,363.35,364.45)],GROUND)
+	_put(out,"TIntermediateReverseThrust",[_ring(OUT,15.08,24.8,584.65,588.6)],GROUND)
+	_put(out,"TIntermediateClusterSnapRing",[_clip(OUT,514.55,515.75,16.9,20.0,1.4)],DARK)
+	_put(out,"TInputThirdThrust",[_ring(IN,25.25,31.3,437.25,439.8)],GROUND)
+	# Fig. 1. Two tubes carry oil from the end plate into the galleries.
+	for axis in [IN,OUT]:
+		_put(out,("TInput" if axis==IN else "TIntermediate")+"OilTube",[_turned(axis,[[3.4,574.9],[4.85,574.9],[4.85,601.5],
+			[5.6,603],[5.6,611.4],[16.8,611.6],[16.8,613.4],[4.6,613.4],[3.4,611.5],[3.4,574.9]],40)],Color("#1d1f23"),.05)
+	_nut(out)
+
+
+## Fig. 121 item 6 and photo 1000639461. Round flange against fifth gear,
+## 49 mm hex and a thin collar with four stakes, Fig. 146.
+static func _nut(out:Dictionary) -> void:
+	var nut := [_turned(IN,[[20.1,532.7],[30.6,532.7],[31.2,533.3],[31.2,535.9],[30.6,536.5],[20.1,536.5],[20.1,532.7]],64)]
+	nut.append(F.piece(BlockHead._drilled(K.circle(28.3,Vector2.ZERO,6),[K.circle(20.1,Vector2.ZERO,48)],8.3),_p(IN,540.6),SECTION))
+	nut.append(_turned(IN,[[20.1,544.6],[24,544.6],[22.4,545.8],[21.8,547.4],[21.8,553.6],[21.4,554.2],[20.1,554.2],[20.1,544.6]],56))
 	for i in 4:
-		var v:=Vector2.from_angle(i*PI/2)*14.55
-		lip.append(K.circle(1,v,16))
-		nut.append(F.turn([[0,0],[1,0],[1.04,.25],[.92,1.24],[.43,.68],[0,.68]],
-			Vector3(502.5,v.x,v.y),ALONG,16))
-	nut.append(F.piece(BlockHead._drilled(K.circle(15.94,Vector2.ZERO,52),lip,1.2),_p(IN,503.1),SECTION))
-	_put(out,"TInputFifthStakeNut",nut,GROUND,_pull(IN,499))
+		var v := Vector3.UP.rotated(Vector3.RIGHT,i*PI/2+.3)
+		nut.append(F.turn([[0,-.02],[1.5,-.02],[1.75,.12],[1.2,.3],[0,-.35]],_p(IN,551)+v*21.72,Basis(Quaternion(Vector3.UP,v)),12))
+	_put(out,"TInputFifthStakeNut",nut,GROUND)
 
 
-## 1st and 2nd speed gears receive the three reactor tabs in alternating
-## pockets. Recess the pocket floor into the side facing the synchronizer.
-static func _web(p:Vector3,bore:float,rim:float,side:float,pockets:bool) -> Array:
-	var normal := Vector3.RIGHT*side
-	var parts := []
-	if pockets:
-		# Six blind drive slots, the flat bottom is integral with the wheel.
-		parts.append(_ring(p-normal*2.4,bore,rim+.04,4.4,48))
-		parts.append(_ring(p+normal*3.55,bore,23.7,7.5,48))
-		parts.append(_ring(p+normal*3.4,30.0,34.5,7.2,48))
-		parts.append(_ring(p+normal*2.0,34.5,rim+.04,4.4,48))
-		for i in 6:
-			var theta := TAU*i/6
-			var a := theta+.14
-			var b := theta+TAU/6-.14
-			var sector := K.circle(30,Vector2.ZERO,8,a,b)
-			var inside := K.circle(23.7,Vector2.ZERO,8,a,b)
-			inside.reverse()
-			sector.append_array(inside)
-			parts.append(F.piece(K.extrude(sector,7.2),p+normal*3.4,SECTION))
-	else:
-		var land := minf(bore+4,rim-3)
-		var outer := minf(land+1.5,rim-1.2)
-		# Turned recess on each web, raised bearing boss and tapered shoulder.
-		parts.append(F.turn([[bore,-7.6],[land-.6,-7.6],[land,-7.0],[land,-5.2],
-			[outer,-4.15],[rim-1,-4.15],[rim,-5.25],[rim,-6.8],[rim+.25,-6.8],
-			[rim+.25,6.8],[rim,6.8],[rim,5.25],[rim-1,4.15],[outer,4.15],
-			[land,5.2],[land,7],[land-.6,7.6],[bore,7.6],[bore,-7.6]],p,ALONG,56))
-	return parts
+## Fig. 147 item 2. The race stays in the case, PL 21-70 Fig. 41. The
+## inner ring, rollers and cage are pressed onto the shaft.
+static func _front_roller(out:Dictionary) -> void:
+	_put(out,"TIntermediateFrontBearing",[_turned(OUT,[[39.75,344.0],[42.2,344.0],[42.7,344.5],[42.7,362.5],[42.2,363],[39.75,363],[39.75,344.0]],80)],STEEL)
+	_put(out,"TIntermediateFrontBearingInner",[_turned(OUT,[[24.72,343.6],[33.6,343.6],[33.6,345.6],[31.3,345.8],[31.3,361],[33.6,361.2],[33.6,363.1],[24.72,363.1],[24.72,343.6]],72)],STEEL)
+	_put(out,"TIntermediateFrontBearingRollers",[_pins(OUT,346.4,360.7,35.5,4.05,20,12),
+		_ring(OUT,34.0,39.0,344.6,346.2),_ring(OUT,34.0,39.0,360.9,362.5)],GROUND)
+
+
+## Wheel bodies as (radius, station). Fig. 121 items 3–5 and Fig. 147
+## items 5, 7, 8, 14 and 17, from bore to bore around the web.
+const BODY_IN := {
+	3:[[26.5,439.9],[31.6,439.9],[31.6,438.0],[32.6,438.0],[32.6,458.0],[29.7,458.0],[29.7,466.6],[26.5,466.6],[26.5,439.9]],
+	4:[[24.6,488.5],[28.9,488.5],[28.9,495.2],[43.2,495.2],[44.2,496.1],[44.2,497.35],[40.0,497.35],[40.0,514.2],[24.6,514.2],[24.6,488.5]],
+	5:[[22.24,514.3],[33.3,514.3],[33.3,515.4],[34.4,517.8],[39.8,517.8],[41.6,515.4],[45.6,515.4],[45.6,531.7],[41.6,531.7],
+		[39.8,529.3],[34.4,529.3],[33.3,531.7],[33.3,532.5],[22.24,532.5],[22.24,514.3]]}
+const BODY_OUT := {
+	1:[[27.4,364.7],[36.8,364.1],[39.0,367.0],[54.4,367.0],[55.6,365.9],[55.6,363.2],[64.0,363.2],[64.0,385.1],[57.4,385.1],
+		[56.6,379.5],[54.4,377.3],[35.0,377.3],[34.6,383.2],[32.4,383.7],[32.4,388.3],[27.4,388.3],[27.4,364.7]],
+	2:[[23.6,408.9],[30.5,408.9],[30.5,413.4],[32.4,413.9],[35.0,414.3],[35.0,420.9],[49.6,420.9],[51.0,419.6],[51.3,415.9],[53.8,415.9],
+		[53.8,435.9],[51.0,435.9],[50.4,432.8],[49.4,431.6],[32.0,431.6],[30.9,432.8],[30.9,435.85],[23.6,435.85],[23.6,408.9]],
+	3:[[20.94,435.95],[30.2,435.95],[30.6,437.9],[31.6,440.9],[38.4,440.9],[39.5,437.9],[45.9,437.9],[45.9,456.4],[39.5,456.4],
+		[38.4,453.4],[31.6,453.4],[30.4,456.4],[20.7,456.4],[20.7,448.4],[20.94,447.8],[20.94,435.95]],
+	4:[[20.6,497.4],[38.9,497.4],[38.9,513.7],[30.9,513.7],[30.3,514.4],[18.1,514.4],[18.1,505.8],[19.6,504.2],[20.6,503.8],[20.6,497.4]],
+	5:[[20.1,516.0],[31.0,516.0],[31.0,515.6],[33.6,515.6],[33.6,533.5],[30.6,533.5],[29.0,536.4],[29.0,541.6],[20.1,541.6],[20.1,516.0]]}
+const WEB_CLUSTER := [[20.6,456.4],[27.6,456.4],[25.2,457.6],[24.5,460.2],[24.5,493.6],[25.2,496.2],[27.6,497.4],[20.6,497.4],[20.6,456.4]]
+const BODY_REVERSE := [[20.2,564.3],[29.1,564.3],[29.1,570.8],[44.1,570.8],[44.1,572.6],[50.9,572.6],[50.9,568.6],[57.5,568.6],
+	[57.5,584.5],[50.2,584.5],[49.4,582.6],[28.0,582.6],[27.2,584.5],[20.2,584.5],[20.2,564.3]]
+# Needle bearings: start, end, inner and outer radius, roller radius, count, rows.
+const NEEDLES := {"TInputGear3":[439.95,466.55,24.05,26.45,1.08,48,1],"TInputGear4":[488.6,514.1,22.25,24.55,1.05,46,1],
+	"TIntermediateGear1":[364.9,388.2,24.35,27.35,1.42,38,2],"TIntermediateGear2":[410.6,435.7,21.25,23.55,1.05,44,1],
+	"TIntermediateGear5":[516.1,541.5,17.9,20.05,1.0,38,1],"TIntermediateReverse":[564.4,584.3,16.55,20.15,1.62,24,1]}
 
 
 static func _gears(out:Dictionary) -> void:
 	for j in 5:
 		var pair:Array = PAIRS[j]
-		var x:float = STATIONS[j]
 		var pitch := OUT.length()/float(pair[0]+pair[1])
 		for axis in [IN,OUT]:
 			var input:bool = axis==IN
@@ -340,20 +403,24 @@ static func _gears(out:Dictionary) -> void:
 			var radius := pitch*n
 			var name := ("TInputGear" if input else "TIntermediateGear")+str(j+1)
 			var phase := atan2(OUT.z,OUT.y)+(0.0 if input else PI+PI/n)
-			var p := _p(axis,x)
-			var free:bool = input==(j==2 or j==3)
-			var bore := 17.0 if free else (14.0 if input and j<2 else 13.0)
-			var body := []
-			var disc := radius-pitch*4.15
-			if disc>bore+7:
-				body.append_array(_web(p,bore,disc,1 if j%2==0 else -1,free and j<2))
-			else: disc=bore
+			var bodies:Dictionary = BODY_IN if input else BODY_OUT
+			var parts := []
+			var bore := 25.0 if j==1 else 15.8
+			if bodies.has(j+1):
+				var profile:Array = bodies[j+1]
+				parts.append(_turned(axis,profile,72))
+				bore = 0.0
+				for v in profile: bore = maxf(bore,v[0])
+				if input and j==3: bore = 40.0
+				bore -= .15
 			# The engine scene is reflected about X at display time.
-			var helix:float = HELICES[j]*(-1 if input else 1)
-			body.append(_rim(p,n,radius,disc,16,helix,phase))
-			_put(out,name,body,STEEL,_pull(axis,x))
-			if free: _put(out,name+"Needles",_rollers(p,15,13,22,1.94),GROUND,_pull(axis,x)-Vector3.RIGHT*12)
+			parts.append(_teeth(axis,STATIONS[j],FACES[j][0 if input else 1],n,radius,bore,HELICES[j]*(-1 if input else 1),phase))
+			_put(out,name,parts,STEEL)
+	_put(out,"TIntermediateClusterWeb",[_turned(OUT,WEB_CLUSTER,64)],STEEL)
 	_reverse(out)
+	for key:String in NEEDLES:
+		var v:Array = NEEDLES[key]
+		_put(out,key+"Needles",_needles(IN if key.begins_with("TInput") else OUT,v[0],v[1],v[2],v[3],v[4],v[5],v[6]),GROUND)
 
 
 # Match port_shell's 28 tangent planes. The blind hole ends at a
@@ -379,7 +446,8 @@ static func _lock_bore() -> Array:
 		st.add_vertex(floor_ring[i]*K.MM)
 		st.add_vertex(floor_ring[(i+1)%floor_ring.size()]*K.MM)
 		st.add_vertex((center+Vector3.BACK*6.35)*K.MM)
-	return F.piece(K._finish(st))
+	var lean:=Basis(Vector3.RIGHT,LOCK_LEAN)
+	return F.piece(K._finish(st),center-lean*center,lean)
 
 
 static func _reverse(out:Dictionary) -> void:
@@ -389,133 +457,147 @@ static func _reverse(out:Dictionary) -> void:
 	# The two angular offsets at the second pitch contact sum to a half pitch.
 	var driven := b+PI-(PI-(b-idler_phase)*IDLER_TEETH)/52.0
 	var pitch := IDLER.length()/(15+IDLER_TEETH)
-	# Widen the integral reverse pinion without disturbing the common
-	# meshing plane. Its teeth and the driven wheel share the same hand.
-	var pin := _rim(_p(IN,524.5),15,15*pitch,13,29,.36,a-1.5*.36/(15*pitch))
-	_put(out,"TInputReversePinion",[pin],STEEL,_pull(IN,526))
-	var p := _p(IDLER,526)
-	# Flat outer face and counterbored washer pocket. The idler turns
-	# around the fixed shaft and the loose caged needles.
-	var idler := [F.turn([[15,-7.8],[20,-7.8],[20.8,-7],[21.4,-5.3],
-		[39,-5.3],[40.2,-7.8],[IDLER_TEETH*pitch-4.9,-7.8],
-		[IDLER_TEETH*pitch-4.9,7.7],[20.4,7.7],[19,6.4],[19,5.8],
-		[15,5.8],[15,-7.8]],p,ALONG,72)]
-	idler.append(_rim(p,IDLER_TEETH,IDLER_TEETH*pitch,IDLER_TEETH*pitch-5,16,-.36,idler_phase))
-	_put(out,"TReverseIdler",idler,GROUND,_pull(IDLER,526))
-	var stem := [F.turn([[0,475],[9.8,475],[11,476.2],[11,543.5],[10.5,543.9],
-		[10.5,545.4],[11,545.8],[11,549],[10.2,549.8],[0,549.8]],
-		IDLER,ALONG,48),_ring(_p(IDLER,517),11,16,1.75),
-		_ring(_p(IDLER,543.31),11.05,14.99,.35,48)]
-	# Extend the fixed end into the main case. Leave the blind cross
-	# bore visible on the withdrawn shaft, independent of the rollers.
-	var cut:=[[IDLER+Vector3.RIGHT*IDLER_LOCK_X,Vector3.FORWARD,5.18,-6.35,13]]
+	# The pinion runs from the nut to the sealed bearing (Fig. 121). Its
+	# tips stay below the 40 mm thread so that the nut passes over them.
+	_put(out,"TInputReversePinion",[_teeth(IN,REVERSE_X,[554.6,585.4],15,15*pitch,14.8,.36,a)],STEEL)
+	# PL 21-73/74 Figs. 50–54 and photo 1000639462: fixed shaft, needle
+	# bearing, gear with a deep counterbore, flat washer and wave washer.
+	var x := REVERSE_X
+	var R := IDLER_TEETH*pitch
+	var idler := [_turned(IDLER,[[15,x-7.8],[20,x-7.8],[21.4,x-6.6],[R-4.2,x-6.6],[R-3,x-7.8],[R-2.7,x-7.8],[R-2.7,x+7.8],
+		[20.4,x+7.8],[19,x+6.4],[19,x+5.8],[15,x+5.8],[15,x-7.8]],72)]
+	idler.append(_teeth(IDLER,x,[x-8,x+8],IDLER_TEETH,R,R-2.9,-.36,idler_phase))
+	_put(out,"TReverseIdler",idler,GROUND)
+	var stem := [_turned(IDLER,[[0,515.6],[9.8,515.6],[11,516.8],[11,597.0],[10.5,597.25],[10.5,598.8],[11,599.1],[11,602],[10.2,602.8],[0,602.8]],48),
+		_ring(IDLER,11,16,566.0,567.8)]
+	# The fixed end enters the main case. The blind cross bore for its
+	# screw stays visible on the withdrawn shaft.
+	var cut:=[[IDLER+Vector3.RIGHT*IDLER_LOCK_X,Vector3.FORWARD.rotated(Vector3.RIGHT,LOCK_LEAN),5.18,-6.35,13]]
 	stem[0]=F.piece(F.port_shell(K.merge([stem[0]]),cut))
 	stem.append(_lock_bore())
-	_put(out,"TReverseIdlerShaft",stem,DARK,_pull(IDLER,501))
-	var washer := [_ring(_p(IDLER,533.9),11.05,18.6,1.92,56),
-		_ring(_p(IDLER,539),11.05,14.85,8.1,56),
-		_clip(_p(IDLER,544.65),10.65,2.45)]
-	for ear in [2.27,2.63]:
-		var at := _p(IDLER,544.65)+Vector3.UP.rotated(Vector3.RIGHT,ear)*13.43
-		washer.append(_ring(at,.67,1.54,1.3,18))
-	_put(out,"TReverseIdlerRetainer",washer,GROUND,_pull(IDLER,551))
-	_put(out,"TReverseIdlerNeedles",_rollers(_p(IDLER,525),13,11.8,18,1.94),GROUND,_pull(IDLER,516))
-	var gear := _p(OUT,526)
-	var reverse := [F.turn([[17,-7.6],[26,-7.6],[27.4,-6.4],[28.5,-5.65],
-		[51,-5.65],[53,-6.7],[54,-7.8],[52*pitch-4.9,-7.8],
-		[52*pitch-4.9,7.8],[51.2,7.8],[50.4,6.55],[50.4,5.3],
-		[34,5.3],[32,5.7],[31,6.2],[30,7.4],[29,9.6],
-		[28,11.5],[21,11.5],[20.6,13.9],[17,13.9],[17,-7.6]],gear,ALONG,72)]
-	reverse.append(_rim(gear,52,52*pitch,52*pitch-5,16,.36,driven))
-	_put(out,"TIntermediateReverse",reverse,STEEL,_pull(OUT,526))
-	_put(out,"TIntermediateReverseNeedles",_rollers(gear,15,13,22,1.94),GROUND,_pull(OUT,516))
+	_put(out,"TReverseIdlerShaft",stem,DARK)
+	var washer := [_ring(IDLER,11.05,18.6,x+6.0,x+7.7),_ring(IDLER,11.05,14.9,x+8.1,597.2),
+		_clip(IDLER,597.35,598.7,10.65,13.6,2.45)]
+	_put(out,"TReverseIdlerRetainer",washer,GROUND)
+	_put(out,"TReverseIdlerNeedles",_needles(IDLER,x-7.6,x+5.6,11.05,14.95,1.85,18),GROUND)
+	_put(out,"TIntermediateReverse",[_turned(OUT,BODY_REVERSE,72),
+		_teeth(OUT,x,[568.6,584.5],52,52*pitch,57.3,.36,driven)],STEEL)
+
+
+## Sector of a ring between two angles, extruded along the axis.
+static func _sector(axis:Vector3,a:float,b:float,r:float,R:float,from:float,to:float,seg:=20) -> Array:
+	var poly := K.circle(R,Vector2.ZERO,seg,from,to)
+	var inner := K.circle(r,Vector2.ZERO,seg,from,to)
+	inner.reverse()
+	poly.append_array(inner)
+	return F.piece(K.extrude(poly,b-a),_p(axis,(a+b)*.5),SECTION)
+
+
+static func _block(axis:Vector3,x:float,angle:float,r:float,size:Vector3) -> Array:
+	var b := Basis(Vector3.RIGHT,angle)
+	return F.piece(K.box(size),_p(axis,x)+b.y*r,b)
 
 
 static func _sync(out:Dictionary,index:int) -> void:
 	var prefix:String = ["TSync12","TSync34","TSync5R"][index]
 	var axis := IN if index==1 else OUT
 	var x:float = HUBS[index]
-	var p := _p(axis,x)
-	var d := _pull(axis,x)
-	var r:float = HUB_OD[index]*.5
-	var h:float = r-7
-	# Slotted hub, three 120 degree pockets around the radial keys.
-	var hub := [_ring(p,13,16,11)]
+	var bore:float = [22.85,24.25,18.45][index]
+	var boss:float = [30.4,30.4,29.4][index]
+	# Hub. Boss, thin web and a splined rim with three key slots. A radial
+	# bore under each key holds its spring.
+	var body := _turned(axis,[[bore,x-10.2],[boss,x-10.2],[boss,x-5.2],[boss+1.1,x-4.1],[39.2,x-4.1],[39.2,x+4.1],
+		[boss+1.1,x+4.1],[boss,x+5.2],[boss,x+10.2],[bore,x+10.2],[bore,x-10.2]],72)
+	var cuts := []
+	var hub := []
 	var springs := []
 	var keys := []
 	var balls := []
 	for i in 3:
 		var a := i*TAU/3
 		var b := Basis(Vector3.RIGHT,a)
-		var poly := K.circle(h-1,Vector2.ZERO,22,a+.175,a+TAU/3-.175)
-		var inner := K.circle(15.9,Vector2.ZERO,22,a+.25,a+TAU/3-.25)
-		inner.reverse()
-		poly.append_array(inner)
-		hub.append(F.piece(K.extrude(poly,10),p,Basis(Vector3.UP,Vector3.BACK,Vector3.RIGHT)))
-		var key := p+b.y*(h-4.5)
-		keys.append(F.plate(10.1,3.5,1,5,key,b))
-		var spring := K.helix(1.65,h-22.9,4,.52,6)
-		springs.append(F.piece(spring,p+b.y*16.4,b))
-		var section := K.circle(1.65,Vector2.ZERO,12,-PI/2,PI/2)
-		section[0].x=0
-		section[-1].x=0
-		balls.append(F.piece(K.lathe(section,12),p+b.y*(h-1.25),b))
-	# Hub splines share the pitch of the sleeve. Leave three key openings.
-	for j in 36:
+		cuts.append([_p(axis,x),b.y,2.7,31.4,40.0])
+		hub.append(F.turn([[0,31.4],[2.7,31.4],[2.7,39.15],[2.95,39.15],[2.95,31.2],[0,31.2]],_p(axis,x),b,14))
+		var gap := 5.4/45.0
+		hub.append(_sector(axis,x-4.1,x+4.1,39.1,43.2,a+gap,a+TAU/3-gap))
+		hub.append(_sector(axis,x-10.9,x+10.9,43.0,45.8,a+gap,a+TAU/3-gap))
+		var key := BlockHead._drilled(K.rounded_rect(9.4,9.4,1.2),[K.circle(2.35,Vector2.ZERO,20)],4.7)
+		keys.append(F.piece(key,_p(axis,x)+b.y*41.4,Basis(b.x,-b.z,b.y)))
+		springs.append(F.piece(K.helix(2.02,10.0,7,.55,6),_p(axis,x)+b.y*31.7,b))
+		var arc := []
+		for j in 7: arc.append([2.5*sin(j*PI/6),-2.5*cos(j*PI/6)])
+		arc[0][0]=0.0
+		arc[6][0]=0.0
+		balls.append(F.turn(arc,_p(axis,x)+b.y*44.1,b,14))
+	hub.append(F.piece(F.port_shell(K.merge([body]),cuts)))
+	for j in DOGS:
 		if j%12==0 or j%12==11: continue
-		var b := Basis(Vector3.RIGHT,TAU*(j+.5)/36)
-		hub.append(F.piece(K.box(Vector3(9.3,1.4,1.75)),p+b.y*(h-.69),b))
-	_put(out,prefix+"Hub",hub,DARK,d)
-	_put(out,prefix+"Springs",springs,GROUND,d+Vector3.RIGHT*4)
-	_put(out,prefix+"Keys",keys,STEEL,d+Vector3.RIGHT*11)
-	_put(out,prefix+"Balls",balls,GROUND,d+Vector3.RIGHT*15)
-	var sleeve := [F.turn([[h+.5,-6],[r-.7,-6],[r,-5.3],[r,-4],[r-3,-3.5],
-		[r-3,-2.8],[r-3.25,-2.55],[r-3.25,2.55],[r-3,2.8],[r-3,3.5],
-		[r,4],[r,5.3],[r-.7,6],[h+.5,6],[h+.5,-6]],p,ALONG,60)]
-	# Internal sleeve teeth interrupt the annulus at each key pocket.
-	var chamfer := PackedVector2Array([Vector2(-5.76,0),Vector2(-4.95,-.75),
-		Vector2(4.95,-.75),Vector2(5.76,0),Vector2(4.95,.75),Vector2(-4.95,.75)])
-	var spline := K.extrude(chamfer,1.36)
-	for j in 36:
+		hub.append(_block(axis,x,TAU*(j+.5)/DOGS,46.8,Vector3(21.6,2.2,3.7)))
+	_put(out,prefix+"Hub",hub,DARK)
+	_put(out,prefix+"Springs",springs,GROUND)
+	_put(out,prefix+"Keys",keys,STEEL)
+	_put(out,prefix+"Balls",balls,GROUND)
+	# Sleeve with the two rails that carry the fork, 8.4 mm apart.
+	var h := SLEEVE_W*.5
+	var g := GROOVE_W*.5
+	var sleeve := [_turned(axis,[[48.3,x-h],[49.9,x-h],[50.5,x-h+.6],[50.5,x-g-3],[55.4,x-g-3],[56,x-g-2.4],[56,x-g-.6],[55.4,x-g],
+		[GROOVE_R,x-g],[50.2,x],[GROOVE_R,x+g],[55.4,x+g],[56,x+g+.6],[56,x+g+2.4],[55.4,x+g+3],[50.5,x+g+3],[50.5,x+h-.6],
+		[49.9,x+h],[48.3,x+h],[48.3,x-h]],96)]
+	var point := PackedVector2Array([Vector2(-h,0),Vector2(-h+1.9,-1.85),Vector2(h-1.9,-1.85),Vector2(h,0),Vector2(h-1.9,1.85),Vector2(-h+1.9,1.85)])
+	var spline := K.extrude(point,2.2)
+	for j in DOGS:
 		if j%12==0: continue
-		var b := Basis(Vector3.RIGHT,TAU*j/36)
-		sleeve.append(F.piece(spline,p+b.y*(h-.14),Basis(b.x,b.z,-b.y)))
-	_put(out,prefix+"Sleeve",sleeve,GROUND,d+Vector3.RIGHT*21)
-	_put(out,prefix+"SnapRing",[_clip(_p(p,6.2),13,.8)],DARK,d-Vector3.RIGHT*7)
-	for direction in [-1.0,1.0]:
-		var side:String = prefix+("Low" if direction<0 else "High")
-		var dir:Vector3 = Vector3.RIGHT*direction
-		var c:Vector3 = p+dir*8.3
-		var shift:Vector3 = d+dir*29
-		var dogs:float = h-.68
-		var inner := dogs-3.0
-		var blocker := [_rim(c,36,dogs,inner,3.2,0,PI/36,.54)]
-		for j in 3:
-			var b := Basis(Vector3.RIGHT,TAU*j/3)
-			blocker.append(F.piece(K.box(Vector3(2.1,1.6,4.4)),c-dir*2.6+b.y*(inner+1),b))
-		_put(out,side+"Blocker",blocker,BRONZE,shift)
-		var length:float = 4.0 if index==0 else 3.0
-		var mid:Vector3 = p+dir*(10+length*.5)
-		var teeth := [_rim(mid,36,dogs,inner,length,0,PI/36,.54)]
-		var cone_r:float = inner-1.45
-		var basis := ALONG if direction>0 else Basis(Vector3.UP,Vector3.LEFT,Vector3.BACK)
-		if index==0:
-			# Concentric tapered rings. Reactor lugs engage the free gear pockets.
-			var reactor := [F.turn([[25.2,6.4],[26.4,6.4],[27.3,13.6],
-				[26.1,13.6],[25.2,6.4]],p,basis,48)]
-			for j in 6:
-				var b := Basis(Vector3.RIGHT,TAU*j/6)
-				reactor.append(F.piece(K.box(Vector3(5.5,1.4,4.3)),p+dir*16.15+b.y*26.7,b))
-			_put(out,side+"Reactor",reactor,STEEL,shift+dir*6)
-			var friction := [F.turn([[26.55,6.4],[27.55,6.4],[28.45,13.6],[27.45,13.6],
-				[26.55,6.4]],p,basis,48)]
-			_put(out,side+"FrictionCone",friction,BRONZE,shift+dir*12)
-		# The dogs are part of the gear, with a turned shoulder joining its web.
-		var neck := 14.7 if index==0 else 17.2
-		var cone := F.turn([[cone_r-.84,6.7],[cone_r+.45,6.7],[inner,10],[inner,12.9],
-			[inner+.72,13.0],[inner+.72,neck],[cone_r,neck],[cone_r-.84,6.7]],p,basis,48)
-		teeth.append(cone)
-		_put(out,side+"Dogs",teeth,STEEL,shift+dir*18)
+		var b := Basis(Vector3.RIGHT,TAU*j/DOGS)
+		sleeve.append(F.piece(spline,_p(axis,x)+b.y*47.35,Basis(b.x,b.z,-b.y)))
+	_put(out,prefix+"Sleeve",sleeve,GROUND)
+	var ring:Array = [[408.95,410.3,20.6,23.5],[486.45,488.2,22.3,24.7],[562.05,563.9,15.7,19.0]][index]
+	_put(out,prefix+"SnapRing",[_clip(axis,ring[0],ring[1],ring[2],ring[3],.8)],DARK)
+	for s in [-1.0,1.0]:
+		_cones(out,prefix+("Low" if s<0 else "High"),axis,x,s,index==0)
+
+
+## One side of a synchronizer. Stations are distances from the hub center.
+static func _cones(out:Dictionary,side:String,axis:Vector3,x:float,s:float,dual:bool) -> void:
+	# Turned profiles are written for the high side and mirrored with
+	# their order reversed so that the surfaces keep facing outward.
+	var turned := func(profile:Array,n:=64) -> Array:
+		var rows := []
+		for v in profile: rows.append([v[0],x+s*v[1]])
+		if s<0: rows.reverse()
+		return _turned(axis,rows,n)
+	var teeth := func(a:float,b:float,root:float) -> Array:
+		return _rim(_p(axis,x+s*(a+b)*.5),DOGS,SPLINE_R,root,b-a,0,PI/DOGS,.36,.012,2)
+	# Blocker ring. Teeth stand at the gear end, three lugs fill the key slots.
+	var blocker := [turned.call([[37.9,5.4],[43,5.4],[43,12.3],[44.7,12.3],[44.7,14.3],[39.6,14.3],[37.9,5.4]]),teeth.call(12.5,14.2,44.5)]
+	for j in 3:
+		blocker.append(_block(axis,x+s*9.2,TAU*j/3,43.6,Vector3(7.4,1.7,9.6)))
+	_put(out,side+"Blocker",blocker,BRONZE)
+	if not dual:
+		# Fig. 203. The cone, neck and clutch teeth are one ring pressed
+		# onto the gear and turn with it.
+		_put(out,side+"Dogs",[turned.call([[32,5.0],[37.2,5.0],[38.9,14.9],[38.9,15.1],[45,15.1],[45,18.7],[29.8,18.7],[29.8,10.6],[32,10.6],[32,5.0]]),
+			teeth.call(15.2,18.6,44.8)],STEEL)
+		return
+	# Fig. 204. Reactor ring keyed to the hub, friction cone keyed to the
+	# gear and the blocker outside. Three rings, two working cones.
+	var reactor := [turned.call([[31.6,4.5],[35.0,4.5],[36.5,14.4],[33.9,14.4],[33.1,7.1],[31.6,7.0],[31.6,4.5]])]
+	for j in 3:
+		reactor.append(_block(axis,x+s*5.8,TAU*(j+.5)/3,30.2,Vector3(2.5,4.6,11.5)))
+	_put(out,side+"Reactor",reactor,STEEL)
+	var friction := [turned.call([[35.15,5.2],[37.7,5.2],[39.45,14.3],[36.6,14.3],[35.15,5.2]])]
+	for j in 6:
+		friction.append(_block(axis,x+s*17.2,TAU*(j+.5)/6,38.2,Vector3(6.4,2.6,8.0)))
+	_put(out,side+"FrictionCone",friction,BRONZE)
+	# Clutch teeth on the gear, with a slotted plate for those six tabs.
+	var dogs := [turned.call([[41.9,15.4],[45,15.4],[45,21.9],[41.9,21.9],[41.9,15.4]]),teeth.call(15.5,18.9,44.8)]
+	var holes := []
+	for j in 6:
+		var slot := K.rounded_rect(4.4,9.0,.6)
+		for i in slot.size(): slot[i]=(slot[i]+Vector2(38.2,0)).rotated(TAU*(j+.5)/6)
+		holes.append(slot)
+	holes.append(K.circle(35.2,Vector2.ZERO,64))
+	dogs.append(F.piece(BlockHead._drilled(K.circle(42,Vector2.ZERO,72),holes,.8),_p(axis,x+s*15.9),SECTION))
+	_put(out,side+"Dogs",dogs,STEEL)
 
 
 static func build() -> Dictionary:

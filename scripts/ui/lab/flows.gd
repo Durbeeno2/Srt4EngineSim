@@ -2,18 +2,26 @@
 ## topology, not underhood routing. Use the associated inspection to see it.
 extends "res://scripts/ui/lab/surface.gd"
 
-const COLORS := [BLUE,COOL,YELLOW,GREEN]
-const DETAILS := ["Turbo","Thermostat","OilPump","FuelRail"]
+const COLORS := [BLUE,COOL,YELLOW,GREEN,ORANGE]
+const DETAILS := ["Turbo","Thermostat","OilPump","FuelRail","ExhaustManifold"]
+const S = preload("res://scripts/engine_specs.gd")
+const Waves = preload("res://scripts/sim/gas_waves.gd")
+const Runner = preload("res://scripts/sim/wave_runner.gd")
+const CYLINDERS := [Color("5db6f2"),Color("79cf73"),Color("f3c742"),Color("e98cc4")]
 var circuit:=0
 var _dist:=PackedFloat64Array()
 var _index:=0
 var _last_time:=0.
 var _dt:=0.
+var waves:Object # The wave model behind the engine sound
+var _maps:=[null,null]
+var _span:=[1.,1.]
+var _drawn:=-1
 
 
 func build() -> void:
-	for i in 4:
-		button("Loop"+str(i),["Air & exhaust","Coolant","Oil","Fuel"][i],i*253,0,241,64,_change.bind(i))
+	for i in 5:
+		button("Loop"+str(i),["Air & exhaust","Coolant","Oil","Fuel","Pressure waves"][i],i*207,0,199,64,_change.bind(i),24)
 	button("Component","Inspect in 3D",1042,0,308,64,func(): inspect.emit(DETAILS[circuit]))
 	_change(0)
 
@@ -22,7 +30,10 @@ func _change(which:int) -> void:
 	circuit=which
 	_dist.clear()
 	_last_time=sim.elapsed
-	for i in 4: mark("Loop"+str(i),i==which,COLORS[i])
+	for i in 5: mark("Loop"+str(i),i==which,COLORS[i])
+	if waves!=null:
+		waves.picture=which==4
+		if which==4: waves.laps_left=waves.SETTLE
 	queue_redraw()
 
 
@@ -36,6 +47,7 @@ func _draw() -> void:
 		1: _coolant()
 		2: _oil()
 		3: _fuel()
+		4: _waves()
 
 
 func _pipe(pts:PackedVector2Array,rate:float,base:float,tint:Color) -> void:
@@ -209,3 +221,128 @@ func _fuel() -> void:
 	pair("Pump relay",status(p.pump_relay),42,735,332,BLUE)
 	pair("Fuel consumed","%.1f g"%l.fuel_used_g,439,735,399)
 	pair("Fuel rate","%.2f L/h"%l.fuel_lph,893,735,399,GREEN)
+
+
+# --- pressure waves -------------------------------------------------------------
+
+func stop() -> void:
+	if waves!=null: waves.picture=false
+
+
+## Pressure as color: blue below, orange above the mean of that place.
+func _paint(which:int,data:PackedFloat32Array) -> void:
+	var wide:=Runner.COLUMNS
+	var rows:=data.size()/wide
+	if rows==0: return
+	var most:=.05
+	var means:=PackedFloat32Array()
+	for r in rows:
+		var sum:=0.
+		for c in wide: sum+=data[r*wide+c]
+		means.append(sum/wide)
+		for c in range(0,wide,3): most=maxf(most,absf(data[r*wide+c]-means[r]))
+	_span[which]=most
+	var bytes:=PackedByteArray()
+	bytes.resize(rows*wide*3)
+	var at:=0
+	for r in rows:
+		for c in wide:
+			var v:=clampf((data[r*wide+c]-means[r])/most*1.15,-1.,1.)
+			var tint:=INK.lerp(ORANGE if v>0. else BLUE,pow(absf(v),.7))
+			bytes[at]=tint.r8
+			bytes[at+1]=tint.g8
+			bytes[at+2]=tint.b8
+			at+=3
+	var image:=Image.create_from_data(wide,rows,false,Image.FORMAT_RGB8,bytes)
+	if _maps[which]==null: _maps[which]=ImageTexture.create_from_image(image)
+	else: _maps[which].update(image)
+
+
+## Lines over one engine cycle. Rows: [values, first index, count, color].
+func _plot(title:String,unit:String,x:float,y:float,w:float,h:float,rows:Array,gain:=1.,from_zero:=true) -> void:
+	heading(title,x,y,w-150)
+	var low:=0. if from_zero else INF
+	var high:=0. if from_zero else -INF
+	for row in rows:
+		var data:PackedFloat32Array=row[0]
+		for i in range(row[1],row[1]+row[2],4):
+			low=minf(low,data[i])
+			high=maxf(high,data[i])
+	var room:=maxf(1e-6,high-low)*1.06
+	word("%s to %s %s"%[_tick(low*gain),_tick(high*gain),unit],x+w-260,y,260,19,MUTED,false,2)
+	var top:=y+18
+	draw_rect(Rect2(x,top,w,h),INK)
+	for k in 5:
+		var gx:=x+w*k*.25
+		draw_line(Vector2(gx,top),Vector2(gx,top+h),Color(MUTED,.22),1.)
+	if from_zero:
+		var zero:=top+h-(0.-low)/room*(h-8.)-4.
+		draw_line(Vector2(x,zero),Vector2(x+w,zero),Color(MUTED,.3),1.)
+	for row in rows:
+		var data:PackedFloat32Array=row[0]
+		var line:=PackedVector2Array()
+		var steps:=300
+		for i in steps+1:
+			var v:float=data[row[1]+mini(row[2]-1,int(i*row[2]/float(steps)))]
+			line.append(Vector2(x+w*i/steps,top+h-(v-low)/room*(h-8.)-4.))
+		draw_polyline(line,row[3],2.6,true)
+
+
+static func _tick(v:float) -> String:
+	return "%.0f"%v if absf(v)>=20. else "%.1f"%v
+
+
+func _waves() -> void:
+	_title("One engine cycle  /  720° of crank","Worked out from stock pipe lengths and bores.")
+	if waves==null or waves.shown.is_empty() or not waves.shown.has("hot"):
+		word("Start the engine to see the waves." if not sim.running else "Working out the first cycle.",26,440,1290,30,MUTED,true,1)
+		return
+	var d:Dictionary=waves.shown
+	if waves.version!=_drawn:
+		_drawn=waves.version
+		_paint(0,d.hot)
+		_paint(1,d.cool)
+	var n:int=d.n
+	var x:=26.
+	var w:=634.
+	var press:=[]
+	var port:=[]
+	var intake:=[]
+	for c in 4:
+		press.append([d.cylinder,c*n,n,CYLINDERS[c]])
+		port.append([d.ports,c*n,n,CYLINDERS[c]])
+		intake.append([d.runner,c*n,n,CYLINDERS[c]])
+	_plot("Cylinder pressure","kPa",x,160,w,128,press)
+	_plot("Behind the exhaust valves","kPa",x,330,w,128,port+[[d.turbine,0,n,TEXT]])
+	_plot("At the intake valves","kPa",x,500,w,108,intake,1.,false)
+	# Which cylinder fires where
+	for c in 4:
+		var at:=fposmod(-float(S.FIRE_OFFSET_DEG[c]),720.)/720.
+		if S.FIRE_OFFSET_DEG[c]>0: at=float(S.FIRE_OFFSET_DEG[c])/720.
+		draw_rect(Rect2(x+at*w,630,w*.25-6,6),CYLINDERS[c])
+		word("Cylinder %d"%(c+1),x+at*w,650,w*.25-6,19,CYLINDERS[c],true)
+	var right:=690.
+	var wide:=634.
+	heading("Port 1 to the turbine",right,160,330)
+	word("±%s kPa"%_tick(_span[0]),right+wide-160,160,160,19,MUTED,false,2)
+	draw_texture_rect(_maps[0],Rect2(right,178,wide,112),false)
+	heading("Turbine to the tailpipe",right,322,360)
+	word("±%s kPa"%_tick(_span[1]),right+wide-160,322,160,19,MUTED,false,2)
+	draw_texture_rect(_maps[1],Rect2(right,340,wide,158),false)
+	# Names of the longer pipes beside their stretch of the map
+	var whole:=0.
+	for p in Runner.COOL: whole+=Waves.PIPES[p][1]
+	var from:=0.
+	for p in Runner.COOL:
+		var long:float=Waves.PIPES[p][1]/whole
+		var top:=340.+from*158.
+		if from>0.: draw_line(Vector2(right,top),Vector2(right+wide,top),Color(TEXT,.16),1.)
+		if long>.09: word(Waves.PIPES[p][0],right+8,top+long*79.,150,16,Color(TEXT,.75),true)
+		from+=long
+	_plot("Tailpipe flow, the source of the note","L/s",right,530,wide,90,[[d.tail,0,n,ORANGE]],1000.,false)
+	rule(33,684,1284)
+	pair("Before the turbine","%.0f kPa"%d.back,38,718,390,ORANGE)
+	pair("Air","%.1f g/s"%d.air,478,718,240,BLUE)
+	pair("Pulses","%.0f Hz"%(d.rpm/30.),768,718,250)
+	pair("Speed","%.0f rpm"%d.rpm,1088,718,230)
+	word("Estimated: lengths behind the downpipe, valve flow, gas temperatures and losses. Orange is above and blue below the mean of each place.",38,768,1280,20,MUTED)

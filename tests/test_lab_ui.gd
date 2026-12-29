@@ -39,6 +39,122 @@ func buttons(panel:Control) -> void:
 		check(b.size.y>=54.,str(b.name)+" touch height")
 
 
+## Every connector face, meter, scope, table, repair and guided test page.
+func wiring(panel:EngineLab,sim:E,hud) -> void:
+	panel.select(6)
+	var ui=panel.pages[6]
+	var w=sim.wiring
+	for mode in 6:
+		ui.controls["Mode"+str(mode)].pressed.emit()
+		await process_frame
+		check(ui.mode==mode,"wiring mode "+str(mode))
+		buttons(panel)
+	ui.controls.Mode0.pressed.emit()
+	var seen:=0
+	for g in ui.PLACES.size():
+		ui.controls["Set"+str(g)].pressed.emit()
+		for k in ui.PLACES[g].size():
+			var id:String=ui.PLACES[g][k]
+			if id.begins_with("#"): continue
+			ui.controls["Place"+str(k)].pressed.emit()
+			check(ui.place==id and not ui._pads.is_empty(),"connector face "+id)
+			var names:={}
+			for pad in ui._pads:
+				check(Rect2(0,452,620,284).encloses(pad[0]) and pad[0].size.x>=38. and pad[0].size.y>=38.,"cavity inside its panel "+pad[1])
+				check(w.bench.net.index.has(pad[1]) and not names.has(pad[1]),"cavity in the network "+pad[1])
+				names[pad[1]]=true
+				seen+=1
+			var view:String=ui._view()
+			check(view=="" or hud.INSPECT_GROUP.has(view),"3D view for "+id)
+			if not ui.controls.Plug.disabled:
+				ui.controls.Plug.pressed.emit()
+				check(w.unplugged.has(id) and not ui._pads.is_empty(),"unplug "+id)
+				ui.controls.Plug.pressed.emit()
+				check(not w.unplugged.has(id),"plug in "+id)
+	check(seen>220,"cavities on show "+str(seen))
+	# A tap on a cavity, then a lead on it.
+	if not sim.running: sim.request_start(true)
+	sim.tick(3.)
+	ui._go("TPS","TPS.1")
+	var tap:=InputEventMouseButton.new()
+	tap.button_index=MOUSE_BUTTON_LEFT
+	tap.pressed=true
+	for pad in ui._pads:
+		if pad[1]=="TPS.3": tap.position=pad[0].get_center()+Vector2(9,-6)
+	ui._gui_input(tap)
+	check(ui.spot=="TPS.3","tap picks the cavity")
+	ui.controls.Red.pressed.emit()
+	ui.controls.Ground.pressed.emit()
+	sim.tick(.2)
+	ui.refresh()
+	check(ui._reading.valid and absf(ui._reading.value-5.)<.15,"five volts on the meter "+ui._reading.text)
+	await shot("wiring-meter")
+	ui._go("INJ2","INJ2.1")
+	ui.controls.Clamp.pressed.emit()
+	sim.tick(.1)
+	ui.refresh()
+	check(w.meter.mode==ui.Dvom.AMPS and ui._reading.value>.01,"clamp "+ui._reading.text)
+	ui.controls.Mode1.pressed.emit()
+	ui.controls.Tip.pressed.emit()
+	ui.controls.Channel1.pressed.emit()
+	ui.controls.Around.pressed.emit()
+	sim.tick(.1)
+	ui._next_trace=0.
+	ui.refresh()
+	check(ui._traces.size()==4 and ui._traces[0].on and ui._traces[1].on and ui._traces[0].hi>30.,"two scope channels")
+	await shot("wiring-scope")
+	ui.controls.Mode2.pressed.emit()
+	ui._go("battery","BAT.+")
+	ui.controls.From.pressed.emit()
+	ui._go("PUMP","PUMP.4")
+	ui.controls.To.pressed.emit()
+	ui.refresh()
+	check(ui._drops.size()>8 and ui._drops.all(func(r:Dictionary) -> bool: return not r.bad),"sound feed in the table")
+	ui.controls.Mode3.pressed.emit()
+	ui.controls.Side.pressed.emit()
+	ui.controls.Corrode.pressed.emit()
+	check(w.faults.size()==1,"fault made on one wire")
+	sim.tick(.2)
+	ui.controls.Side.pressed.emit()
+	ui.controls.Mode2.pressed.emit()
+	ui.refresh()
+	check(ui._drops.filter(func(r:Dictionary) -> bool: return r.bad).size()==1,"table flags the wire")
+	await shot("wiring-drop")
+	ui.controls.Mode3.pressed.emit()
+	ui.controls.Solder.pressed.emit()
+	check(w.faults.is_empty(),"splice mends it")
+	await shot("wiring-repair")
+	ui.controls.Mode4.pressed.emit()
+	for c in ui.Guide.circuits().size():
+		ui.controls["Circuit"+str(c)].pressed.emit()
+		for t in ui.Guide.of(ui.Guide.circuits()[c]).size():
+			ui.controls["Step"+str(t)].pressed.emit()
+			check(ui._has(ui.spot) and ui.spot in [ui._current()[6],ui._current()[6].trim_suffix("c")],"guided test shows the red lead "+ui._current()[0])
+	buttons(panel)
+	ui._circuit(4)
+	ui._test(2)
+	ui.controls.Prepare.pressed.emit()
+	sim.tick(1.)
+	ui.refresh()
+	check(ui._judged.state=="ok","relay coil test "+str(ui._judged))
+	await shot("wiring-guided")
+	ui.controls.Mode5.pressed.emit()
+	check(not w.unplugged.has("@ASD"),"leaving a test puts the relay back")
+	ui.case_number=1
+	ui.controls.Begin.pressed.emit()
+	check(w.hands.case_on and w.secret.size()==1,"practice case")
+	sim.tick(4.)
+	await shot("wiring-practice")
+	ui.controls.Reveal.pressed.emit()
+	check(not w.hands.case_on and w.secret.is_empty() and "It was" in ui._message,"case revealed")
+	w.repair()
+	sim.repair_all()
+	sim.clear_codes()
+	if not sim.running: sim.request_start(true)
+	sim.tick(3.)
+	check(sim.running and sim.pcm.loom.is_empty(),"car as before")
+
+
 func _run() -> void:
 	var main=preload("res://main.tscn").instantiate()
 	root.add_child(main)
@@ -56,18 +172,19 @@ func _run() -> void:
 	await process_frame
 	check(panel.is_visible_in_tree() and not hud._root.visible,"modal instrument surface")
 	check(not cam.is_processing_input() and not cam.is_processing_unhandled_input(),"modal captures camera input")
-	for i in 6:
+	for i in panel.TABS.size():
 		panel.controls["Tab"+str(i)].pressed.emit()
 		await process_frame
 		check(panel.page==i and panel.pages[i].visible,"instrument page "+str(i))
 		buttons(panel)
 		if i<2:
 			var ui=panel.pages[i]
-			for j in 4:
+			for j in 5:
 				ui.controls[("View" if i==0 else "Loop")+str(j)].pressed.emit()
 				await shot(("live" if i==0 else "flow")+str(j))
 			ui.controls[("View" if i==0 else "Loop")+"0"].pressed.emit()
 		if i==4: await shot("clear")
+	await wiring(panel,sim,hud)
 	panel.controls.Hold2.pressed.emit()
 	check(sim.bench_rpm==3500. and sim.throttle==1.,"loaded pull")
 	sim.tick(4.)

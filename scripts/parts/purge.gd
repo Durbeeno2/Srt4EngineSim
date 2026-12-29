@@ -2,52 +2,55 @@
 ## The #3 reference tee is downstream of the blade. Two checks isolate
 ## manifold vacuum from the compressor-driven ejector during boost.
 ## Green collars and quick coupling from the 2004 loose harness (hose0/7).
-## Line bends and bracket coordinates are packaging estimates in engine mm.
 extends RefCounted
 
 const I = preload("res://scripts/parts/induction.gd")
 const F = preload("res://scripts/parts/fuel_system.gd")
 const K = preload("res://scripts/parts/mesh_kit.gd")
-const FEED := Vector3(413,226,201)
-const RETURN := Vector3(398,235,-145)
-const CHECK := Vector3(316,198,-331)
-const EJECTOR := Vector3(449,194,-113)
-const PPS := Vector3(427,-64,377)
+const CarFit = preload("res://scripts/parts/car_fit.gd")
+const Loom = preload("res://scripts/parts/loom_paths.gd")
+const Line = preload("res://scripts/parts/line_kit.gd")
+## The purge group hangs in its hoses at the rear mouth of the vacuum conduit, behind the
+## intake pipe. The parts, their order and their joints follow the harness drawing and
+## Fig. 27. No photo shows them in place, so these positions are estimates (level frame).
+const EJECTOR := Vector3(297,254,260)
+const TEE := Vector3(354,254,260)
+const FEED_TEE := Vector3(297,254,296)
+## Throttle side: the hose stands up from the tap and ends in a tee, one arm up behind the
+## intake pipe, one toward the middle of the engine. Two bay photos, about 5 mm (engine frame).
+const THROTTLE_TEE := Vector3(295.5,209,-200)
+const UP_ARM := Vector3(-.15,.86,.5)
+const SIDE_ARM := Vector3(-.93,.27,-.1)
+const ARM := 13.0
+const PPS := Vector3(427,-64,415)
 const VAC := PPS+Vector3(0,-13,-22)
 const CAN := PPS+Vector3(0,-27,-22)
 const PLUG := Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP)
 const INK := Color("#202327")
 const HOSE := Color("#343639")
 const WITHDRAW := Vector3.FORWARD*.032
+const X := Vector3.RIGHT
+const Y := Vector3.UP
+const Z := Vector3.BACK
+
+
+## Tip of the vacuum nipple on the throttle body and the way it points, level frame.
+static func tap() -> Array:
+	var frame := I.tb_frame()
+	var level := CarFit.LEVEL.transposed()
+	return [level*(I.TB_FACE+frame*(I.TB_TAP+Y*I.TAKEOFF_LENGTH)),level*frame.y]
 
 
 static func tee() -> Vector3:
-	return I.TB_FACE+I._basis_along(I.TB_DIR)*(I.TB_TAP+Vector3.UP*(I.TAKEOFF_LENGTH+16))
+	return CarFit.LEVEL.transposed()*THROTTLE_TEE
 
 
-static func _path(points:Array) -> PackedVector3Array:
-	return K.spline(PackedVector3Array(points),6)
-
-
-## Expose individual runs for connection, clearance and service-view checks.
-## The two legs meet on the valve side of their one-way checks.
+## Individual runs in the direction of flow, except the two that breathe both ways: those
+## start at the throttle side.
 static func routes() -> Dictionary:
-	var t := tee()
-	return {
-		"PurgeReference":_path([t,t+Vector3.FORWARD*16,Vector3(307,196,-299),
-			CHECK+Vector3.BACK*17,CHECK]),
-		"PurgeSuction":_path([CHECK,CHECK+Vector3.RIGHT*22,Vector3(358,192,-328),
-			Vector3(358,170,-308),Vector3(355,158,-247),Vector3(383,161,-190),
-			Vector3(444,165,-158),EJECTOR+Vector3.DOWN*22,EJECTOR]),
-		"PurgeTrunk":_path([CHECK,CHECK+Vector3.FORWARD*27,Vector3(317,194,-378),
-			Vector3(328,155,-390),Vector3(361,89,-384),Vector3(431,56,-335),
-			Vector3(441,54,-227),Vector3(393,99,-139),Vector3(344,135,-65),
-			Vector3(335,139,45),Vector3(349,121,144),Vector3(406,69,235),
-			Vector3(427,-68,261),VAC+Vector3.FORWARD*36,VAC]),
-		"EjectorFeed":_path([FEED,FEED+Vector3.RIGHT*18,Vector3(450,211,146),
-			Vector3(452,197,22),EJECTOR+Vector3.BACK*39,EJECTOR]),
-		"EjectorReturn":_path([EJECTOR,EJECTOR+Vector3.FORWARD*27,Vector3(443,207,-155),
-			Vector3(421,229,-149),RETURN])}
+	return {"PurgeReference":Loom.path("PurgeReference"),"PurgeTrunk":Loom.path("PurgeTrunk"),
+		"PurgeSuction":PackedVector3Array([CarFit.LEVEL*TEE,CarFit.LEVEL*(EJECTOR+X*30),CarFit.LEVEL*EJECTOR]),
+		"EjectorFeed":Line.flip(Loom.path("EjectorFeed")),"EjectorReturn":Line.flip(Loom.path("EjectorReturn"))}
 
 
 static func _axis(axis:Vector3) -> Basis:
@@ -63,37 +66,54 @@ static func _sleeve(p:Vector3,axis:Vector3,r:float,length:float) -> Array:
 		[r*1.08,length-.42],[r,length],[r*.61,length],[r*.61,0]],p,_axis(axis),20)
 
 
+static func _place(out:Dictionary,key:String,parts:Array,tint:Color,metal:float) -> void:
+	out[key]=[K.merge([F.piece(K.merge(parts),Vector3.ZERO,CarFit.LEVEL)]),tint,metal]
+
+
 static func _lines(out:Dictionary) -> void:
-	var paths := routes()
-	for key in paths:
-		var r := 4.65 if key=="PurgeReference" else (4.2 if key=="PurgeTrunk" else 2.45)
-		out[key]=[K.merge([_tube(paths[key],r)]),HOSE if r>4 else INK,.02]
-	var up := I._basis_along(I.TB_DIR).y
-	var junction := [_sleeve(tee()-up*7,up,5.85,14),_sleeve(tee(),Vector3.FORWARD,5.45,11)]
-	out["PurgeTee"]=[K.merge(junction),INK,.05]
+	for key in ["PurgeReference","PurgeTrunk","EjectorFeed","EjectorReturn"]:
+		out[key]=[K.merge([_tube(Loom.path(key),Loom.radius(key))]),HOSE,.02]
+	# Elbow at the air box nipple, moulded over the thinner line (drawn "to intake pipe").
+	var vent := Loom.path("EjectorReturn")
+	var mouth := PackedVector3Array([vent[0]+vent[1].direction_to(vent[0])*13])
+	mouth.append_array(Line.cut(vent,0,20))
+	out["EjectorReturn"][0]=K.merge([F.piece(out["EjectorReturn"][0]),Line.boot(mouth,8.7,5.4)])
+	# Throttle end: moulded hose from the tap to the tee. The #3 line leaves on its side arm.
+	var level := CarFit.LEVEL.transposed()
+	var t := tap()
+	var up := level*UP_ARM.normalized()
+	var side := level*SIDE_ARM.normalized()
+	var bend := K.spline(PackedVector3Array([t[0]-t[1]*12,t[0]-t[1]*4,t[0]+t[1]*5,tee()-up*17,tee()-up*8,tee()-up*4]),6)
+	_place(out,"SurgeReferenceBoot",[Line.boot(bend,7.0,6.2)],INK,.02)
+	var clip := []
+	preload("res://scripts/parts/heater_hoses.gd").spring_band(clip,t[0]-t[1]*4,t[1],Vector3(-.5,0,-.86),7.35)
+	_place(out,"PurgeClip",clip,Color("#8d9092"),.7)
+	_place(out,"PurgeTee",[_sleeve(tee()-up*9,up,5.9,9.0+ARM),_sleeve(tee(),side,4.4,ARM)],INK,.05)
 	var fittings := []
 	var rings := []
-	for axis in [Vector3.RIGHT,Vector3.BACK]:
-		var b := _axis(axis)
+	for run in [[TEE-Z*41,Z],[EJECTOR+X*18,X]]:
+		var b := _axis(run[1])
 		fittings.append(F.turn([[2.3,0],[5.6,0],[5.6,7],[8.2,9],[8.2,14],
-			[6.3,16],[5.45,19],[5.45,26],[4.9,27],[2.3,27],[2.3,0]],CHECK,b))
+			[6.3,16],[5.45,19],[5.45,26],[4.9,27],[2.3,27],[2.3,0]],run[0],b))
 		rings.append(F.turn([[8,9.5],[8.85,9.5],[9.05,10.2],[9.05,13],[8.55,13.5],
-			[8,13.5],[8,9.5]],CHECK,b))
+			[8,13.5],[8,9.5]],run[0],b))
+	fittings.append(_sleeve(TEE-Z*15,Z,6.2,18))
+	fittings.append(_sleeve(TEE+X*6,-X,6.2,18.5))
 	# Keyed service coupling. The chassis hose passes through the retaining ring.
-	var q := CHECK+Vector3.FORWARD*32
 	fittings.append(F.turn([[4,0],[6,0],[6,17],[7.7,18],[7.7,21],[8.7,22],
-		[8.7,30],[7.8,32],[4,32],[4,0]],CHECK,PLUG))
+		[8.7,30],[7.8,32],[7.8,38],[4,38],[4,0]],TEE,_axis(-Y)))
 	var retainer := []
 	for s in [-1,1]:
-		retainer.append(F.plate(4.7,1.8,.6,8,q+Vector3(0,s*8.55,5)))
-	out["PurgeChecks"]=[K.merge(fittings),INK,.05]
-	out["PurgeCheckBand"]=[K.merge(rings),Color("#92b84c"),.03]
-	out["PurgeRetainer"]=[K.merge(retainer),Color("#aaa99a"),.16]
+		retainer.append(F.plate(4.7,1.8,.6,8,TEE+Vector3(0,-27,s*8.55),Basis(X,Z,-Y)))
+	_place(out,"PurgeChecks",fittings,INK,.05)
+	_place(out,"PurgeCheckBand",rings,Color("#3f9a52"),.03)
+	_place(out,"PurgeRetainer",retainer,Color("#aaa99a"),.16)
 	var jet := [F.turn([[2, -23],[4.2,-23],[5,-21],[5,-10],[6,-7],[6,5],
 		[5,10],[4.4,19],[4.4,21],[2,21],[2,2],[1,-3],[2,-8],[2,-23]],EJECTOR,PLUG),
-		_sleeve(EJECTOR,Vector3.DOWN,4.6,15),_sleeve(FEED,Vector3.RIGHT,4.5,12),
-		_sleeve(RETURN,Vector3.RIGHT,4.5,12)]
-	out["VacuumEjector"]=[K.merge(jet),INK,.03]
+		_sleeve(EJECTOR,X,4.6,19),
+		# Tee on the feed: hose from the lower turbo port in, blue line out to valve #3.
+		_sleeve(FEED_TEE+Z*3,-Z,5.8,17),_sleeve(FEED_TEE,-X,5.6,13),_sleeve(FEED_TEE,X,4.4,14)]
+	_place(out,"VacuumEjector",jet,INK,.03)
 
 
 ## Mopar 4669569. The canister line continues under the car, outside the
@@ -126,8 +146,9 @@ static func _valve(out:Dictionary) -> void:
 	out["PurgeLock"]=[plug.lock,Color("#a64431"),.02]
 	out["PurgeBoots"]=[plug.boots,INK,.02]
 	var port := CAN+Vector3(41,-2,-34)
-	var canister := [_tube(_path([CAN,CAN+Vector3.FORWARD*18,CAN+Vector3(12,-2,-33),
-		port,port+Vector3.RIGHT*12]),4.6),_sleeve(port,Vector3.UP,5.1,13),
+	out["PurgeCanisterHose"]=[K.merge([_tube(K.spline(PackedVector3Array([CAN,CAN+Vector3.FORWARD*18,CAN+Vector3(12,-2,-33),
+		port,port+Vector3.RIGHT*12]),6),4.6)]),HOSE,.03]
+	var canister := [_sleeve(port,Vector3.UP,5.1,13),
 		F.turn([[3.2,-4],[6,-4],[6,10],[7,12],[7,15],[8,16],[8,23],[7.5,24],
 			[5.1,24],[5.1,12],[3.2,12],[3.2,-4]],port,_axis(Vector3.RIGHT),24)]
 	for s in [-1,1]:
@@ -144,7 +165,7 @@ static func _valve(out:Dictionary) -> void:
 ## The under-box run unplugs at the tee, ejector feed and inlet branch.
 ## Keep it below the filter housing while the numbered bank lifts clear.
 static func travel(key:String, bank_lift:Vector3) -> Vector3:
-	if key=="PurgeTee": return Vector3.ZERO
+	if key in ["PurgeTee","SurgeReferenceBoot"]: return Vector3.ZERO
 	var shift := -bank_lift
 	if key in ["PurgePlug","PurgeLock","PurgeBoots"]: shift += WITHDRAW
 	return shift

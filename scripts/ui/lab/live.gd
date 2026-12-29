@@ -1,19 +1,69 @@
 ## The reconstructed PCM sees signals, not the physical truth column.
 ## The distinction makes a broken signal and a failing mechanism testable.
 extends "res://scripts/ui/lab/surface.gd"
+const S = preload("res://scripts/engine_specs.gd")
+const Tests = preload("res://scripts/sim/actuators.gd")
+const VIEWS := ["Overview","Sensors","Fuel learning","Monitors","Scan list","Actuators"]
 var view:=0
 
 
 func build() -> void:
-	for i in 4:
-		button("View"+str(i),["Overview","Sensors","Fuel learning","Monitors"][i],i*259,0,248,64,_change.bind(i),25)
+	for i in VIEWS.size():
+		button("View"+str(i),VIEWS[i],i*175,0,167,64,_change.bind(i),21)
 	button("Graph","Open scope",1054,0,296,64,func(): navigate.emit(2))
+	for i in Tests.ORDER.size():
+		button("Test"+Tests.ORDER[i],Tests.TESTS[Tests.ORDER[i]][0],24+(i%2)*314,142+floori(i/2.)*88,302,76,_test.bind(Tests.ORDER[i]),22)
+	button("StopTest","Stop",706,666,196,76,func(): sim.actuators.stop(sim),25)
+	button("SeePart","Show on engine",916,666,410,76,func(): inspect.emit(Tests.TESTS[sim.actuators.active][2] if sim.actuators.active else ""),25)
+	slider("Opening",706,580,620,0,1,.01,func(v:float): sim.actuators.opening=v)
 	_change(0)
+
+
+## Tap a test to start it. Tap it again to stop.
+func _test(id:String) -> void:
+	var a=sim.actuators
+	if a.active==id: a.stop(sim)
+	elif not a.start(id,sim): message.emit(a.said)
+	refresh()
+
+
+func refresh() -> void:
+	var a=sim.actuators
+	var on:=view==5
+	for id in Tests.ORDER:
+		controls["Test"+id].visible=on
+		if on: mark("Test"+id,a.active==id,ORANGE)
+	controls.StopTest.visible=on
+	controls.StopTest.disabled=a.active.is_empty()
+	controls.SeePart.visible=on
+	controls.SeePart.disabled=a.active.is_empty()
+	controls.Opening.visible=on and a.active=="iac"
+	if on: controls.Opening.set_value_no_signal(a.opening)
+
+
+func _actuators() -> void:
+	var a=sim.actuators
+	panel(0,82,668,720)
+	panel(682,82,668,720)
+	heading("Actuator tests",24,113,400)
+	word("ENGINE RUNNING" if sim.running else ("KEY ON" if sim.pcm.key else "KEY OFF"),420,113,224,22,GREEN if sim.running or sim.pcm.key else YELLOW,true,2)
+	paragraph("One output at a time. The PCM switches it, and its own feedback says whether the circuit answered.",24,716,620,21)
+	if a.active.is_empty():
+		heading("Nothing driven",706,113,620)
+		paragraph(a.said if a.said else "Choose an output on the left. Boost and purge solenoids need the key on and the engine stopped, as in the factory tests.",706,176,610,24)
+		return
+	heading(Tests.TESTS[a.active][0],706,113,470)
+	var ok:bool=a.feedback(sim)
+	word("CIRCUIT OK" if ok else "NO RESPONSE",1120,113,206,23,GREEN if ok else RED,true,2)
+	var rows:Array=a.readings(sim)
+	for i in rows.size(): pair(rows[i][0],rows[i][1],706,180+i*56,620,ORANGE if rows[i][1] in ["ON","CUT OFF"] else TEXT,26)
+	paragraph(a.advice(sim),706,470,610,23)
 
 
 func _change(index:int) -> void:
 	view=index
-	for i in 4: mark("View"+str(i),view==i,BLUE)
+	refresh()
+	for i in VIEWS.size(): mark("View"+str(i),view==i,BLUE)
 	queue_redraw()
 
 
@@ -23,6 +73,8 @@ func _draw() -> void:
 		1: _signals()
 		2: _learning()
 		3: _monitors()
+		4: _scan()
+		5: _actuators()
 
 
 func _card(i:int,label:String,reading:String,unit:String,channel:int,color:Color,span:float) -> void:
@@ -90,7 +142,7 @@ func _overview() -> void:
 	pair("Fuel use","%.2f L/h"%l.fuel_lph,894,607,428)
 	pair("Spark advance","%.1f°"%p.advance_deg if s.spark_mask else "—",894,657,428)
 	pair("Knock retard","%.1f°"%p.knock_retard,894,707,428)
-	pair("Gate cmd / lift","%.0f / %.0f %%"%[100*p.gate_cmd,100*a.wastegate_open],894,757,428,ORANGE)
+	pair("Gate asked / lift","%.0f / %.0f %%"%[100*p.gate_cmd,100*a.wastegate_open],894,757,428,ORANGE)
 
 
 func _signals() -> void:
@@ -204,3 +256,59 @@ func _monitors() -> void:
 	pair("Expected coolant","%.1f °C"%p.reference_c,704,604,618,ORANGE)
 	pair("Measured − expected","%+.1f °C"%(p.ect_c-p.reference_c) if .1<=p.ect_v and p.ect_v<=4.9 else "Unavailable",704,658,618)
 	paragraph("From a cold start, watch for a difference over 10 °C when the expected value crosses 82 °C.",704,718,611,22)
+
+
+# --- scan list ----------------------------------------------------------------
+
+## What a scan tool reads from this PCM, in the steps that it sends. The steps
+## of engine speed, pressure, spark, trims, throttle, supply and temperature
+## were read from logs of a 2004 SRT-4. [name, value, step, unit, decimals]
+func _channels() -> Array:
+	var p:=sim.pcm
+	var s:=sim.state
+	var o:=sim.obd
+	var turning:=s.rpm>60.
+	var air_k:float=p.iat_c+273.15
+	var full:float=p.map_kpa*1000./(287.*air_k)*S.DISPLACEMENT_CC*1e-6*s.rpm/120.*1000.
+	var none:=NAN
+	return [
+		["Engine speed",s.rpm,1.,"rpm",0],["Vehicle speed",sim.bench_mph if sim.bench_rpm>0. else sim.road_speed_mph(),1.,"mph",0],
+		["MAP",p.map_kpa,.2,"kPa",1],["TIP",p.tip_kpa,.2,"kPa",1],
+		["Barometer",sim.turbo.baro,.2,"kPa",1],["Throttle sensor",p.throttle_v,1./204.6,"V",3],
+		["Throttle opening",p.tps*100.,.2,"%",1],["Coolant",p.ect_c,1.,"°C",0],
+		["Inlet air",p.iat_c,1.,"°C",0],["Outside air",sim.liquid.ambient_c,1.,"°C",0],
+		["Battery",p.battery_v,.06177,"V",2],["Air flow",p.air_estimate_gs if turning else 0.,1./1024.,"g/s",2],
+		["Volumetric efficiency",100.*p.air_estimate_gs/full if turning and full>.1 else none,.1,"%",1],
+		["Spark advance, 1",p.advance_deg if turning else none,.5,"°",1],
+		["Knock retard",p.knock_retard,.5,"°",1],["Knock sensor",p.knock_v,.02,"V",2],
+		["Injector pulse, 1",p.pulse_ms if turning else none,.008,"ms",3],["Injector duty",p.duty*100.,.1,"%",1],
+		["Desired air / fuel",p.target_afr if turning else none,.01,"",2],["Fuel system",p.mode,0.,"",0],
+		["Short-term trim",p.stft*100.,.1953,"%",2],["Long-term trim",p.ltft*100.,.1953,"%",2],
+		["Fuel cell",float(p.cell),1.,"",0],["O₂ sensor 1/1",p.o2_front_v,.0196,"V",2],
+		["O₂ sensor 1/2",p.o2_rear_v,.0196,"V",2],["Desired idle",p.idle_target,8.,"rpm",0],
+		["Idle air opening",p.idle_area,.1,"mm²",1],["Wastegate solenoid",p.gate_duty*100.,.4,"%",1],
+		["Purge duty",p.purge_duty*100.,.4,"%",1],["Fan relays",["Off","Low","High"][p.fan_stage],0.,"",0],
+		["Misfires, 1 / 2 / 3 / 4","%d / %d / %d / %d"%[o.misfires[0],o.misfires[1],o.misfires[2],o.misfires[3]],0.,"",0],
+		["Codes, stored / pending","%d / %d"%[o.confirmed,o.pending],0.,"",0]]
+
+
+func _scan() -> void:
+	panel(0,82,668,682)
+	panel(682,82,668,682)
+	# Without a battery feed or with the key off nothing answers the scan tool.
+	var dead:bool=not sim.pcm.key or sim.pcm.loom.get("dead",false)
+	var rows:=_channels()
+	for i in rows.size():
+		var row:Array=rows[i]
+		var x:=24.+682.*floori(i/16.)
+		var y:=112.+(i%16)*42.
+		if i%16>0: rule(x,y-21,620)
+		word(row[0],x,y,330,23,TEXT)
+		var text:="—"
+		if not dead:
+			if row[1] is String: text=row[1]
+			elif is_finite(row[1]): text=String.num(snappedf(row[1],row[2]),row[4]).pad_decimals(row[4])
+		word(text,x+330,y,196,26,TEXT if text!="—" else MUTED,true,2)
+		word(row[3],x+540,y,80,20,MUTED)
+	if dead: word("No answer from the PCM. Turn the key on." if not sim.pcm.key else "No answer. The PCM has no power.",6,786,1300,21,YELLOW)
+	else: word("Steps as a 2004 PCM sends them. It reports what its sensors tell it, right or wrong.",6,786,1300,21,MUTED)

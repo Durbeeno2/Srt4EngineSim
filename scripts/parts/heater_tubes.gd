@@ -9,25 +9,34 @@ const PULL := Vector3(.058,-.004,.006)
 ## Slide both pipes behind the oil indicator as the head rises. Hoses
 ## follow the lateral motion until their sleeves clear the pipe beads.
 static func withdrawal(t:float,travel:=PULL) -> Vector3:
-	return Vector3((travel.x-.05)*minf(t/.028,1)+.05*t,travel.y*t,travel.z*minf(t/.22,1))
+	return Vector3((travel.x-.05)*minf(t/.028,1)+.026*t,travel.y*t,travel.z*minf(t/.22,1))
 
 const TURBO_ROOT := Vector3(276,277,-34)
-static var TURBO_AXIS := Vector3(.28,.84,-.52).normalized()
+static var TURBO_AXIS := Vector3(-.10,.60,-.79).normalized()     # 9-121 Fig. 38
 const OIL_ROOT := Vector3(240,232,72)
-static var OIL_AXIS := Vector3(-.42,-.78,.48).normalized()
+## Stub for the oil cooler. The hose end in 11 - 8 Fig. 11 fixes its direction.
+static var OIL_AXIS := Vector3(-.55,-.32,.77).normalized()
+const STUB := 44.0                          # length of the two side branches from the tube's axis
+const TURBO_STUB := 46.0
+## Straight piece of each tube round its branch, along the car from the branch's root. The
+## branches lie flat against the tubes, their openings reach far to one side.
+const TURBO_TEE := Vector2(-22,15)
+const OIL_TEE := Vector2(-15,24)
 const SMALL := 7.1
 const LARGE := 9.2
 
 
 static func supply_path() -> PackedVector3Array:
-	var p := PackedVector3Array([Vector3(-107,179,-148),Vector3(-82,172,-149)])
-	MeshKit.append_bend(p,Vector3(-69,168,-149.5),Vector3(-64,168,-149),Vector3(-51,171,-148))
+	# The front end sits where the hose shows between runners 1 and 2 in the
+	# engine bay photo. The jog behind it is from the loose assembly.
+	var p := PackedVector3Array([Vector3(-84,200,-163),Vector3(-63,191,-158)])
+	MeshKit.append_bend(p,Vector3(-52,186,-155.5),Vector3(-47,180,-152),Vector3(-32,177.5,-148))
 	p.append(Vector3(9,179,-143))
 	MeshKit.append_bend(p,Vector3(28,181.4,-142),Vector3(38,186,-140),Vector3(54,188,-139))
 	p.append(Vector3(224,209,-130))
 	MeshKit.append_bend(p,Vector3(258,213,-128),Vector3(276,211,-116),Vector3(276,227,-97))
-	MeshKit.append_bend(p,Vector3(276,251,-69),Vector3(276,277,-69),TURBO_ROOT-Vector3.BACK*15)
-	p.append(TURBO_ROOT+Vector3.BACK*15)
+	MeshKit.append_bend(p,Vector3(276,251,-69),Vector3(276,277,-69),TURBO_ROOT+Vector3.BACK*TURBO_TEE.x)
+	p.append(TURBO_ROOT+Vector3.BACK*TURBO_TEE.y)
 	MeshKit.append_bend(p,Vector3(276,277,1),Vector3(266,268,6),Vector3(266,266,25))
 	p.append(Vector3(266,262,112))
 	return p
@@ -41,8 +50,8 @@ static func return_path() -> PackedVector3Array:
 	MeshKit.append_bend(p,Vector3(241,230,-162),Vector3(246,249,-153),Vector3(246,265,-138))
 	MeshKit.append_bend(p,Vector3(246,283,-121),Vector3(246,290,-114),Vector3(246,290,-88))
 	p.append(Vector3(246,290,-43))
-	MeshKit.append_bend(p,Vector3(246,290,9),Vector3(240,232,6),OIL_ROOT-Vector3.BACK*15)
-	p.append(OIL_ROOT+Vector3.BACK*15)
+	MeshKit.append_bend(p,Vector3(246,290,9),Vector3(240,232,6),OIL_ROOT+Vector3.BACK*OIL_TEE.x)
+	p.append(OIL_ROOT+Vector3.BACK*OIL_TEE.y)
 	p.append(Vector3(240,232,124))
 	return p
 
@@ -56,7 +65,7 @@ static func _collar(p: Vector3, d: Vector3, r: float) -> Array:
 ## Unwrap the straight 30 mm of pipe around the takeoff. Each point on
 ## the smaller tube meets the parent cylinder at a different depth. Use
 ## that same contour to trim the parent wall and start the angled branch.
-static func _tee(root: Vector3, axis: Vector3, r: float, branch: float, inside: bool) -> ArrayMesh:
+static func _tee(root: Vector3, axis: Vector3, r: float, branch: float, inside: bool, tip: float, strip: Vector2) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var frame := Basis(Quaternion(Vector3.UP,axis))
@@ -65,7 +74,8 @@ static func _tee(root: Vector3, axis: Vector3, r: float, branch: float, inside: 
 	var pts := PackedVector3Array()
 	for i in range(-16,17):
 		var a := i*TAU/32.0
-		for z in range(-15,16,3):
+		for k in 13:
+			var z := lerpf(strip.x,strip.y,k/12.0)
 			var offset := Vector3(r*cos(seam+a),r*sin(seam+a),z)
 			if offset.dot(axis)>0 and offset.cross(axis).length()<branch+.9: continue
 			flat.append(Vector2(r*a,z))
@@ -74,6 +84,7 @@ static func _tee(root: Vector3, axis: Vector3, r: float, branch: float, inside: 
 	var saddle := PackedVector3Array()
 	var straight := PackedVector3Array()
 	var radial := Vector2(axis.x,axis.y)
+	var far := 0.0
 	for i in 32:
 		var a := i*TAU/32
 		var off := frame*Vector3(cos(a)*branch,0,sin(a)*branch)
@@ -83,7 +94,11 @@ static func _tee(root: Vector3, axis: Vector3, r: float, branch: float, inside: 
 		var contact := off+axis*t
 		hole.append(Vector2(r*wrapf(atan2(contact.y,contact.x)-seam,-PI,PI),contact.z))
 		saddle.append(root+contact)
-		straight.append(root+off+axis*16)
+		straight.append(root+off)
+		far=maxf(far,t)
+	# The plain tube of the branch begins outside its opening.
+	far+=1.5
+	for i in straight.size(): straight[i]+=axis*far
 	flat.append_array(hole)
 	pts.append_array(saddle)
 	var tris := Geometry2D.triangulate_delaunay(flat)
@@ -99,16 +114,17 @@ static func _tee(root: Vector3, axis: Vector3, r: float, branch: float, inside: 
 	var tube := SurfaceTool.new()
 	tube.begin(Mesh.PRIMITIVE_TRIANGLES)
 	BlockHead._strip(tube,saddle,straight)
-	var turned := PackedVector2Array([Vector2(branch,16),Vector2(branch,38)])
+	var turned := PackedVector2Array([Vector2(branch,far),Vector2(branch,tip)])
 	if not inside:
-		turned = PackedVector2Array([Vector2(branch,16),Vector2(branch,31),Vector2(branch+1,33),
-			Vector2(branch+1,35),Vector2(branch,38),Vector2(branch-1.05,38)])
+		turned = PackedVector2Array([Vector2(branch,far),Vector2(branch,tip-7),Vector2(branch+1,tip-5),
+			Vector2(branch+1,tip-3),Vector2(branch,tip),Vector2(branch-1.05,tip)])
 	st.index()
 	return MeshKit.merge([[st.commit()],[MeshKit._finish(tube)],[MeshKit.lathe(turned,32),Transform3D(frame,root*MM)]])
 
 
 static func _pipe(p: PackedVector3Array, r: float, root: Vector3, axis: Vector3, branch: float) -> ArrayMesh:
-	var split := p.find(root+Vector3.BACK*15)
+	var strip := TURBO_TEE if r==SMALL else OIL_TEE
+	var split := p.find(root+Vector3.BACK*strip.y)
 	var front := p.slice(0,split)
 	front.reverse()
 	var rear := p.slice(split)
@@ -119,7 +135,7 @@ static func _pipe(p: PackedVector3Array, r: float, root: Vector3, axis: Vector3,
 			var run: PackedVector3Array = half.duplicate()
 			run.insert(1,run[0]+Vector3.BACK*signf(run[0].z-root.z))
 			parts.append([MeshKit.tube(run,r-inset,32,false)])
-		parts.append([_tee(root,axis,r-inset,branch-inset,inset>0)])
+		parts.append([_tee(root,axis,r-inset,branch-inset,inset>0,TURBO_STUB if r==SMALL else STUB,strip)])
 	for end in [0,-1]:
 		var d := (p[1 if end==0 else -2]-p[end]).normalized()
 		parts.append(_collar(p[end]+d*3.5,d,r))
@@ -127,7 +143,8 @@ static func _pipe(p: PackedVector3Array, r: float, root: Vector3, axis: Vector3,
 			parts.append(_collar(p[end]+d*23,d,r))
 		var edge := PackedVector2Array([Vector2(r-1.05,0),Vector2(r,0)])
 		parts.append([MeshKit.lathe(edge,32),Transform3D(Basis(Quaternion(Vector3.UP,d)),p[end]*MM)])
-	parts.append(_collar(root+axis*(r+2.6),axis,branch+.55))
+	# The brazed bead stands where the branch has left the tube on all sides.
+	parts.append(_collar(root+axis*((r+branch*absf(axis.z))/Vector2(axis.x,axis.y).length()+3.2),axis,branch+.55))
 	return MeshKit.merge(parts)
 
 
@@ -157,9 +174,10 @@ static func _brackets() -> ArrayMesh:
 	parts.append([bridge,Transform3D(Basis(Vector3.BACK, rear.normalized(), Vector3.BACK.cross(rear.normalized())),
 		Vector3(253.6,248.5,84)*MM)])
 	var tab := BlockHead._drilled(MeshKit.rounded_rect(15,26,3),[MeshKit.circle(2.35,Vector2(0,-5))],1.8)
-	# The first punched ear has a spot weld on either side in view 11057.
+	# The first punched ear has a spot weld on either side in view 11057. It stands beside the
+	# dipstick tube, 16 mm from the place scaled off that view.
 	var tab_basis := Basis(Vector3.BACK,.14)*Basis(Vector3.RIGHT,.40)
-	var centre := Vector3(0,170,-154)
+	var centre := Vector3(-16,168.8,-154.6)
 	parts.append([tab,Transform3D(tab_basis,centre*MM)])
 	for x in [-7.4,7.4]:
 		var weld := centre+tab_basis*Vector3(x,10,.8)
@@ -195,7 +213,8 @@ static func build(th: Dictionary) -> Dictionary:
 		var axis: Vector3 = side[2]
 		var d := (path[1]-path[0]).normalized()
 		var hose := PackedVector3Array([tip-axis*16,tip+axis*4])
-		MeshKit.append_bend(hose,tip+axis*34,path[0]-d*30,path[0])
+		if path==feed: hose.append_array(MeshKit.spline(PackedVector3Array([hose[-1],Vector3(-127,235.5,-162),Vector3(-112,222.5,-168.5),Vector3(-98,210.5,-167.5),path[0]]),5).slice(1))
+		else: MeshKit.append_bend(hose,tip+axis*14,path[0]-d*14,path[0])
 		hose.append(path[0]+d*20)
 		hoses.append([sleeve(hose,12,9.3 if path==feed else 8.7,SMALL if path==feed else LARGE)])
 		bands.append([BlockHead._hose_clamp(hose[0]+axis*5,axis,12,Vector3.FORWARD)])

@@ -4,9 +4,9 @@
 ## Run with --headless --path . --script res://tests/test_clearance.gd
 extends SceneTree
 
-const STRUT := ["EngineMountUpperLink","EngineMountUpperBolts","EngineMountUpperSleeves",
+const STRUT := ["EngineMountUpperLink","EngineMountUpperIron","EngineMountUpperDamper","EngineMountUpperBolts","EngineMountUpperCoreBolt","EngineMountUpperSleeves",
 	"EngineMountUpperRubber","EngineMountUpperTower","EngineMountUpperTowerBolt"]
-const LINES := ["ACRearPair","ACServiceCaps","ACSuctionTube","RecoveryHose","RecoveryClips","RecoveryBottle"]
+const LINES := ["ACRearPair","ACLineClip","ACLineFoam","ACServiceCaps","ACSuctionTube","RecoveryHose","RecoveryClips","RecoveryBottle"]
 const BREATHER := ["CrankcaseHoses","CamCover"]
 const SENSOR := ["CamSensor","CamSensorGasket","CamSensorBolts"]
 const STOPS := [0,.00005,.00015,.0003,.0005,.0006,.001,.002,.004,.007,.01,.013,.016,.021,.026,

@@ -1,13 +1,36 @@
-## VIN S Group 7 Figs. 24–25, EDV catalog 7-210, Mopar 4884159AA/AE,
-## 09-timing-cover/05 and 19-timing-belt/01. Figure 25 is viewed from
-## the block. The extension points toward the crank, not the inlet tube.
-## Local flange coordinates are (-Z,Y). Sizes scaled from the photographs.
+## VIN S Group 7 Figs. 24–25, EDV catalog 7-210, Mopar 4884159AA/AE.
+## The body is cast from the pump photo in refs/09-timing-cover/05, solved on
+## its four screw holes and the spacer boss, and from the pump face of the
+## measured block. Bearing, shaft seal, wall thickness and the impeller's
+## place along the shaft are estimates between those two parts.
+## Local flange coordinates are (-Z,Y).
 const Fastener = preload("res://scripts/parts/flange_bolt.gd")
 const MM := MeshKit.MM
-const BOLTS := [Vector2(43,10),Vector2(39,-18),Vector2(-3,-43),Vector2(-57,-24)]
-const LAND_HEIGHT := .10
-const SEAL_X := -215.0-LAND_HEIGHT-1.36
-
+const FACE := -208.86                      # block face, also of the two dowel-free joints
+const EAR := 8.5
+const BOLTS := [Vector2(44,33.4),Vector2(43.7,-39),Vector2(-11.3,-60),Vector2(-88.1,-27)]
+const BODY := preload("res://assets/water_pump.res")
+const SEAL_R := 1.1
+## Formed seal round the opening of the block, 3.5 mm outside its edge.
+const SEAL := [Vector2(-7.4,-49.0),Vector2(-11.0,-48.4),Vector2(-14.6,-47.7),Vector2(-18.0,-46.8),Vector2(-21.3,-45.5),Vector2(-24.6,-44.1),
+	Vector2(-27.7,-42.5),Vector2(-30.8,-40.7),Vector2(-33.8,-38.6),Vector2(-36.7,-36.4),Vector2(-39.6,-34.2),Vector2(-42.5,-31.9),
+	Vector2(-45.5,-29.8),Vector2(-48.5,-27.8),Vector2(-51.6,-26.1),Vector2(-55.0,-25.1),Vector2(-58.6,-24.4),Vector2(-62.2,-23.8),
+	Vector2(-65.7,-23.0),Vector2(-69.1,-22.0),Vector2(-72.5,-21.0),Vector2(-75.9,-19.9),Vector2(-79.1,-18.5),Vector2(-82.0,-16.2),
+	Vector2(-84.5,-13.5),Vector2(-86.7,-10.6),Vector2(-88.5,-7.5),Vector2(-89.5,-4.1),Vector2(-89.3,-0.5),Vector2(-88.3,2.9),
+	Vector2(-87.0,6.2),Vector2(-85.2,9.3),Vector2(-82.8,12.1),Vector2(-80.0,14.4),Vector2(-76.9,16.2),Vector2(-73.6,17.5),
+	Vector2(-70.1,18.3),Vector2(-66.4,18.6),Vector2(-62.6,18.4),Vector2(-59.1,17.8),Vector2(-55.6,17.0),Vector2(-52.2,16.0),
+	Vector2(-48.9,14.7),Vector2(-45.6,13.3),Vector2(-42.3,12.1),Vector2(-39.3,12.3),Vector2(-37.6,15.1),Vector2(-36.1,18.3),
+	Vector2(-34.3,21.3),Vector2(-32.2,24.3),Vector2(-29.8,27.1),Vector2(-27.2,29.8),Vector2(-24.3,32.2),Vector2(-21.3,34.2),
+	Vector2(-18.2,35.8),Vector2(-15.0,37.4),Vector2(-11.6,38.5),Vector2(-8.1,39.2),Vector2(-4.5,39.8),Vector2(-0.8,40.1),
+	Vector2(2.9,40.3),Vector2(6.4,40.9),Vector2(10.0,41.0),Vector2(13.6,40.3),Vector2(17.0,39.3),Vector2(20.2,37.8),
+	Vector2(23.3,36.1),Vector2(26.4,34.1),Vector2(29.3,32.0),Vector2(32.1,29.6),Vector2(34.9,27.0),Vector2(37.2,24.1),
+	Vector2(39.2,21.1),Vector2(40.7,17.9),Vector2(41.8,14.5),Vector2(42.6,11.0),Vector2(43.2,7.4),Vector2(43.7,3.8),
+	Vector2(43.9,0.1),Vector2(44.0,-3.7),Vector2(43.7,-7.4),Vector2(43.0,-11.0),Vector2(42.3,-14.5),Vector2(41.2,-17.9),
+	Vector2(39.8,-21.2),Vector2(38.2,-24.3),Vector2(36.3,-27.4),Vector2(34.1,-30.3),Vector2(31.8,-33.2),Vector2(29.2,-35.9),
+	Vector2(26.3,-38.3),Vector2(23.4,-40.5),Vector2(20.4,-42.5),Vector2(17.3,-44.2),Vector2(14.0,-45.6),Vector2(10.7,-46.8),
+	Vector2(7.2,-47.7),Vector2(3.7,-48.4),Vector2(0.1,-48.8),Vector2(-3.7,-49.1)]
+## Locating tabs of the seal, as angles seen from the shaft.
+const TABS := [143.0,65.0,-26.0,-69.0,-109.5,190.5]
 
 
 static func axis() -> Vector3:
@@ -24,146 +47,90 @@ static func _lathe(profile: Array, x := 0.0, p := Vector2.ZERO, n := 64) -> Arra
 	return [MeshKit.lathe(PackedVector2Array(profile),n),Transform3D(RotatingParts.y_to_x(),_pose(x,p).origin)]
 
 
-static func _arc(path: PackedVector2Array, cp1: Vector2, cp2: Vector2, end: Vector2) -> void:
-	var start := path[-1]
-	for k in range(1,11): path.append(start.bezier_interpolate(cp1,cp2,end,k/10.0))
-
-
-## Continuous formed groove with the return loop beside the impeller.
-static func gasket_path() -> PackedVector2Array:
-	var path := MeshKit.circle(35.4,Vector2.ZERO,76,PI+1.06,TAU+PI-.38)
-	_arc(path,Vector2(-38,1.2),Vector2(-55,6.5),Vector2(-59,-4))
-	_arc(path,Vector2(-62,-13),Vector2(-53,-16),Vector2(-46,-16))
-	_arc(path,Vector2(-29,-16),Vector2(-30,-26),path[0])
-	path.resize(path.size()-1)
-	return path
-
-
-static func _border(path: PackedVector2Array, offset: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	for i in path.size():
-		var tangent := (path[(i+1)%path.size()]-path[i-1]).normalized()
-		points.append(path[i]+Vector2(tangent.y,-tangent.x)*offset)
-	return points
-
-
-## Sweep the seal on a closed path so the section and tangent match at
-## the join. Small locating ribs sit in the outer clearance of the groove.
-static func _seal(gasket: PackedVector2Array) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var normals := _border(gasket,1.0)
-	var prev := PackedVector3Array()
-	var section := MeshKit.circle(1.36,Vector2.ZERO,16)
-	for i in gasket.size()+1:
-		var idx := i%gasket.size()
-		var p := gasket[idx]
-		var normal := normals[idx]-p
-		var row := PackedVector3Array()
-		for v in section:
-			var radius := v.x
-			if idx in [9,32,56,86,94]: radius += .49*smoothstep(.4,1.3,radius)
-			var pt := p+normal*radius
-			row.append(Vector3(pt.x,pt.y,v.y))
-		if i>0: BlockHead._strip(st,prev,row)
-		prev = row
-	return MeshKit.merge([[MeshKit._finish(st),_pose(SEAL_X)]])
-
-
-## Both sides of the joint use the same sealing land and bolt pattern.
-static func mounting_face(gasket: PackedVector2Array) -> PackedVector2Array:
-	var flange := _border(gasket,3.9)
-	for p in BOLTS:
-		var outline := Geometry2D.merge_polygons(flange,MeshKit.circle(7.9,p,30))
-		assert(outline.size()==1)
-		flange = outline[0]
-	return flange
-
-
-## Machined face of the block, left just proud of the rough casting.
-## Same bore and tapped holes as the timing web. Finish height estimated.
-static func block_land() -> ArrayMesh:
-	var path := gasket_path()
-	var holes := [_border(path,-3.65)]
-	for p in BOLTS:
-		holes.append(MeshKit.circle(3.55,p,24))
-	return MeshKit.merge([[BlockHead._drilled(mounting_face(path),holes,LAND_HEIGHT),
-		_pose(-215.0-LAND_HEIGHT*.5)]])
+static func _seal() -> ArrayMesh:
+	var path := PackedVector3Array()
+	for p: Vector2 in SEAL: path.append(Vector3(p.x,p.y,0))
+	path.append(path[0])
+	var parts := [[MeshKit.tube(path,SEAL_R,14,false),_pose(FACE-SEAL_R)]]
+	for a: float in TABS:
+		var ray := Vector2.from_angle(deg_to_rad(a))
+		var root := Vector2.ZERO
+		var best := -1.0
+		for p: Vector2 in SEAL:
+			var along := p.normalized().dot(ray)
+			if along>best:
+				best = along
+				root = p
+		var stub := PackedVector3Array([Vector3(root.x,root.y,0),Vector3(root.x+ray.x*3.0,root.y+ray.y*3.0,0)])
+		parts.append([MeshKit.tube(stub,.85,10,true),_pose(FACE-SEAL_R)])
+	return MeshKit.merge(parts)
 
 
 static func build() -> Dictionary:
-	var gasket := gasket_path()
-	var flange := mounting_face(gasket)
 	var bolts := []
-	var screw:=Fastener.make(6,1,22,5.5,6.85) # EDV 6503255
-	var holes := []
-	for p in BOLTS:
-		holes.append(MeshKit.circle(3.35,p,24))
-		bolts.append(Fastener.place(screw,_pose(-222,p).origin/MM,Vector3.LEFT))
-	# Machine the groove in two steps. The gasket projects above the lip.
-	var recess := _border(gasket,-3.65)
-	var housing := [[BlockHead._drilled(flange,holes+[MeshKit.circle(16,Vector2.ZERO,64)],
-		2.15),_pose(-220.925)]]
-	housing.append([BlockHead._drilled(flange,holes+[recess],1.95),_pose(-218.875)])
-	housing.append([BlockHead._drilled(flange,holes+[_border(gasket,2.0)],2.35),_pose(-216.725)])
-	housing.append([MeshKit.frame_plate(_border(gasket,-1.6),recess,2.35),_pose(-216.725)])
-	# Drafted bearing hub, rolled shoulder and machined shaft-seal seat.
-	housing.append(_lathe([Vector2(13.3,-232.35),Vector2(15.85,-232.35),Vector2(16.6,-231.4),
-		Vector2(16.6,-224.0),Vector2(18,-223.4),Vector2(24,-223.4),Vector2(25.3,-222.2),
-		Vector2(31.7,-222.15),Vector2(32.5,-221.55),Vector2(32.5,-220.3),
-		Vector2(15.5,-220.3),Vector2(15.5,-222.7),Vector2(13.3,-222.7),Vector2(13.3,-232.35)]))
-	var bearing := _lathe([Vector2(9.08,-232.3),Vector2(12.85,-232.3),Vector2(13.26,-231.85),
-		Vector2(13.26,-223.0),Vector2(9.08,-223.0),Vector2(9.08,-232.3)])
-	var seat := _lathe([Vector2(8.08,-222.6),Vector2(15.38,-222.6),Vector2(15.38,-220.2),
-		Vector2(13.9,-219.7),Vector2(13.9,-217.8),Vector2(12.35,-217.8),
-		Vector2(11.75,-216.3),Vector2(8.08,-216.3),Vector2(8.08,-222.6)])
-	var ring := _lathe([Vector2(8.06,-216.3),Vector2(12,-216.3),Vector2(12,-214.35),
-		Vector2(8.06,-214.35),Vector2(8.06,-216.3)])
-	return {"body":MeshKit.merge(housing),"seal":_seal(gasket),"bolts":MeshKit.merge(bolts),
+	var screw := Fastener.make(6,1,22,5.5,6.85) # EDV 6503255
+	for p: Vector2 in BOLTS: bolts.append(Fastener.place(screw,_pose(FACE-EAR,p).origin/MM,Vector3.LEFT))
+	var bearing := _lathe([Vector2(9.0,-238.0),Vector2(14.4,-238.0),Vector2(14.95,-237.4),
+		Vector2(14.95,-224.6),Vector2(9.0,-224.6),Vector2(9.0,-238.0)])
+	var seat := _lathe([Vector2(8.1,-224.2),Vector2(14.95,-224.2),Vector2(14.95,-220.4),
+		Vector2(14.2,-219.8),Vector2(13.4,-219.8),Vector2(12.6,-219.4),
+		Vector2(8.1,-219.4),Vector2(8.1,-224.2)])
+	var ring := _lathe([Vector2(8.06,-219.35),Vector2(12.6,-219.35),Vector2(12.6,-217.3),
+		Vector2(8.06,-217.3),Vector2(8.06,-219.35)])
+	return {"body":BODY,"seal":_seal(),"bolts":MeshKit.merge(bolts),
 		"bearing":MeshKit.merge([bearing]),"packing":MeshKit.merge([seat]),"ring":MeshKit.merge([ring])}
 
 
 ## Pieces on the same rotating axis as the belt sprocket. X is measured
-## from the timing belt plane. Bearing internals and seal sections estimated.
+## from the timing belt plane. The tip stands at -291 in the pump photo.
 static func shaft() -> ArrayMesh:
-	var pin := PackedVector2Array([Vector2(0,-15.15),Vector2(1.05,-15.6),Vector2(1.52,-16.7),
-		Vector2(7.85,-16.7),Vector2(8.91,-15.9),
-		Vector2(8.91,22.95),Vector2(7.98,22.95),Vector2(7.98,39.8),
-		Vector2(6.9,40.7),Vector2(0,40.7)])
+	var pin := PackedVector2Array([Vector2(0,-29.0),Vector2(1.05,-29.4),Vector2(1.52,-30.5),
+		Vector2(7.85,-30.5),Vector2(8.91,-29.7),
+		Vector2(8.91,36.2),Vector2(7.98,36.2),Vector2(7.98,51.4),
+		Vector2(6.9,52.3),Vector2(0,52.3)])
 	return MeshKit.merge([[MeshKit.lathe(pin,48),Transform3D(RotatingParts.y_to_x(),Vector3.ZERO)]])
 
 
-## Fig. 25 shows six bent tabs on a pressed spider. Each root bends over a
-## fillet into a vertical vane. The tips slope back towards the hub.
+## Six arms on a pressed spider, each with a vane bent up along its leading
+## edge, as in Fig. 25. That figure looks from the block and belongs to the
+## smaller pump of the family. The vanes lean back against the rotation. They
+## clear the step in the block, 36 mm in radius, by about a millimetre.
+const PLATE := 44.4                         # spider, from the belt plane
+const VANE := [Vector2(15.3,-12.9),Vector2(34.4,-1.2)]
+
+
 static func impeller() -> ArrayMesh:
-	var hub := PackedVector2Array([Vector2(8,31.67),Vector2(12.6,31.67),
-		Vector2(14,32.45),Vector2(14,33.85),Vector2(11.9,34.28),
-		Vector2(10.95,35.5),Vector2(10.2,39.8),Vector2(8,39.8),Vector2(8,31.67)])
+	var hub := PackedVector2Array([Vector2(8,43.3),Vector2(15,43.3),Vector2(16.5,44.1),Vector2(16.5,45.5),
+		Vector2(13.4,46),Vector2(12.3,47.2),Vector2(11.4,51.4),Vector2(8,51.4),Vector2(8,43.3)])
 	var parts := [[MeshKit.lathe(hub,60),Transform3D(RotatingParts.y_to_x(),Vector3.ZERO)]]
-	var tab := PackedVector2Array([Vector2(11,-5.1),Vector2(26.7,-3.35),Vector2(27.1,-1.6),
-		Vector2(24,2.1),Vector2(15.8,5),Vector2(12,5.1)])
+	var star := PackedVector2Array()
+	var a: Vector2 = VANE[0]
+	var b: Vector2 = VANE[1]
+	for k in 6:
+		star.append(a.rotated(k*TAU/6))
+		star.append(b.rotated(k*TAU/6))
+	parts.append([BlockHead._drilled(star,[MeshKit.circle(12,Vector2.ZERO,48)],1.6),
+		Transform3D(RotatingParts.yz_plane(),Vector3.RIGHT*(PLATE+.4)*MM)])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var normal := (b-a).normalized().orthogonal()
+	if normal.y<0: normal = -normal
 	var prev := PackedVector3Array()
-	for k in 7:
-		var t := k/6.0
-		var x := 12.4+14.15*t
-		var z := -5.08+1.75*t-.83*sin(t*PI)
-		var h := 43.65-2.1*t-1.0*t*t
-		var row := PackedVector3Array([Vector3(x,z+1.9,32.0),Vector3(x,z+.5,32.36),
-			Vector3(x,z,33.35),Vector3(x,z-.14,h-.72),Vector3(x,z+.25,h),
-			Vector3(x,z+.94,h),Vector3(x,z+1.13,h-.5),Vector3(x,z+1.18,34.42),
-			Vector3(x,z+1.88,33.49)])
+	for k in 9:
+		var t := k/8.0
+		# A slight bow gives the pressed vane its curve.
+		var p := a.lerp(b,t)-normal*1.1*sin(t*PI)
+		var h := PLATE+10.8-2.6*t-1.1*t*t
+		var row := PackedVector3Array()
+		for v: Vector2 in [Vector2(1.9,PLATE-.4),Vector2(.5,PLATE-.05),Vector2(0,PLATE+.95),Vector2(-.14,h-.72),Vector2(.25,h),
+				Vector2(1.0,h),Vector2(1.3,h-.5),Vector2(1.4,PLATE+2.0),Vector2(1.95,PLATE+1.2)]:
+			row.append(Vector3(p.x+normal.x*v.x,p.y+normal.y*v.x,v.y))
 		if not prev.is_empty(): BlockHead._strip(st,prev,row)
-		if k==0 or k==6:
+		if k==0 or k==8:
 			var section := PackedVector2Array()
-			for v in row: section.append(Vector2(v.y,v.z))
+			for v in row: section.append(Vector2((Vector2(v.x,v.y)-p).dot(normal),v.z))
 			for idx in Geometry2D.triangulate_polygon(section): st.add_vertex(row[idx]*MM)
 		prev = row
 	var fold := MeshKit._finish(st)
-	var blade := MeshKit.extrude(tab,1.48)
-	for k in 6:
-		var xf := Transform3D(RotatingParts.yz_plane()*Basis(Vector3.BACK,k*TAU/6+.27),Vector3.ZERO)
-		parts.append([blade,xf*Transform3D(Basis(),Vector3.BACK*32.78*MM)])
-		parts.append([fold,xf])
+	for k in 6: parts.append([fold,Transform3D(RotatingParts.yz_plane()*Basis(Vector3.BACK,k*TAU/6),Vector3.ZERO)])
 	return MeshKit.merge(parts)
