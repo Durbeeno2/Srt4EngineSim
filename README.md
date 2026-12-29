@@ -40,7 +40,7 @@ Select **Check for updates** on the ignition screen. The simulator asks before d
 
 ## New in v0.85
 
-Open **Engine Lab → Wiring** and put the meter leads on any pin. Measure volts, ohms, amps, frequency and duty cycle on the 2004 engine harness, connect the PCM breakout box, follow a voltage drop from the battery to ground, then repair one wire at a time. The castings, brackets, lines and fasteners were measured again against the factory manual, the parts book and photos of real cars.
+Open **Engine Lab → Wiring** and put the meter leads on any pin. Measure volts, ohms, amps, frequency and duty cycle on the 2004 engine harness, connect the PCM breakout box, follow a voltage drop from the battery to ground, then repair one wire at a time. The castings, brackets, lines and fasteners were measured again from the factory manual, the parts book and photos of real cars.
 
 | Wiring | Phone layout |
 | --- | --- |
